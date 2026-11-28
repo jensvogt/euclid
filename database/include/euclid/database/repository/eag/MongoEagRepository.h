@@ -63,6 +63,13 @@ namespace Euclid::Database {
         bool routeExists(const std::string &accountId, const std::string &nameSpace,
                          const std::string &routeId) const override;
 
+        std::optional<Entity::EAG::Route> renameRoute(const std::string &accountId, const std::string &nameSpace,
+
+                                                      const std::string &routeId, const std::string &newRouteId,
+
+                                                      const std::string &newErn) override;
+
+
         void deleteRoute(const std::string &accountId, const std::string &nameSpace,
                          const std::string &routeId) override;
 

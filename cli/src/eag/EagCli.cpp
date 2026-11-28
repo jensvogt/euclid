@@ -164,6 +164,7 @@ namespace Euclid::CLI {
                 {"get-route", "Show one route's definition"},
                 {"list-listeners", "List the ports the gateway answers on and what each speaks"},
                 {"list-routes", "List the configured routes"},
+                {"rename-route", "Give a route another name, leaving everything else as it is"},
                 {"update-route", "Change an existing route's path, application or authentication"},
         };
         return kActions;
@@ -191,6 +192,7 @@ namespace Euclid::CLI {
         if (action == "create-route") return createRoute(args);
         if (action == "update-route") return updateRoute(args);
         if (action == "copy-route") return copyRoute(args);
+        if (action == "rename-route") return renameRoute(args);
         if (action == "list-routes") return listRoutes(args);
         if (action == "get-route") return getRoute(args);
         if (action == "delete-route") return deleteRoute(args);
@@ -464,6 +466,39 @@ namespace Euclid::CLI {
         if (!readRouteChanges(vm, request, "copy-route")) return 1;
 
         return Send(_endpoint, _authentication, _caCertPath, _pretty, "copy-route", request);
+    }
+
+    int EagCli::renameRoute(const std::vector<std::string> &args) const {
+        po::options_description desc("rename a route");
+        desc.add_options()
+                ("route-id,r", po::value<std::string>()->required(), "route to rename")
+                ("new-route-id,n", po::value<std::string>()->required(), "its new name");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eag", "rename-route", "--route-id <id> --new-route-id <id>",
+                                   "Gives a route another name. Its path, backend, authentication, state and namespace "
+                                   "stay as they are, and so does what the gateway serves - the rename is a single "
+                                   "change, so the gateway never sees the route twice or not at all. Its ERN changes with "
+                                   "the name, so a grant naming the old ERN no longer matches it. "
+                                   "\n\n"
+                                   "A route that an application's euclid/ folder declares is refused: rename it in the "
+                                   "declaration and apply the application, or the next apply would create the old one "
+                                   "again. To move a route to another namespace, use copy-route and then delete-route.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        const boost::json::object request{{"routeId", vm["route-id"].as<std::string>()},
+                                          {"newRouteId", vm["new-route-id"].as<std::string>()}};
+        return Send(_endpoint, _authentication, _caCertPath, _pretty, "rename-route", request);
     }
 
     int EagCli::listRoutes(const std::vector<std::string> &args) const {

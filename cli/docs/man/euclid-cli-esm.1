@@ -138,9 +138,18 @@ Deletes a bucket by its ERN. See
 .BR euclid-cli-esm-delete-bucket (1).
 .TP
 .B rename-bucket
-Gives a bucket another name, rewriting its ERN and every object and
-subscription that names it. See
+Gives a bucket another name, rewriting its ERN and every object,
+subscription, application, grant and upload route that names it. See
 .BR euclid-cli-esm-rename-bucket (1).
+.TP
+.B copy-bucket
+Creates a bucket configured like another and copies its objects into it
+in the background. See
+.BR euclid-cli-esm-copy-bucket (1).
+.TP
+.B get-copy-job
+Shows how a bucket copy is getting on. See
+.BR euclid-cli-esm-get-copy-job (1).
 .TP
 .B enable-encryption
 Encrypts the objects written to a bucket from now on, under an EKM key
@@ -501,6 +510,7 @@ euclid-cli --endpoint http://localhost:5566 esm unsubscribe \e
 .fi
 .RE
 .SH SEE ALSO
+.BR euclid-cli-esm-copy-bucket (1),
 .BR euclid-cli-esm-add-bucket-tag (1),
 .BR euclid-cli-esm-set-bucket-tag (1),
 .BR euclid-cli-esm-delete-bucket-tag (1),

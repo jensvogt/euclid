@@ -25,6 +25,7 @@
 #include <bsoncxx/builder/concatenate.hpp>
 
 #include <euclid/database/repository/ens/MongoEnsRepository.h>
+#include <euclid/database/BackgroundIndex.h>
 #include <euclid/database/MatchType.h>
 
 namespace Euclid::Database {
@@ -181,31 +182,17 @@ namespace Euclid::Database {
 
     void MongoEnsRepository::ensureRecountIndex() {
 
-        // Serves recountTopics(), which groups every message by topic and sums its size - both
-        // fields here, so the recount reads the index and fetches no message. Without it the
-        // grouping read the whole collection, bodies included: 33 GB and 25 seconds over 11
-        // million messages, on the database every publish and delivery is waiting on. See
-        // MongoEqsRepository::ensureRecountIndex(), which is the same problem one module over.
-        //
-        // On a thread of its own because on a populated collection the build takes minutes; until
-        // it is done the recount's hint is refused and it groups the slow way, as before.
-        const auto key = make_document(kvp("topicErn", 1), kvp("size", 1));
-        if (!Database::instance().collection(MESSAGE_COLLECTION).supports_aggregation()) {
-            Database::instance().collection(MESSAGE_COLLECTION).create_index(key.view());
-            return;
-        }
-
-        std::thread([key] {
-            try {
-                const auto started = std::chrono::steady_clock::now();
-                Database::instance().collection(MESSAGE_COLLECTION).create_index(key.view());
-                if (const auto took = std::chrono::steady_clock::now() - started; took > std::chrono::seconds(5)) {
-                    log_info << "ENS recount index built, seconds: " << std::chrono::duration_cast<std::chrono::seconds>(took).count();
-                }
-            } catch (const std::exception &e) {
-                log_error << "Ensure ENS recount index failed, error: " << e.what();
-            }
-        }).detach();
+        // Serves the topic recount, which groups every message by topic and sums its size - both
+        // fields here, so it reads the index and fetches no message. In the background - see
+        // EnsureIndexInBackground().
+        EnsureIndexInBackground({
+                .collection = MESSAGE_COLLECTION,
+                .keys = make_document(kvp("topicErn", 1), kvp("size", 1)),
+                .partialFilter = std::nullopt,
+                .sparse = false,
+                .label = "ENS recount index",
+                .afterBuilt = {},
+        });
     }
 
     bool MongoEnsRepository::topicExists(const std::string &accountId, const std::string &nameSpace, const std::string &name) const {

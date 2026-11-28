@@ -615,6 +615,68 @@ namespace Euclid::EAG {
         return EagServer::JsonResponse(req, status::ok, boost::json::serialize(toJson(*saved)));
     }
 
+    // Gives a route another name. Everything else about it - path, backend, authentication, state,
+    // and the namespace it lives in - stays exactly as it is, and so does what the gateway serves:
+    // the change is one write to one document, so its next refresh sees the route under the new name
+    // and never sees it twice or not at all. The ERN moves with the name, since it is made from it.
+    static response<string_body> handleRenameRoute(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "rename-route");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EagServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EagServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto routeId = stringField(obj, "routeId");
+        const auto newRouteId = stringField(obj, "newRouteId");
+        if (routeId.empty()) return EagServer::ErrorResponse(req, status::bad_request, "routeId, the route to rename, is required");
+        if (newRouteId.empty()) return EagServer::ErrorResponse(req, status::bad_request, "newRouteId is required");
+        if (newRouteId == routeId) return EagServer::ErrorResponse(req, status::bad_request, "newRouteId is the route's current name");
+
+        const auto nameSpace = std::string(req["x-euclid-namespace"]);
+        const auto repository = Database::RepositoryFactory::instance().eagRepository();
+        const auto route = repository->findRouteByRouteId(auth.user->accountId, nameSpace, routeId);
+        if (!route.has_value()) {
+            return EagServer::ErrorResponse(req, status::not_found, "Route not found, routeId: " + routeId);
+        }
+        if (repository->routeExists(route->accountId, route->nameSpace, newRouteId)) {
+            return EagServer::ErrorResponse(req, status::conflict, "Route exists already, routeId: " + newRouteId);
+        }
+
+        // A route an application's euclid/ folder declares is named there, and EAP finds it by that
+        // name and remembers it by its ERN. Renamed here, the next apply would not find it and would
+        // create the old one again beside it - refused for its path, at that - and the ERN EAP holds
+        // would point at nothing. So it is renamed where it is declared, not here.
+        for (const auto &application: Database::RepositoryFactory::instance().eapRepository()->listAllApplications("")) {
+            if (std::ranges::find(application.infrastructure, route->ern) != application.infrastructure.end()) {
+                return EagServer::ErrorResponse(req, status::conflict,
+                                                "Route " + routeId + " is declared by application " + application.applicationId +
+                                                        "'s euclid/ folder; rename it there and apply the application");
+            }
+        }
+
+        const auto newErn = Core::createErn("eag", route->accountId, route->nameSpace, "route:" + newRouteId);
+        std::optional<Route> renamed;
+        try {
+            renamed = repository->renameRoute(route->accountId, route->nameSpace, routeId, newRouteId, newErn);
+        } catch (const std::exception &e) {
+            // The unique index, when another rename or a create took the name in the meantime.
+            log_warning << "EAG rename refused by the store, routeId: " << routeId << ", newRouteId: " << newRouteId << ", error: " << e.what();
+            return EagServer::ErrorResponse(req, status::conflict, "Route exists already, routeId: " + newRouteId);
+        }
+        if (!renamed.has_value()) {
+            // Deleted between the lookup and the write.
+            return EagServer::ErrorResponse(req, status::not_found, "Route not found, routeId: " + routeId);
+        }
+        log_info << "EAG route renamed, from: " << routeId << ", to: " << newRouteId << ", namespace: " << renamed->nameSpace;
+
+        return EagServer::JsonResponse(req, status::ok, boost::json::serialize(toJson(*renamed)));
+    }
+
     static response<string_body> handleListRoutes(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "list-routes");
@@ -703,6 +765,7 @@ namespace Euclid::EAG {
         if (action == "create-route") return handleCreateRoute(req);
         if (action == "update-route") return handleUpdateRoute(req);
         if (action == "copy-route") return handleCopyRoute(req);
+        if (action == "rename-route") return handleRenameRoute(req);
         if (action == "list-routes") return handleListRoutes(req);
         if (action == "get-route") return handleGetRoute(req);
         if (action == "delete-route") return handleDeleteRoute(req);

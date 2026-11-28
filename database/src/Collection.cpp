@@ -7,6 +7,7 @@
 //
 
 // C++ includes
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -14,10 +15,12 @@
 #include <bsoncxx/builder/basic/document.hpp>
 #include <bsoncxx/builder/basic/kvp.hpp>
 #include <mongocxx/bulk_write.hpp>
+#include <mongocxx/exception/exception.hpp>
 #include <mongocxx/hint.hpp>
 #include <mongocxx/model/update_one.hpp>
 #include <mongocxx/options/aggregate.hpp>
 #include <mongocxx/options/bulk_write.hpp>
+#include <mongocxx/options/index_view.hpp>
 
 // Euclid includes
 #include <euclid/core/LogStream.h>
@@ -260,6 +263,60 @@ namespace Euclid::Database {
     void Collection::create_index(const bsoncxx::document::view_or_value keys) const {
         mongocxx::options::index options;
         create_index(keys, options);
+    }
+
+    void Collection::create_index(const bsoncxx::document::view_or_value keys, mongocxx::options::index &options,
+                                  const std::int32_t commitQuorum) const {
+
+        if (!_collection.has_value()) {
+            _store->CreateIndex(_name, keys.view(), options.unique().value_or(false));
+            return;
+        }
+        // The index's own options as a document, held for the whole call: the conversion from
+        // options::index yields the document the driver sends, and it has to outlive the send.
+        const bsoncxx::document::view_or_value indexOptions = options;
+        mongocxx::options::index_view operation;
+        operation.commit_quorum(commitQuorum);
+        try {
+            std::ignore = _collection->indexes().create_one(keys.view(), indexOptions.view(), operation);
+        } catch (const mongocxx::exception &e) {
+            // "Standalones can't specify commitQuorum", or a server older than 4.4: the option is
+            // the thing refused, so the index is created without it.
+            if (std::string(e.what()).find("commitQuorum") == std::string::npos) throw;
+            std::ignore = _collection->indexes().create_one(keys.view(), indexOptions.view());
+        }
+    }
+
+    bool Collection::has_index(const bsoncxx::document::view keys) const {
+
+        if (!_collection.has_value()) return false;
+
+        // Compared field by field rather than as bytes: an index created by hand or by an older
+        // driver can hold its direction as 1.0 or a 64-bit 1, which is the same index.
+        const auto numeric = [](const bsoncxx::document::element &e) -> std::optional<double> {
+            switch (e.type()) {
+                case bsoncxx::type::k_int32: return e.get_int32().value;
+                case bsoncxx::type::k_int64: return static_cast<double>(e.get_int64().value);
+                case bsoncxx::type::k_double: return e.get_double().value;
+                default: return std::nullopt;
+            }
+        };
+        const auto same = [&](const bsoncxx::document::view a, const bsoncxx::document::view b) {
+            auto i = a.begin();
+            auto j = b.begin();
+            for (; i != a.end() && j != b.end(); ++i, ++j) {
+                if (i->key() != j->key()) return false;
+                const auto x = numeric(*i), y = numeric(*j);
+                if (x.has_value() != y.has_value()) return false;
+                if (x.has_value() ? *x != *y : i->get_value() != j->get_value()) return false;
+            }
+            return i == a.end() && j == b.end();
+        };
+
+        for (auto cursor = _collection->list_indexes(); const auto &index: cursor) {
+            if (const auto key = index["key"]; key && key.type() == bsoncxx::type::k_document && same(key.get_document().value, keys)) return true;
+        }
+        return false;
     }
 
     void Collection::drop_index(const std::string &name) const {

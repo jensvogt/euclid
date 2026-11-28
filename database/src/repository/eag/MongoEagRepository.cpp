@@ -169,6 +169,21 @@ namespace Euclid::Database {
         return false;
     }
 
+    std::optional<Entity::EAG::Route> MongoEagRepository::renameRoute(const std::string &accountId, const std::string &nameSpace,
+                                                                      const std::string &routeId, const std::string &newRouteId,
+                                                                      const std::string &newErn) {
+
+        // Not caught: a refusal by the unique index has to reach the caller as one, not as "there
+        // was no such route".
+        auto collection = Database::instance().collection(COLLECTION);
+        const auto result = collection.update_one(
+                routeFilter(accountId, nameSpace, routeId).view(),
+                make_document(kvp("$set", make_document(kvp("routeId", newRouteId), kvp("ern", newErn),
+                                                        kvp("modified", bsoncxx::types::b_date{std::chrono::system_clock::now()})))));
+        if (!result.has_value() || result->matched_count() == 0) return std::nullopt;
+        return findRouteByRouteId(accountId, nameSpace, newRouteId);
+    }
+
     void MongoEagRepository::deleteRoute(const std::string &accountId, const std::string &nameSpace,
                                         const std::string &routeId) {
 

@@ -10,6 +10,7 @@
 
 // C++ includes
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -404,6 +405,16 @@ namespace Euclid::Database {
          *
          * @param oid the grant's id, as addGrant() returned it.
          */
+        /**
+         * @brief Rewrites the ERNs the grants of an account refer to, for a resource that changed its ERN - a renamed
+         * bucket. Only the fields that hold ERNs are written; the role, principal and namespaces stay as they were.
+         *
+         * @param rewrite given one ERN, returns what it becomes, or std::nullopt to leave it.
+         * @return how many grants were changed.
+         */
+        virtual long repointGrantResources(const std::string &accountId,
+                                           const std::function<std::optional<std::string>(const std::string &)> &rewrite) = 0;
+
         virtual void deleteGrant(const std::string &oid) const = 0;
 
         /**

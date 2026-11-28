@@ -112,6 +112,20 @@ namespace Euclid::Database {
                                  const std::string &routeId) const = 0;
 
         /**
+         * @brief Gives a route another name, and the ERN that goes with it, in one write.
+         *
+         * @par
+         * In place rather than as a copy and a delete: there is never a moment with two routes on
+         * the path, or none, for the gateway's next refresh to pick up. The unique index on
+         * (accountId, namespace, routeId) refuses a name that is taken, by throwing.
+         *
+         * @return the renamed route, or std::nullopt when there was no route of the old name.
+         */
+        virtual std::optional<Entity::EAG::Route> renameRoute(const std::string &accountId, const std::string &nameSpace,
+                                                              const std::string &routeId, const std::string &newRouteId,
+                                                              const std::string &newErn) = 0;
+
+        /**
          * @brief Deletes a route by the name it is managed under.
          *
          * @param routeId route name.

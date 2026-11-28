@@ -232,6 +232,18 @@ namespace Euclid::CLI {
         int renameBucket(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Creates a bucket configured like another and copies its objects into it, in the background.
+         */
+        [[nodiscard]]
+        int copyBucket(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Shows how a bucket copy is getting on, or how it went.
+         */
+        [[nodiscard]]
+        int getCopyJob(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Re-sends the notifications for objects already in a bucket.
          *
          * @param args command line arguments

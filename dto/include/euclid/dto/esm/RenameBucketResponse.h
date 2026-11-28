@@ -43,6 +43,21 @@ namespace Euclid::Dto::ESM {
         long subscriptions = 0;
 
         /**
+         * @brief Applications whose artifact bucket or resource list named the bucket, repointed.
+         */
+        long applications = 0;
+
+        /**
+         * @brief Grants whose resources named the bucket or objects in it, repointed.
+         */
+        long grants = 0;
+
+        /**
+         * @brief API gateway upload routes that wrote into the bucket, repointed.
+         */
+        long routes = 0;
+
+        /**
          * @brief Serializes this response to a JSON string
          */
         [[nodiscard]]
@@ -51,6 +66,6 @@ namespace Euclid::Dto::ESM {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(RenameBucketResponse, (BaseDto), (name, ern, objects, subscriptions))
+    BOOST_DESCRIBE_STRUCT(RenameBucketResponse, (BaseDto), (name, ern, objects, subscriptions, applications, grants, routes))
 
 }// namespace Euclid::Dto::ESM

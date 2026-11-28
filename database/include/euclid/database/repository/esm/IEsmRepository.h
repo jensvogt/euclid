@@ -19,6 +19,7 @@
 #include <euclid/database/MatchType.h>
 #include <euclid/database/entity/esm/Bucket.h>
 #include <euclid/database/entity/esm/Object.h>
+#include <euclid/database/entity/esm/CopyJob.h>
 #include <euclid/database/entity/esm/PurgeJob.h>
 #include <euclid/database/entity/esm/Subscription.h>
 
@@ -134,6 +135,45 @@ namespace Euclid::Database {
          */
         [[nodiscard]]
         virtual std::vector<Entity::ESM::PurgeJob> listPurgeJobs() const = 0;
+
+        // ── Bucket copies ── see Entity::ESM::CopyJob ─────────────────────────
+
+        /**
+         * @brief Writes a copy job, or updates the one with the same jobId.
+         */
+        virtual Entity::ESM::CopyJob upsertCopyJob(Entity::ESM::CopyJob &job) = 0;
+
+        /**
+         * @brief One copy job, running or finished.
+         */
+        [[nodiscard]]
+        virtual std::optional<Entity::ESM::CopyJob> findCopyJob(const std::string &jobId) const = 0;
+
+        /**
+         * @brief Takes one unfinished copy nobody is working on, or whose worker has not refreshed
+         * its claim within staleAfter. Atomic, as claimPurgeJob() is.
+         */
+        virtual std::optional<Entity::ESM::CopyJob> claimCopyJob(const std::string &instanceId, std::chrono::seconds staleAfter) = 0;
+
+        /**
+         * @brief Refreshes a claim, moves the cursor to lastKey and adds what the last page did.
+         *
+         * @return false when the claim is no longer this instance's, which tells the worker to stop.
+         */
+        virtual bool heartbeatCopyJob(const std::string &jobId, const std::string &instanceId, const std::string &lastKey,
+                                      long copiedObjects, long copiedSize, long linkedObjects, long skippedObjects) = 0;
+
+        /**
+         * @brief Marks a copy finished, with why it stopped if it did not simply run out of objects.
+         */
+        virtual void finishCopyJob(const std::string &jobId, const std::string &error) = 0;
+
+        /**
+         * @brief Removes the copies that finished before cutoff.
+         *
+         * @return how many went.
+         */
+        virtual long deleteFinishedCopyJobs(std::chrono::system_clock::time_point cutoff) = 0;
 
         /**
          * @brief Removes a bucket by its name, within the account and namespace that owns it.

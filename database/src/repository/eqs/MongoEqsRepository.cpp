@@ -28,6 +28,7 @@
 #include <bsoncxx/builder/concatenate.hpp>
 
 #include <euclid/database/repository/eqs/MongoEqsRepository.h>
+#include <euclid/database/BackgroundIndex.h>
 #include <euclid/database/MatchType.h>
 
 #include <boost/chrono/system_clocks.hpp>
@@ -370,29 +371,16 @@ namespace Euclid::Database {
         // size - three fields, all of them here, so the recount reads the index and fetches no
         // message. Without it the grouping read the whole collection, bodies included: 39 GB and
         // 54 seconds over 3 million messages, every five minutes, on the database every send,
-        // receive and delete is waiting on. Requests that normally answer at once timed out
-        // behind it.
-        //
-        // On a thread of its own for the reason ESM's level index is: on a populated collection
-        // the build takes minutes and this runs while the repository is being constructed. Until
-        // it is done the recount's hint is refused and it groups the slow way, as before.
-        const auto key = make_document(kvp("queueErn", 1), kvp("status", 1), kvp("size", 1));
-        if (!Database::instance().collection(MESSAGE_COLLECTION).supports_aggregation()) {
-            Database::instance().collection(MESSAGE_COLLECTION).create_index(key.view());
-            return;
-        }
-
-        std::thread([key] {
-            try {
-                const auto started = std::chrono::steady_clock::now();
-                Database::instance().collection(MESSAGE_COLLECTION).create_index(key.view());
-                if (const auto took = std::chrono::steady_clock::now() - started; took > std::chrono::seconds(5)) {
-                    log_info << "EQS recount index built, seconds: " << std::chrono::duration_cast<std::chrono::seconds>(took).count();
-                }
-            } catch (const std::exception &e) {
-                log_error << "Ensure EQS recount index failed, error: " << e.what();
-            }
-        }).detach();
+        // receive and delete is waiting on. Until it is built the recount's hint is refused and it
+        // groups the slow way, as before. In the background - see EnsureIndexInBackground().
+        EnsureIndexInBackground({
+                .collection = MESSAGE_COLLECTION,
+                .keys = make_document(kvp("queueErn", 1), kvp("status", 1), kvp("size", 1)),
+                .partialFilter = std::nullopt,
+                .sparse = false,
+                .label = "EQS recount index",
+                .afterBuilt = {},
+        });
     }
 
     std::vector<Entity::EQS::Queue> MongoEqsRepository::listSourceQueues(const std::string &deadLetterQueueErn) const {

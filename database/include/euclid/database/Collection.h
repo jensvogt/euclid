@@ -243,6 +243,31 @@ namespace Euclid::Database {
         void create_index(bsoncxx::document::view_or_value keys) const;
 
         /**
+         * @brief Creates an index, committing it once @p commitQuorum replica set members have
+         * built it rather than once all of them have.
+         *
+         * @par
+         * MongoDB's default commits a new index only when every voting member has built it, so a
+         * secondary that is down or far behind holds the primary's finished build open - and every
+         * other request for that index waits behind it, for as long as the secondary takes. With 1
+         * the primary commits on its own and the secondary builds its copy when it replicates.
+         *
+         * @par
+         * A standalone server refuses the option; then the index is created without it. Ignored by
+         * the in-memory backend, which has no members.
+         */
+        void create_index(bsoncxx::document::view_or_value keys, mongocxx::options::index &options, std::int32_t commitQuorum) const;
+
+        /**
+         * @brief Whether an index on exactly these keys, in this order, exists and is finished.
+         *
+         * @par
+         * A build still in progress does not count: listIndexes leaves those out. Always false on
+         * the in-memory backend, whose create_index() is instant and idempotent anyway.
+         */
+        [[nodiscard]] bool has_index(bsoncxx::document::view keys) const;
+
+        /**
          * @brief Drops an index by name, and says nothing if there is none of that name.
          *
          * @par

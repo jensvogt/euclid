@@ -9,6 +9,7 @@
 #pragma once
 
 // C++ includes
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -226,6 +227,15 @@ namespace Euclid::Database {
          * @param infrastructure ERNs of what it now owns
          * @return true if an application of that name was changed
          */
+        /**
+         * @brief Rewrites the ERNs applications refer to, for a resource that changed its ERN - a renamed
+         * bucket. Only the fields that hold ERNs are written; "modified" is not, since an application whose modification date moves is restarted, and an ERN that names the same bucket under a new name is not a reason to restart anything.
+         *
+         * @param rewrite given one ERN, returns what it becomes, or std::nullopt to leave it.
+         * @return how many applications were changed.
+         */
+        virtual long repointApplicationResources(const std::function<std::optional<std::string>(const std::string &)> &rewrite) = 0;
+
         virtual bool setApplicationInfrastructure(const std::string &accountId, const std::string &nameSpace,
                                                   const std::string &applicationId,
                                                   const std::vector<std::string> &infrastructure) = 0;

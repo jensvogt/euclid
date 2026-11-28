@@ -65,6 +65,28 @@ namespace Euclid::Database {
         [[nodiscard]]
         std::vector<Entity::ESM::PurgeJob> listPurgeJobs() const override;
 
+
+        Entity::ESM::CopyJob upsertCopyJob(Entity::ESM::CopyJob &job) override;
+
+
+        [[nodiscard]]
+
+        std::optional<Entity::ESM::CopyJob> findCopyJob(const std::string &jobId) const override;
+
+
+        std::optional<Entity::ESM::CopyJob> claimCopyJob(const std::string &instanceId, std::chrono::seconds staleAfter) override;
+
+
+        bool heartbeatCopyJob(const std::string &jobId, const std::string &instanceId, const std::string &lastKey,
+
+                              long copiedObjects, long copiedSize, long linkedObjects, long skippedObjects) override;
+
+
+        void finishCopyJob(const std::string &jobId, const std::string &error) override;
+
+
+        long deleteFinishedCopyJobs(std::chrono::system_clock::time_point cutoff) override;
+
         /**
          * @brief Removes a bucket entity by name, within the account and namespace that owns it
          *
@@ -344,6 +366,7 @@ namespace Euclid::Database {
          * @brief Outstanding background removals - see Entity::ESM::PurgeJob.
          */
         static constexpr auto PURGE_JOB_COLLECTION = "esm_purge_job";
+        static constexpr auto COPY_JOB_COLLECTION = "esm_copy_job";
 
         /**
          * @brief The lifecycle sweep's one cursor document - see lifecycleCursor().

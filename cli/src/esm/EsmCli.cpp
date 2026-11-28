@@ -5,6 +5,9 @@
 // Euclid includes
 #include <euclid/cli/esm/EsmCli.h>
 
+#include <chrono>
+#include <thread>
+
 #include <boost/algorithm/string.hpp>
 
 namespace Euclid::CLI {
@@ -79,9 +82,9 @@ namespace Euclid::CLI {
                 {"add-bucket-tag", "Adds a tag to a bucket"},
                 {"add-object-attribute", "Adds an attribute to an object"},
                 {"archive-object", "Move an object to the archive: kept, but not readable until restore-object"},
+                {"copy-bucket", "Create a bucket configured like another and copy its objects into it"},
                 {"copy-object", "Copies an object to another key or bucket"},
                 {"count-objects", "Count a bucket's objects, optionally under a prefix"},
-                {"verify-objects", "Find objects whose file on disk does not match their record"},
                 {"create-bucket", "Create a new bucket"},
                 {"delete-objects", "Delete several objects from a bucket, by key or by prefix"},
                 {"delete-bucket", "Delete a bucket"},
@@ -95,6 +98,7 @@ namespace Euclid::CLI {
                 {"enable-encryption", "Encrypt the objects written to a bucket from now on"},
                 {"get-bucket", "Show one bucket's definition"},
                 {"get-bucket-ern", "Resolve a bucket's ERN by name"},
+                {"get-copy-job", "Show how a bucket copy is getting on"},
                 {"exists-bucket", "Whether a bucket exists; exit 0 yes, 1 no, 2 could not tell"},
                 {"get-bucket-lifecycle", "Show a bucket's lifecycle rules"},
                 {"get-bucket-size", "Returns the bucket size in bytes"},
@@ -123,9 +127,11 @@ namespace Euclid::CLI {
                 {"unsubscribe", "Deletes a subscription"},
                 {"upload-file", "Upload a local file to a bucket"},
                 {"upload-directory", "Upload every file in a local directory to a bucket"},
+                {"verify-objects", "Find objects whose file on disk does not match their record"},
         };
         return kActions;
     }
+
     int EsmCli::process(const std::string &action, const std::vector<std::string> &args) const {
         if (action == "help" || action == "--help" || action == "-h") {
             return PrintModuleHelp("esm", Actions());
@@ -163,6 +169,8 @@ namespace Euclid::CLI {
         if (action == "touch-object") {
             return touchObject(args);
         }
+        if (action == "copy-bucket") return copyBucket(args);
+        if (action == "get-copy-job") return getCopyJob(args);
         if (action == "rename-bucket") {
             return renameBucket(args);
         }
@@ -1121,7 +1129,7 @@ namespace Euclid::CLI {
 
             if (!response.IsSuccess()) {
                 std::cerr << "error: abort-upload failed (HTTP " << response.statusCode << "): "
-                          << boost::json::serialize(response.body) << std::endl;
+                        << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
 
@@ -1616,12 +1624,14 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("bucket,b", po::value<std::string>(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("all-buckets,a", "every bucket of the account's namespace, one after the other")
-                ("after-key,k", po::value<std::string>()->default_value(""), "start after this key - where an interrupted run stopped")
+                ("from-bucket,f", po::value<std::string>(), "with --all-buckets: start at this bucket (name or ERN), skipping those before it")
+                ("after-key,k", po::value<std::string>()->default_value(""), "start after this key - where an interrupted run stopped; "
+                                                                             "with --all-buckets it needs --from-bucket, to say whose key it is")
                 ("page-size,s", po::value<long>()->default_value(10000), "objects looked at per request, 1 to 100000")
                 ("one-page", "check one page and print it, with the key the next one starts after");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "verify-objects", "(--bucket <name|ern> | --all-buckets) [--after-key <key>] [--page-size <n>] [--one-page]",
+            return PrintActionHelp("esm", "verify-objects", "(--bucket <name|ern> | --all-buckets [--from-bucket <name|ern>]) [--after-key <key>] [--page-size <n>] [--one-page]",
                                    "Finds the objects whose file on disk is not the one their record describes: missing, empty, "
                                    "cut short or too long. That is what a machine going down leaves behind when it takes the last "
                                    "seconds of written files with it - the record, kept by the database, says COMPLETED with a "
@@ -1630,7 +1640,10 @@ namespace Euclid::CLI {
                                    "per object, and a header read for an encrypted one, so it is quick and never reads the "
                                    "bytes. Objects still being uploaded, archived ones and directory markers are skipped. Walks "
                                    "the whole bucket a page at a time, printing progress to standard error, and ends with every "
-                                   "problem found; --after-key resumes a run from where the progress said it was. Exit status "
+                                   "problem found; --after-key resumes a run from where the progress said it was - with --all-buckets "
+                                   "together with --from-bucket, naming the bucket the progress line named. A page the server "
+                                   "takes too long to answer is asked for again at half the size, so a busy moment slows a run "
+                                   "down rather than ending it. Exit status "
                                    "2 when anything was found. What to do with an object it reports is to delete it and have "
                                    "it sent again - the bytes are gone.",
                                    desc);
@@ -1648,6 +1661,17 @@ namespace Euclid::CLI {
             std::cerr << "error: exactly one of --bucket and --all-buckets is required" << std::endl;
             return 1;
         }
+        // Refused rather than ignored: a key alone does not say which bucket it is in, and a run
+        // that quietly started every bucket from the beginning is hours of work nobody asked for.
+        if (vm.contains("all-buckets") && !vm["after-key"].as<std::string>().empty() && !vm.contains("from-bucket")) {
+            std::cerr << "error: with --all-buckets, --after-key needs --from-bucket to say which bucket the key is in - "
+                         "the bucket the progress line named" << std::endl;
+            return 1;
+        }
+        if (vm.contains("from-bucket") && !vm.contains("all-buckets")) {
+            std::cerr << "error: --from-bucket only goes with --all-buckets; with --bucket, the bucket is already named" << std::endl;
+            return 1;
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -1662,24 +1686,53 @@ namespace Euclid::CLI {
                     return 1;
                 }
                 for (const auto &bucket: response.body.at("buckets").as_array()) buckets.emplace_back(bucket.at("ern").as_string());
+
+                if (vm.contains("from-bucket")) {
+                    // By name or ERN, the way --bucket takes it: the progress line prints the ERN.
+                    const auto from = vm["from-bucket"].as<std::string>();
+                    const auto start = std::ranges::find_if(buckets, [&](const std::string &ern) {
+                        return ern == from || ern.ends_with(":bucket:" + from);
+                    });
+                    if (start == buckets.end()) {
+                        std::cerr << "error: --from-bucket " << from << " is not one of this namespace's buckets" << std::endl;
+                        return 1;
+                    }
+                    buckets.erase(buckets.begin(), start);
+                }
             }
 
             const auto pageSize = vm["page-size"].as<long>();
             boost::json::array results;
             long totalChecked = 0;
             long totalProblems = 0;
-            for (const auto &bucket: buckets) {
-                std::string afterKey = buckets.size() == 1 ? vm["after-key"].as<std::string>() : std::string();
+            for (std::size_t index = 0; index < buckets.size(); ++index) {
+                const auto &bucket = buckets[index];
+                // The key belongs to the first bucket of the run: the one --bucket named, or the one
+                // --from-bucket started at. Every bucket after it starts from its beginning.
+                std::string afterKey = index == 0 ? vm["after-key"].as<std::string>() : std::string();
                 std::string bucketErn = bucket;
                 long checked = 0;
                 long skipped = 0;
                 boost::json::array problems;
+                long limit = pageSize;
                 do {
-                    const boost::json::object request{{"bucketErn", bucket}, {"afterKey", afterKey}, {"limit", pageSize}};
-                    const HttpResponse response = client.Post("esm", "verify-objects", request);
+                    // A page that takes longer than the client waits is asked for again at half the
+                    // size, down to 100 objects: the server was busy, which slows a run but should
+                    // not end one that has been going for an hour.
+                    HttpResponse response;
+                    while (true) {
+                        try {
+                            response = client.Post("esm", "verify-objects", boost::json::object{{"bucketErn", bucket}, {"afterKey", afterKey}, {"limit", limit}});
+                            break;
+                        } catch (const std::exception &ex) {
+                            if (std::string(ex.what()).find("timeout") == std::string::npos || limit <= 100) throw;
+                            limit = std::max(100L, limit / 2);
+                            std::cerr << "page timed out, retrying with --page-size " << limit << ", after: " << afterKey << std::endl;
+                        }
+                    }
                     if (!response.IsSuccess()) {
                         std::cerr << "error: verify-objects failed (HTTP " << response.statusCode << "), bucket: " << bucket
-                                  << ", after: " << afterKey << ": " << boost::json::serialize(response.body) << std::endl;
+                                << ", after: " << afterKey << ": " << boost::json::serialize(response.body) << std::endl;
                         return 1;
                     }
                     if (vm.contains("one-page")) {
@@ -1695,7 +1748,7 @@ namespace Euclid::CLI {
                     // On standard error, so the report on standard output stays one JSON document -
                     // and so a run that is stopped says where to resume it from.
                     std::cerr << bucketErn << ": " << checked << " checked, " << problems.size() << " problems"
-                              << (afterKey.empty() ? ", done" : ", next after: " + afterKey) << std::endl;
+                            << (afterKey.empty() ? ", done" : ", next after: " + afterKey) << std::endl;
                 } while (!afterKey.empty());
 
                 totalChecked += checked;
@@ -2631,10 +2684,14 @@ namespace Euclid::CLI {
             return PrintActionHelp("esm", "rename-bucket", "--bucket <name|ern> --new-name <name>",
                                    "Gives a bucket another name. Nothing is copied and no object moves: what changes is the name, and "
                                    "with it everything that spells it out - the bucket's own ERN, every object's reference to it, every "
-                                   "object's ERN (which carries the bucket name before the key) and every subscription watching it. "
-                                   "The answer says how many of each were rewritten. "
-                                   "Refused if the new name is taken, or if a transfer server is serving the bucket: that server would "
-                                   "keep pointing at an ERN that no longer exists, so stop it or move it with \"ets update-server\" first.",
+                                   "object's ERN (which carries the bucket name before the key) and every subscription watching it - "
+                                   "and, outside ESM, every application whose artifact or resource list names the bucket, every grant "
+                                   "on the bucket or on objects in it, and every API gateway upload route writing into it. Applications "
+                                   "are repointed without being restarted. The answer says how many of each were rewritten. "
+                                   "Refused if the new name is taken; if a transfer server is serving the bucket, since that server would "
+                                   "keep pointing at an ERN that no longer exists - stop it or move it with \"ets update-server\" first; "
+                                   "and if an application's euclid/ folder declares the bucket, since its next apply would create the old "
+                                   "one again - rename it in the declaration instead.",
                                    desc);
         }
 
@@ -2656,6 +2713,115 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("esm", "rename-bucket", boost::json::value_from(request));
             if (!response.IsSuccess()) {
                 std::cerr << "error: rename-bucket failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EsmCli::copyBucket(const std::vector<std::string> &args) const {
+        po::options_description desc("copy bucket options");
+        desc.add_options()
+                ("bucket,b", po::value<std::string>()->required(), "name or ERN of the bucket to copy")
+                ("new-name,n", po::value<std::string>()->required(), "name of the new bucket")
+                ("notify", po::bool_switch()->default_value(false), "announce each copied object to the new bucket's subscribers")
+                ("wait,w", po::bool_switch()->default_value(false), "wait for the copy to finish, showing progress");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("esm", "copy-bucket", "--bucket <name|ern> --new-name <name> [--notify] [--wait]",
+                                   "Creates a bucket configured like an existing one - its encryption key, versioning, lifecycle "
+                                   "rules, priority, tags and internal flag - and copies every object into it. The bucket exists as "
+                                   "soon as this returns; the objects follow in the background, and the answer carries a job id for "
+                                   "get-copy-job. The copy survives an ESM restart: another instance carries on where it stopped. "
+                                   "\n\n"
+                                   "Objects share their file with the original through a hard link where both are on one disk, which "
+                                   "takes no time and no space - the data is freed when the last object using it is deleted. Where a "
+                                   "storage directory is on another disk, the bytes are copied. "
+                                   "\n\n"
+                                   "Only current objects are copied: not their earlier versions, and not objects the lifecycle rules "
+                                   "have archived (restore those first). An object already in the new bucket is never overwritten. "
+                                   "Copied objects raise no events unless --notify is given.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        const boost::json::object request{{"ern", vm["bucket"].as<std::string>()},
+                                          {"newName", vm["new-name"].as<std::string>()},
+                                          {"notify", vm["notify"].as<bool>()}};
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("esm", "copy-bucket", request);
+            if (!response.IsSuccess()) {
+                std::cerr << "error: copy-bucket failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            if (!vm["wait"].as<bool>()) {
+                Core::WriteJson(std::cout, response.body, _pretty);
+                return 0;
+            }
+
+            // Progress on stderr, so stdout carries only the final state and stays parseable.
+            const auto jobId = std::string(response.body.at("jobId").as_string());
+            const auto total = response.body.as_object().contains("sourceObjects") ? response.body.at("sourceObjects").as_int64() : 0;
+            while (true) {
+                std::this_thread::sleep_for(std::chrono::seconds(2));
+                const HttpResponse status = client.Post("esm", "get-copy-job", boost::json::object{{"jobId", jobId}});
+                if (!status.IsSuccess()) {
+                    std::cerr << "\nerror: get-copy-job failed (HTTP " << status.statusCode << "): " << boost::json::serialize(status.body) << std::endl;
+                    return 1;
+                }
+                const auto copied = status.body.at("copiedObjects").as_int64();
+                std::cerr << "\rcopied " << copied << (total > 0 ? " of " + std::to_string(total) : std::string()) << " objects" << std::flush;
+                if (const auto state = std::string(status.body.at("state").as_string()); state != "RUNNING") {
+                    std::cerr << std::endl;
+                    Core::WriteJson(std::cout, status.body, _pretty);
+                    return state == "FINISHED" ? 0 : 1;
+                }
+            }
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EsmCli::getCopyJob(const std::vector<std::string> &args) const {
+        po::options_description desc("get copy job options");
+        desc.add_options()("job-id,j", po::value<std::string>()->required(), "the job id copy-bucket answered with");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("esm", "get-copy-job", "--job-id <id>",
+                                   "Shows a bucket copy: RUNNING, FINISHED or FAILED, how many objects and bytes have been copied, "
+                                   "how many of them share their file through a hard link, how many were skipped and why it "
+                                   "stopped if it failed. A finished copy can be asked after for a week.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("esm", "get-copy-job", boost::json::object{{"jobId", vm["job-id"].as<std::string>()}});
+            if (!response.IsSuccess()) {
+                std::cerr << "error: get-copy-job failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);

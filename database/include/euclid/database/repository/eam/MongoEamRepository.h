@@ -256,6 +256,11 @@ namespace Euclid::Database {
         [[nodiscard]]
         long countGrants(const std::string &principal, const std::string &role, const std::string &accountId) const override;
 
+        long repointGrantResources(const std::string &accountId,
+
+                                   const std::function<std::optional<std::string>(const std::string &)> &rewrite) override;
+
+
         void deleteGrant(const std::string &oid) const override;
 
         void deleteGrantsByPrincipal(const std::string &principal) const override;
