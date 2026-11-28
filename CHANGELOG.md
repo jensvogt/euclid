@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.4.8](https://github.com/jensvogt/euclid/compare/2.4.7...v2.4.8) (2026-11-28)
+
+
+### Bug Fixes
+
+* index creation ([90ed7eb](https://github.com/jensvogt/euclid/commit/90ed7eb18f70065915ff531baa2b7e5742cb3413))
+* index creation ([b0b29ef](https://github.com/jensvogt/euclid/commit/b0b29eff84c33f7bc2f2344869389ddbe5b6538d))
+* list EAG routes by prefix (routeId) ([3a285a0](https://github.com/jensvogt/euclid/commit/3a285a04c514395828f11f14f1bae76dc8b08db7))
+
 ## [2.4.7](https://github.com/jensvogt/euclid/compare/2.4.6...v2.4.7) (2026-11-28)
 
 
