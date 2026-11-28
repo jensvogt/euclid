@@ -280,7 +280,10 @@ BOOST_FIXTURE_TEST_SUITE(EagRoute, Fixture)
         BOOST_TEST(call("get-route", {{"routeId", id}}).first == 404);
         BOOST_TEST(get("renamed").at("path").as_string() == "/api/rename");
         std::size_t onPath = 0;
-        for (const auto &route: call("list-routes", {}).second.at("routes").as_array()) {
+        // Held in a local: the loop walks an array inside the response, which has to outlive it.
+        const auto [listed, routes] = call("list-routes", {});
+        BOOST_TEST_REQUIRE(listed == 200);
+        for (const auto &route: routes.at("routes").as_array()) {
             if (route.at("path").as_string() == "/api/rename") ++onPath;
         }
         BOOST_TEST(onPath == 1u);
