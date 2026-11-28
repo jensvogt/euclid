@@ -11,6 +11,7 @@
 // C++ includes
 #include <chrono>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -152,6 +153,45 @@ namespace Euclid::Database {
          */
         [[nodiscard]]
         virtual std::optional<DatabaseStats> databaseStats() const = 0;
+
+        /**
+         * @brief One replica set member, as the set sees it.
+         */
+        struct ReplicaMember {
+            /**
+             * @brief host:port, as the set's configuration names it.
+             */
+            std::string name;
+
+            /**
+             * @brief PRIMARY, SECONDARY, RECOVERING, STARTUP2, (not reachable/healthy)...
+             */
+            std::string state;
+
+            /**
+             * @brief Reachable, and in a state that serves the set: PRIMARY, SECONDARY or ARBITER.
+             * A member that is up but RECOVERING is not - it holds no current data and, if it
+             * votes, still counts towards what a commit or an index build waits for.
+             */
+            bool healthy{};
+
+            /**
+             * @brief How far behind the primary its last applied write is, in seconds; 0 for the
+             * primary. Nothing when the set does not know - a member never heard from.
+             */
+            std::optional<double> lagSeconds;
+        };
+
+        /**
+         * @brief The replica set's members and how far each is behind, or nothing when the
+         * database is not a replica set (a standalone server, or the in-memory backend).
+         *
+         * @par
+         * One replSetGetStatus, which the server answers from what it already knows from its
+         * heartbeats - no member is contacted for it.
+         */
+        [[nodiscard]]
+        virtual std::optional<std::vector<ReplicaMember> > replicaSetStatus() const = 0;
 
         virtual void upsert(const Entity::Monitoring::MonitoringData &data) = 0;
 

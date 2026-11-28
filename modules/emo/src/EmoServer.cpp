@@ -1524,6 +1524,34 @@ namespace Euclid::Monitoring {
         recordSample("database-total-size", "database", name, static_cast<double>(stats->totalSize), MetricType::GAUGE);
         recordSample("database-objects", "database", name, static_cast<double>(stats->objects), MetricType::GAUGE);
         recordSample("database-collections", "database", name, static_cast<double>(stats->collections), MetricType::GAUGE);
+
+        collectReplicaSet();
+    }
+
+    void EmoServer::collectReplicaSet() {
+
+        // Nothing on a standalone server or the in-memory store: there is no set to report on.
+        const auto members = Database::RepositoryFactory::instance().emoRepository()->replicaSetStatus();
+        if (!members.has_value()) return;
+
+        // Labelled by member, so a rule can single one out - and so a member that drops out of the
+        // set entirely stops reporting, which a rule with --no-data-after-periods turns into
+        // NO_DATA rather than silence.
+        //
+        // Both figures, because a member can fail either way, and the 2026-11-28 incident did both
+        // at once without anybody noticing for 25 days: the Pi fell off the oplog, sat RECOVERING
+        // (not healthy) with its data from 3 November (lag of weeks), and as a voting member held
+        // every new index build open until it was resynced.
+        for (const auto &member: *members) {
+            recordSample("database-replica-healthy", "member", member.name, member.healthy ? 1.0 : 0.0, MetricType::GAUGE);
+            if (member.lagSeconds.has_value()) {
+                recordSample("database-replica-lag-seconds", "member", member.name, *member.lagSeconds, MetricType::GAUGE);
+            }
+            if (!member.healthy) {
+                log_warning << "Replica set member not healthy, member: " << member.name << ", state: " << member.state
+                            << (member.lagSeconds.has_value() ? ", behind by seconds: " + std::to_string(static_cast<long>(*member.lagSeconds)) : std::string());
+            }
+        }
     }
 
     void EmoServer::collectDiskUsage() {

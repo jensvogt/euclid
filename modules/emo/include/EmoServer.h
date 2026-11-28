@@ -203,6 +203,12 @@ namespace Euclid::Monitoring {
         static void collectDatabaseSize();
 
         /**
+         * @brief Records each replica set member's health and replication lag - see collectDatabaseSize(),
+         * which calls it on the same tick.
+         */
+        static void collectReplicaSet();
+
+        /**
          * @brief Records how much each module's data directory holds on disk, everything beneath it
          * included: module-disk-usage (bytes), module-disk-files and module-disk-scan-seconds,
          * labelled by module. ESM's figure covers its data directory and every one of
