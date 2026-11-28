@@ -73,11 +73,11 @@ namespace Euclid::Database {
          * Inactive routes are returned too: the gateway decides what to serve, and a listing that
          * silently omitted them would make a route somebody had disabled look deleted.
          *
-         * @param prefix only routes whose *path* starts with this; empty matches all. Filtered by
-         * path rather than by routeId because a route is identified from the outside by what it
-         * publishes - "what is served under /api" is the question somebody has, and it is also
-         * what create-route needs in order to refuse a path another route already claims.
-         * @param matchType how prefix is matched against the path; see MatchType
+         * @param prefix only routes whose *routeId* matches this; empty matches all. By routeId, the
+         * name every listing and the RUI's filter box show, so that a filter typed against what is
+         * on screen finds it. The path question - what is published under /api, and whether a
+         * path is already claimed - is listAllRoutes()'s, which still matches the path.
+         * @param matchType how prefix is matched against the routeId; see MatchType
          * @return the routes.
          */
         [[nodiscard]]
