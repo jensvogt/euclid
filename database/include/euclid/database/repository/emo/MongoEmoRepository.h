@@ -191,6 +191,9 @@ namespace Euclid::Database {
 
         [[nodiscard]]
         std::optional<DatabaseStats> databaseStats() const override;
+
+        [[nodiscard]]
+        std::optional<std::vector<ReplicaMember> > replicaSetStatus() const override;
     };
 
 }// namespace Euclid::Database

@@ -359,6 +359,72 @@ namespace Euclid::Database {
     }
 
 
+    std::optional<std::vector<IEmoRepository::ReplicaMember> > MongoEmoRepository::replicaSetStatus() const {
+
+        if (Database::instance().inMemory()) return std::nullopt;
+
+        bsoncxx::document::value status = make_document();
+        try {
+            const auto entry = Database::instance().client();
+            status = (*entry)["admin"].run_command(make_document(kvp("replSetGetStatus", 1)));
+        } catch (const std::exception &e) {
+            // A standalone server answers "not running with --replSet", which is not a failure -
+            // there is simply no set to report on. Anything else is worth a line, once a period.
+            if (const std::string what = e.what(); what.find("replSet") == std::string::npos) {
+                log_warning << "Replica set status could not be read, error: " << what;
+            }
+            return std::nullopt;
+        }
+
+        const auto members = status.view()["members"];
+        if (!members || members.type() != bsoncxx::type::k_array) return std::nullopt;
+
+        // A member's applied position as a time; nothing for one the set has never heard from,
+        // which the server reports as the epoch.
+        const auto optimeOf = [](const bsoncxx::document::view member) -> std::optional<std::chrono::system_clock::time_point> {
+            const auto date = member["optimeDate"];
+            if (!date || date.type() != bsoncxx::type::k_date || date.get_date().value.count() <= 0) return std::nullopt;
+            return std::chrono::system_clock::time_point{date.get_date().value};
+        };
+
+        // Lag is measured against the primary. With no primary - an election in progress, or a
+        // set that lost its majority - against the most advanced member, so the figure still says
+        // who is behind whom.
+        std::optional<std::chrono::system_clock::time_point> reference;
+        for (const auto &element: members.get_array().value) {
+            const auto member = element.get_document().value;
+            const auto optime = optimeOf(member);
+            if (!optime.has_value()) continue;
+            const auto state = member["stateStr"] ? std::string(member["stateStr"].get_string().value) : std::string();
+            if (state == "PRIMARY") {
+                reference = optime;
+                break;
+            }
+            if (!reference.has_value() || *optime > *reference) reference = optime;
+        }
+
+        std::vector<ReplicaMember> result;
+        for (const auto &element: members.get_array().value) {
+            const auto member = element.get_document().value;
+            ReplicaMember out;
+            out.name = member["name"] ? std::string(member["name"].get_string().value) : std::string();
+            out.state = member["stateStr"] ? std::string(member["stateStr"].get_string().value) : std::string();
+            double health = 0;
+            if (const auto h = member["health"]) {
+                health = h.type() == bsoncxx::type::k_double ? h.get_double().value
+                         : h.type() == bsoncxx::type::k_int32 ? h.get_int32().value
+                                                                : 0;
+            }
+            out.healthy = health >= 1 && (out.state == "PRIMARY" || out.state == "SECONDARY" || out.state == "ARBITER");
+            // An arbiter holds no data and has nothing to be behind on.
+            if (const auto optime = optimeOf(member); optime.has_value() && reference.has_value() && out.state != "ARBITER") {
+                out.lagSeconds = std::max(0.0, std::chrono::duration<double>(*reference - *optime).count());
+            }
+            result.push_back(std::move(out));
+        }
+        return result;
+    }
+
     std::optional<IEmoRepository::DatabaseStats> MongoEmoRepository::databaseStats() const {
 
         try {
