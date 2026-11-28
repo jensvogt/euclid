@@ -152,6 +152,9 @@ namespace Euclid::Database {
         bool setApplicationLimits(const std::string &accountId, const std::string &nameSpace,
                                   const std::string &applicationId, long memoryLimitMb, double cpuLimit) override;
 
+        long repointApplicationResources(const std::function<std::optional<std::string>(const std::string &)> &rewrite) override;
+
+
         bool setApplicationInfrastructure(const std::string &accountId, const std::string &nameSpace,
                                           const std::string &applicationId,
                                           const std::vector<std::string> &infrastructure) override;

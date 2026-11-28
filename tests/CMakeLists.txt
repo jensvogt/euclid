@@ -167,6 +167,16 @@ target_link_libraries(${ESM_DOWNLOAD_GRANT_BINARY} PRIVATE eucliddto Boost::thre
 add_test(NAME ${ESM_DOWNLOAD_GRANT_BINARY} COMMAND ${ESM_DOWNLOAD_GRANT_BINARY})
 
 # ESM lifecycle: bucket rules, STANDARD/ARCHIVED, the archive directory, restore grace, the sweep.
+set(ESM_BUCKET_COPY_BINARY euclid-esm-bucket-copy-tests)
+
+add_executable(${ESM_BUCKET_COPY_BINARY} EsmBucketCopyTest.cpp ${CMAKE_SOURCE_DIR}/modules/esm/src/EsmServer.cpp)
+set_target_properties(${ESM_BUCKET_COPY_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${ESM_BUCKET_COPY_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/esm/include)
+target_link_libraries(${ESM_BUCKET_COPY_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework)
+
+add_test(NAME ${ESM_BUCKET_COPY_BINARY} COMMAND ${ESM_BUCKET_COPY_BINARY})
+
 set(ESM_LIFECYCLE_BINARY euclid-esm-lifecycle-tests)
 
 add_executable(${ESM_LIFECYCLE_BINARY} EsmLifecycleTest.cpp ${CMAKE_SOURCE_DIR}/modules/esm/src/EsmServer.cpp)
@@ -981,19 +991,19 @@ target_link_libraries(${EDS_DNS_BINARY} PRIVATE eucliddto Boost::thread Boost::u
 
 add_test(NAME ${EDS_DNS_BINARY} COMMAND ${EDS_DNS_BINARY})
 
-set(EAG_COPY_ROUTE_BINARY euclid-eag-copy-route-tests)
+set(EAG_ROUTE_BINARY euclid-eag-route-tests)
 
-add_executable(${EAG_COPY_ROUTE_BINARY} EagCopyRouteTest.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/EagServer.cpp
+add_executable(${EAG_ROUTE_BINARY} EagRouteTest.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/EagServer.cpp
         ${CMAKE_SOURCE_DIR}/modules/eag/src/ProxyServer.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/RouteTable.cpp
         ${CMAKE_SOURCE_DIR}/modules/eag/src/Backends.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/BasicAuthenticator.cpp
         ${CMAKE_SOURCE_DIR}/modules/eag/src/ClientStream.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/ListenerCertificate.cpp
         ${CMAKE_SOURCE_DIR}/modules/eag/src/ModuleCall.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/UploadTarget.cpp)
-set_target_properties(${EAG_COPY_ROUTE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+set_target_properties(${EAG_ROUTE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 
-target_include_directories(${EAG_COPY_ROUTE_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/eag/include)
-target_link_libraries(${EAG_COPY_ROUTE_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
+target_include_directories(${EAG_ROUTE_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/eag/include)
+target_link_libraries(${EAG_ROUTE_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
 
-add_test(NAME ${EAG_COPY_ROUTE_BINARY} COMMAND ${EAG_COPY_ROUTE_BINARY})
+add_test(NAME ${EAG_ROUTE_BINARY} COMMAND ${EAG_ROUTE_BINARY})
 
 set(EDS_UPDATE_BINARY euclid-eds-update-tests)
 

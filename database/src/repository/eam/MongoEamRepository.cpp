@@ -984,6 +984,31 @@ namespace Euclid::Database {
         return -1;
     }
 
+    long MongoEamRepository::repointGrantResources(const std::string &accountId,
+                                                   const std::function<std::optional<std::string>(const std::string &)> &rewrite) {
+
+        // Not caught, for the reason MongoEapRepository::repointApplicationResources() gives.
+        const auto collection = Database::instance().collection(GRANT_COLLECTION);
+        long changed = 0;
+        for (auto cursor = collection.find(make_document(kvp("accountId", accountId)).view()); const auto &document: cursor) {
+
+            const auto grant = Entity::EAM::Grant::fromDocument(document);
+            bsoncxx::builder::basic::array resources;
+            bool resourcesChanged = false;
+            for (const auto &resource: grant.resources) {
+                const auto rewritten = rewrite(resource);
+                resourcesChanged = resourcesChanged || rewritten.has_value();
+                resources.append(rewritten.value_or(resource));
+            }
+            if (!resourcesChanged) continue;
+
+            std::ignore = collection.update_one(make_document(kvp("_id", document["_id"].get_oid().value)).view(),
+                                                make_document(kvp("$set", make_document(kvp("resources", resources)))).view());
+            ++changed;
+        }
+        return changed;
+    }
+
     void MongoEamRepository::deleteGrant(const std::string &oid) const {
 
         try {

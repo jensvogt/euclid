@@ -1,0 +1,66 @@
+.TH EUCLID-CLI-ESM-GET-COPY-JOB 1 "November 2026" "euclid-cli 2.4.6" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-esm-get-copy-job \- show how a bucket copy is getting on
+.SH SYNOPSIS
+.B euclid-cli esm get-copy-job
+.BR \-\-job\-id | \-j
+.I ID
+.SH DESCRIPTION
+Shows a bucket copy started by
+.BR euclid-cli-esm-copy-bucket (1):
+whether it is still running, how far it has got, and how it ended.
+.PP
+A finished copy can be asked after for a week; after that the job is
+removed, and the new bucket is all that is left of it.
+.SH OPTIONS
+.TP
+.BR \-j ", " \-\-job\-id " " \fIID\fR
+The job id copy-bucket answered with. Required.
+.SH OUTPUT
+A JSON object:
+.TP
+.I state
+.B RUNNING
+\- still copying, or waiting to be resumed by another ESM instance;
+.B FINISHED
+\- every object has been dealt with;
+.B FAILED
+\- stopped early, with the reason in
+.IR error .
+.TP
+.IR copiedObjects ", " copiedSize
+Objects, directory markers included, and bytes copied so far.
+.TP
+.I linkedObjects
+How many of them share their file with the original through a hard link.
+.TP
+.I skippedObjects
+Objects not copied: archived ones, and any whose file was missing. Each
+is logged by ESM.
+.TP
+.I lastKey
+The last key finished. A copy resumed after an ESM restart carries on
+after it.
+.TP
+.IR sourceErn ", " targetErn ", " started ", " modified ", " finished
+What is copied where, and when.
+.SH EXIT STATUS
+.TP
+.B 0
+The job was shown, whatever its state.
+.TP
+.B 1
+No such job (HTTP 404) \- never started, removed a week after it
+finished, or a copy into a bucket of another account.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli esm get-copy-job --job-id 4f1c0a6e-... | jq '.state, .copiedObjects'
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-esm (1),
+.BR euclid-cli-esm-copy-bucket (1),
+.BR euclid-cli-esm-get-bucket-size (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

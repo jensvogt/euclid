@@ -24,6 +24,7 @@
 #include <euclid/core/TtlCache.h>
 #include <euclid/database/MatchType.h>
 #include <euclid/database/repository/esm/MongoEsmRepository.h>
+#include <euclid/database/BackgroundIndex.h>
 
 #include "euclid/core/monitoring/MonitoringTimer.h"
 
@@ -436,6 +437,95 @@ namespace Euclid::Database {
             log_error << "List purge jobs failed, error: " << e.what();
             throw;
         }
+    }
+
+    namespace {
+        bsoncxx::types::b_date copyJobDate(const std::chrono::system_clock::time_point when) {
+            return bsoncxx::types::b_date{std::chrono::duration_cast<std::chrono::milliseconds>(when.time_since_epoch())};
+        }
+    }// namespace
+
+    Entity::ESM::CopyJob MongoEsmRepository::upsertCopyJob(Entity::ESM::CopyJob &job) {
+        Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "upsertCopyJob");
+        auto jobCollection = Database::instance().collection(COPY_JOB_COLLECTION);
+        job.modified = std::chrono::system_clock::now();
+        mongocxx::options::find_one_and_update opts;
+        opts.upsert(true);
+        opts.return_document(mongocxx::options::return_document::k_after);
+        if (auto result = jobCollection.find_one_and_update(make_document(kvp("jobId", job.jobId)).view(),
+                                                            make_document(kvp("$set", job.toDocument())).view(), opts)) {
+            return Entity::ESM::CopyJob::fromDocument(result->view());
+        }
+        throw std::runtime_error("upsert returned no document, jobId: " + job.jobId);
+    }
+
+    std::optional<Entity::ESM::CopyJob> MongoEsmRepository::findCopyJob(const std::string &jobId) const {
+        Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "findCopyJob");
+        auto jobCollection = Database::instance().collection(COPY_JOB_COLLECTION);
+        if (auto result = jobCollection.find_one(make_document(kvp("jobId", jobId)))) {
+            return Entity::ESM::CopyJob::fromDocument(result->view());
+        }
+        return std::nullopt;
+    }
+
+    std::optional<Entity::ESM::CopyJob> MongoEsmRepository::claimCopyJob(const std::string &instanceId, const std::chrono::seconds staleAfter) {
+        Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "claimCopyJob");
+        auto jobCollection = Database::instance().collection(COPY_JOB_COLLECTION);
+        const auto now = std::chrono::system_clock::now();
+        // Unfinished, and free: nobody holds it, or whoever held it has not finished a page within
+        // staleAfter. Matched and taken in one operation, as claimPurgeJob() does.
+        const auto filter = make_document(
+                kvp("finished", make_document(kvp("$exists", false))),
+                kvp("$or", bsoncxx::builder::basic::make_array(make_document(kvp("claimedBy", "")),
+                                                               make_document(kvp("claimedAt", make_document(kvp("$lt", copyJobDate(now - staleAfter))))))));
+        const auto update = make_document(kvp("$set", make_document(kvp("claimedBy", instanceId), kvp("claimedAt", copyJobDate(now)),
+                                                                    kvp("modified", copyJobDate(now)))));
+        mongocxx::options::find_one_and_update opts;
+        opts.return_document(mongocxx::options::return_document::k_after);
+        if (auto result = jobCollection.find_one_and_update(filter.view(), update.view(), opts)) {
+            return Entity::ESM::CopyJob::fromDocument(result->view());
+        }
+        return std::nullopt;
+    }
+
+    bool MongoEsmRepository::heartbeatCopyJob(const std::string &jobId, const std::string &instanceId, const std::string &lastKey,
+                                              const long copiedObjects, const long copiedSize, const long linkedObjects, const long skippedObjects) {
+        Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "heartbeatCopyJob");
+        try {
+            auto jobCollection = Database::instance().collection(COPY_JOB_COLLECTION);
+            const auto now = copyJobDate(std::chrono::system_clock::now());
+            // The instance is part of the filter, as for a purge: a worker whose claim was taken
+            // while it was slow finds out here and stops, rather than copy alongside its successor.
+            const auto result = jobCollection.update_one(
+                    make_document(kvp("jobId", jobId), kvp("claimedBy", instanceId)).view(),
+                    make_document(kvp("$set", make_document(kvp("claimedAt", now), kvp("modified", now), kvp("lastKey", lastKey))),
+                                  kvp("$inc", make_document(kvp("copiedObjects", static_cast<std::int64_t>(copiedObjects)),
+                                                            kvp("copiedSize", static_cast<std::int64_t>(copiedSize)),
+                                                            kvp("linkedObjects", static_cast<std::int64_t>(linkedObjects)),
+                                                            kvp("skippedObjects", static_cast<std::int64_t>(skippedObjects)))))
+                            .view());
+            return result.has_value() && result->matched_count() > 0;
+        } catch (const std::exception &e) {
+            log_error << "Heartbeat copy job failed, jobId: " << jobId << ", error: " << e.what();
+            return false;
+        }
+    }
+
+    void MongoEsmRepository::finishCopyJob(const std::string &jobId, const std::string &error) {
+        Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "finishCopyJob");
+        auto jobCollection = Database::instance().collection(COPY_JOB_COLLECTION);
+        const auto now = copyJobDate(std::chrono::system_clock::now());
+        std::ignore = jobCollection.update_one(make_document(kvp("jobId", jobId)).view(),
+                                               make_document(kvp("$set", make_document(kvp("finished", now), kvp("modified", now),
+                                                                                       kvp("claimedBy", ""), kvp("error", error))))
+                                                       .view());
+    }
+
+    long MongoEsmRepository::deleteFinishedCopyJobs(const std::chrono::system_clock::time_point cutoff) {
+        Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "deleteFinishedCopyJobs");
+        auto jobCollection = Database::instance().collection(COPY_JOB_COLLECTION);
+        const auto result = jobCollection.delete_many(make_document(kvp("finished", make_document(kvp("$lt", copyJobDate(cutoff))))).view());
+        return result ? static_cast<long>(result->deleted_count()) : 0;
     }
 
     Entity::ESM::Bucket MongoEsmRepository::upsertBucket(Entity::ESM::Bucket &bucket) {
@@ -867,61 +957,33 @@ namespace Euclid::Database {
         // to look at that one field: 77 seconds to count a 4.1 million object folder, against 4
         // from the index alone.
         //
-        // On a thread of its own because on a populated collection the build takes minutes, and
-        // this runs while the repository is being constructed - every ESM start would wait for
-        // it. Nothing depends on it existing: no query names an index, so until the build is done
-        // the planner keeps using the old one, as fast or as slow as before.
-        //
-        // The in-memory backend has nothing to build from and nothing to drop, so it gets the
-        // index inline rather than a thread that would outlive whoever reset the store.
-        const auto levelKey = make_document(kvp("bucketErn", 1), kvp("parent", 1), kvp("directory", 1), kvp("key", 1));
-        if (!Database::instance().collection(OBJECT_COLLECTION).supports_aggregation()) {
-            Database::instance().collection(OBJECT_COLLECTION).create_index(levelKey.view());
-            return;
-        }
-
-        std::thread([levelKey] {
-            try {
-                const auto objectCollection = Database::instance().collection(OBJECT_COLLECTION);
-
-                // Returns at once when the index already exists, so only a real build is timed.
-                const auto started = std::chrono::steady_clock::now();
-                objectCollection.create_index(levelKey.view());
-                if (const auto took = std::chrono::steady_clock::now() - started; took > std::chrono::seconds(5)) {
-                    log_info << "ESM level index built, seconds: " << std::chrono::duration_cast<std::chrono::seconds>(took).count();
-                }
-
+        // In the background, because on a populated collection the build takes minutes - see
+        // EnsureIndexInBackground() for how. Nothing depends on it existing: until it does, the
+        // planner keeps using the old index.
+        EnsureIndexInBackground({
+                .collection = OBJECT_COLLECTION,
+                .keys = make_document(kvp("bucketErn", 1), kvp("parent", 1), kvp("directory", 1), kvp("key", 1)),
+                .partialFilter = std::nullopt,
+                .sparse = false,
+                .label = "ESM level index",
                 // Only once its replacement exists, so there is never a moment with neither. Every
                 // query the old one served, the new one serves too. Nothing to drop is a no-op.
-                objectCollection.drop_index("bucketErn_1_parent_1_key_1");
-
-            } catch (const std::exception &e) {
-                log_error << "Ensure ESM level index failed, error: " << e.what();
-            }
-        }).detach();
+                .afterBuilt = [] { Database::instance().collection(OBJECT_COLLECTION).drop_index("bucketErn_1_parent_1_key_1"); },
+        });
     }
 
     void MongoEsmRepository::ensureArchiveIndex() {
 
         // Serves archiveInUse(). Sparse: only archived objects carry the field, so the index is
         // as small as the archive and a build over a collection with none in it is one scan.
-        // On a thread for the reason the level index is.
-        const auto build = [] {
-            mongocxx::options::index opts;
-            opts.sparse(true);
-            Database::instance().collection(OBJECT_COLLECTION).create_index(make_document(kvp("archiveFile", 1)).view(), opts);
-        };
-        if (!Database::instance().collection(OBJECT_COLLECTION).supports_aggregation()) {
-            build();
-            return;
-        }
-        std::thread([build] {
-            try {
-                build();
-            } catch (const std::exception &e) {
-                log_error << "Ensure ESM archive index failed, error: " << e.what();
-            }
-        }).detach();
+        EnsureIndexInBackground({
+                .collection = OBJECT_COLLECTION,
+                .keys = make_document(kvp("archiveFile", 1)),
+                .partialFilter = std::nullopt,
+                .sparse = true,
+                .label = "ESM archive index",
+                .afterBuilt = {},
+        });
     }
 
     void MongoEsmRepository::ensureDirectoryCountIndex() {
@@ -933,29 +995,15 @@ namespace Euclid::Database {
         //
         // Partial: only markers are entered, so the index is as small as the number of folders -
         // and the pass's own filter, directory: true, is exactly the index's, which is what lets
-        // the planner choose it without being told to. On a thread for the reason the level
-        // index is.
-        const auto build = [] {
-            // Held in a variable for as long as opts is used: partial_filter_expression() keeps a
-            // view, not a copy, so a filter built in its argument is freed at the end of that
-            // statement and create_index() then reads freed memory. That crashed euclid-mgr at
-            // startup, on this thread, in bson_init_static.
-            const auto filter = make_document(kvp("directory", true));
-            mongocxx::options::index opts;
-            opts.partial_filter_expression(filter.view());
-            Database::instance().collection(OBJECT_COLLECTION).create_index(make_document(kvp("directory", 1), kvp("bucketErn", 1)).view(), opts);
-        };
-        if (!Database::instance().collection(OBJECT_COLLECTION).supports_aggregation()) {
-            build();
-            return;
-        }
-        std::thread([build] {
-            try {
-                build();
-            } catch (const std::exception &e) {
-                log_error << "Ensure ESM directory count index failed, error: " << e.what();
-            }
-        }).detach();
+        // the planner choose it without being told to.
+        EnsureIndexInBackground({
+                .collection = OBJECT_COLLECTION,
+                .keys = make_document(kvp("directory", 1), kvp("bucketErn", 1)),
+                .partialFilter = make_document(kvp("directory", true)),
+                .sparse = false,
+                .label = "ESM directory count index",
+                .afterBuilt = {},
+        });
     }
 
     namespace {

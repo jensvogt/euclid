@@ -18,9 +18,32 @@ name ahead of the key), and in every subscription watching the bucket.
 All of them are rewritten together, so the bucket stays reachable from
 its contents and its contents stay reachable from it.
 .PP
-The answer reports how many objects and subscriptions were rewritten, so
-a rename of a large bucket says what it did rather than only that it
-finished.
+Outside ESM, three kinds of definition name a bucket by ERN, and they are
+rewritten too:
+.IP \(bu 2
+.B applications
+\- the bucket an application's artifact is stored in, and the buckets in
+its resource list. They are rewritten without changing the application's
+modification date, which is what the manager restarts an application
+on: a rename restarts nothing.
+.IP \(bu 2
+.B grants
+\- on the bucket itself, and on objects in it: a grant on
+.I ...:object:<old-name>/reports/*
+becomes one on
+.IR ...:object:<new-name>/reports/* .
+.IP \(bu 2
+.B API gateway upload routes
+that write into the bucket.
+.PP
+Without that, renaming the bucket applications are deployed from would
+break every one of them on its next start, an application whose access
+is restricted would lose it, and an upload route would answer that its
+bucket does not exist.
+.PP
+The answer reports how many objects, subscriptions, applications, grants
+and routes were rewritten, so a rename says what it did rather than only
+that it finished.
 .PP
 The bucket is addressed by ERN rather than by its current name, so the
 request cannot be ambiguous about which bucket it means.
@@ -56,12 +79,19 @@ clients mid-session. The rename is refused and names the server; stop it,
 or point it at another bucket with
 .BR euclid-cli-ets-update-server (1),
 and rename afterwards.
+.TP
+.B A bucket an application declares
+A bucket created by an application's
+.I euclid/
+folder is named there; EAP finds it by that name and keeps track of it by
+its ERN. Renamed here, the next apply of the application would create
+the old bucket again, empty. The rename is refused and names the
+application: rename the bucket in its declaration and apply it.
 .PP
-References outside ESM are deliberately not rewritten from here. A
-transfer server's definition belongs to
-.BR euclid-cli-ets (1),
-and editing another module's records behind its back would leave it
-holding a definition it never agreed to.
+A transfer server is refused rather than rewritten because it is not
+only a definition: it has clients connected to it, mid-upload. The
+definitions that merely name the bucket \- applications, grants, upload
+routes \- are rewritten, as described above.
 .SH EVENTS
 A rename publishes
 .I esm.bucket.modified
@@ -76,12 +106,16 @@ event as its cue to re-read them \- see
 .TP
 .B 0
 The bucket was renamed. Its new name and ERN are printed as JSON, with
-the number of objects and subscriptions rewritten.
+the number of objects, subscriptions, applications, grants and routes
+rewritten.
 .TP
 .B 1
 Missing or invalid arguments, no session, the bucket does not exist or
 belongs to another account, the new name is already taken or is the
-bucket's current name, or a transfer server is serving the bucket.
+bucket's current name, a transfer server is serving the bucket, or an
+application declares it. Should the bucket be renamed but rewriting the
+applications, grants or routes fail, the error says so: the bucket keeps
+its new name, and those definitions need correcting by hand.
 .SH EXAMPLES
 .RS
 .nf
@@ -101,6 +135,7 @@ prints
 .fi
 .RE
 .SH SEE ALSO
+.BR euclid-cli-esm-copy-bucket (1),
 .BR euclid-cli-esm (1),
 .BR euclid-cli-esm-create-bucket (1),
 .BR euclid-cli-esm-delete-bucket (1),

@@ -80,6 +80,8 @@ namespace Euclid::CLI {
         int updateRoute(const std::vector<std::string> &args) const;
         [[nodiscard]]
         int copyRoute(const std::vector<std::string> &args) const;
+        [[nodiscard]]
+        int renameRoute(const std::vector<std::string> &args) const;
 
         /**
          * @brief Lists the configured routes.

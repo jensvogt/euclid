@@ -279,6 +279,34 @@ namespace Euclid::Database {
         return false;
     }
 
+    long MongoEapRepository::repointApplicationResources(const std::function<std::optional<std::string>(const std::string &)> &rewrite) {
+
+        // Not caught: a rename that half-repointed the applications using a bucket has to say so,
+        // not report success.
+        const auto collection = Database::instance().collection(COLLECTION);
+        long changed = 0;
+        for (const auto &application: listAllApplications("")) {
+
+            auto bucketErn = application.bucketErn;
+            if (const auto rewritten = rewrite(bucketErn)) bucketErn = *rewritten;
+
+            array resources;
+            bool resourcesChanged = false;
+            for (const auto &resource: application.resources) {
+                const auto rewritten = rewrite(resource);
+                resourcesChanged = resourcesChanged || rewritten.has_value();
+                resources.append(rewritten.value_or(resource));
+            }
+            if (bucketErn == application.bucketErn && !resourcesChanged) continue;
+
+            // Two fields, by hand, and never "modified" - see the interface.
+            std::ignore = collection.update_one(applicationFilter(application.accountId, application.nameSpace, application.applicationId).view(),
+                                                make_document(kvp("$set", make_document(kvp("bucketErn", bucketErn), kvp("resources", resources)))).view());
+            ++changed;
+        }
+        return changed;
+    }
+
     bool MongoEapRepository::setApplicationInfrastructure(const std::string &accountId, const std::string &nameSpace,
                                                           const std::string &applicationId,
                                                           const std::vector<std::string> &infrastructure) {

@@ -41,13 +41,14 @@ namespace Euclid::Core {
                 "ead:list-events",
                 "ead:purge-events",
 
-                // eag - 7 actions
+                // eag - 8 actions
                 "eag:copy-route",
                 "eag:create-route",
                 "eag:delete-route",
                 "eag:get-metrics",
                 "eag:get-route",
                 "eag:list-routes",
+                "eag:rename-route",
                 "eag:update-route",
 
                 // eam - 43 actions
@@ -268,13 +269,14 @@ namespace Euclid::Core {
                 "eqs:stop-queue",
                 "eqs:update-message-body",
 
-                // esm - 52 actions
+                // esm - 54 actions
                 "esm:abort-upload",
                 "esm:add-bucket-tag",
                 "esm:add-object-attribute",
                 "esm:archive-object",
                 "esm:complete-download",
                 "esm:complete-upload",
+                "esm:copy-bucket",
                 "esm:copy-object",
                 "esm:count-objects",
                 "esm:create-bucket",
@@ -293,6 +295,7 @@ namespace Euclid::Core {
                 "esm:get-bucket-ern",
                 "esm:get-bucket-lifecycle",
                 "esm:get-bucket-size",
+                "esm:get-copy-job",
                 "esm:get-metrics",
                 "esm:get-object",
                 "esm:get-object-count",

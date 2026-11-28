@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#define BOOST_TEST_MODULE EagCopyRouteTest
+#define BOOST_TEST_MODULE EagRouteTest
 #include <boost/test/unit_test.hpp>
 
 // C++ includes
@@ -29,11 +29,12 @@
 #include <euclid/database/Database.h>
 #include <euclid/database/RepositoryFactory.h>
 
-// eag:copy-route, driven through the module's socket against the in-memory store: the copy carries
+// eag:copy-route and eag:rename-route, driven through the module's socket against the in-memory store: the copy carries
 // everything the source has and only what is named changes, the source is left alone, and the copy
 // is held to the rules an update is - its path and methods may not collide, its application has to
 // exist in its namespace, and it cannot be the source again under the same name. update-route,
-// whose field handling copy-route now shares, is checked to still work.
+// whose field handling copy-route now shares, is checked to still work. A rename keeps everything
+// but the name and the ERN, refuses a taken name, and refuses a route an application declares.
 
 namespace {
 
@@ -155,7 +156,7 @@ namespace {
 
 }// namespace
 
-BOOST_FIXTURE_TEST_SUITE(EagCopyRoute, Fixture)
+BOOST_FIXTURE_TEST_SUITE(EagRoute, Fixture)
 
     BOOST_AUTO_TEST_CASE(IntoAnotherNamespaceUnderTheSameName) {
         const auto id = source("orders-api", "/api/orders");
@@ -255,6 +256,76 @@ BOOST_FIXTURE_TEST_SUITE(EagCopyRoute, Fixture)
         BOOST_TEST(updated.at("timeout").as_int64() == 120);
         BOOST_TEST(updated.at("authentication").as_string() == "EUCLID");
         BOOST_TEST(call("update-route", {{"routeId", id}, {"applicationId", "no-such-app"}}).first == 404);
+    }
+
+    // ── rename-route ─────────────────────────────────────────────────────────
+
+    BOOST_AUTO_TEST_CASE(ARenameKeepsEverythingButTheName) {
+        const auto id = source("rename-me", "/api/rename");
+        const auto before = get(id);
+
+        const auto [status, renamed] = call("rename-route", {{"routeId", id}, {"newRouteId", "renamed"}});
+        BOOST_TEST_REQUIRE(status == 200);
+        BOOST_TEST(renamed.at("routeId").as_string() == "renamed");
+        BOOST_TEST(renamed.at("ern").as_string() == std::string("ern:eag:") + kRegion + ":" + kAccount + ":" + kDevelopment + ":route:renamed");
+        for (const auto *field: {"path", "applicationId", "authentication", "namespace", "type"}) {
+            BOOST_TEST_CONTEXT(field) { BOOST_TEST(renamed.at(field) == before.at(field)); }
+        }
+        BOOST_TEST(renamed.at("timeout") == before.at("timeout"));
+        BOOST_TEST(renamed.at("methods") == before.at("methods"));
+        BOOST_TEST(renamed.at("active") == before.at("active"));
+        BOOST_TEST(renamed.at("created") == before.at("created"));
+
+        // Gone under the old name, there under the new one, and only once.
+        BOOST_TEST(call("get-route", {{"routeId", id}}).first == 404);
+        BOOST_TEST(get("renamed").at("path").as_string() == "/api/rename");
+        std::size_t onPath = 0;
+        for (const auto &route: call("list-routes", {}).second.at("routes").as_array()) {
+            if (route.at("path").as_string() == "/api/rename") ++onPath;
+        }
+        BOOST_TEST(onPath == 1u);
+    }
+
+    BOOST_AUTO_TEST_CASE(ATakenNameIsRefusedAndNothingChanges) {
+        const auto first = source("rename-first", "/api/rename-first");
+        const auto second = source("rename-second", "/api/rename-second");
+        BOOST_TEST(call("rename-route", {{"routeId", first}, {"newRouteId", second}}).first == 409);
+        BOOST_TEST(get(first).at("path").as_string() == "/api/rename-first");
+        BOOST_TEST(get(second).at("path").as_string() == "/api/rename-second");
+    }
+
+    BOOST_AUTO_TEST_CASE(ANameTakenOnlyInAnotherNamespaceIsFree) {
+        const auto [created, ignored] = call("create-route", {{"routeId", "elsewhere"}, {"path", "/api/elsewhere"}, {"applicationId", "orders"}}, kIntegration);
+        BOOST_TEST_REQUIRE(created == 200);
+        const auto id = source("rename-ns", "/api/rename-ns");
+        BOOST_TEST(call("rename-route", {{"routeId", id}, {"newRouteId", "elsewhere"}}).first == 200);
+        BOOST_TEST(get("elsewhere").at("path").as_string() == "/api/rename-ns");
+        BOOST_TEST(get("elsewhere", kIntegration).at("path").as_string() == "/api/elsewhere");
+    }
+
+    BOOST_AUTO_TEST_CASE(TheSameNameOrNoNameIsRefused) {
+        const auto id = source("rename-same", "/api/rename-same");
+        BOOST_TEST(call("rename-route", {{"routeId", id}, {"newRouteId", id}}).first == 400);
+        BOOST_TEST(call("rename-route", {{"routeId", id}}).first == 400);
+    }
+
+    BOOST_AUTO_TEST_CASE(RenamingAMissingRouteIsNotFound) {
+        BOOST_TEST(call("rename-route", {{"routeId", "no-such-route"}, {"newRouteId", "whatever"}}).first == 404);
+    }
+
+    BOOST_AUTO_TEST_CASE(ARouteAnApplicationDeclaresIsRenamedThereNotHere) {
+        const auto id = source("declared-route", "/api/declared");
+        const auto eap = Euclid::Database::RepositoryFactory::instance().eapRepository();
+        auto owner = eap->findApplicationByApplicationId(kAccount, kDevelopment, "orders");
+        BOOST_TEST_REQUIRE(owner.has_value());
+        owner->infrastructure.push_back(get(id).at("ern").as_string().c_str());
+        std::ignore = eap->upsertApplication(*owner);
+
+        const auto [status, body] = call("rename-route", {{"routeId", id}, {"newRouteId", "declared-renamed"}});
+        BOOST_TEST(status == 409);
+        BOOST_TEST(std::string(body.at("error").as_string()).find("orders") != std::string::npos);
+        BOOST_TEST(get(id).at("routeId").as_string() == id);
+        BOOST_TEST(call("get-route", {{"routeId", "declared-renamed"}}).first == 404);
     }
 
 BOOST_AUTO_TEST_SUITE_END()

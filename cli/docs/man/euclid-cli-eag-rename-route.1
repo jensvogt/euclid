@@ -1,0 +1,74 @@
+.TH EUCLID-CLI-EAG-RENAME-ROUTE 1 "November 2026" "euclid-cli 2.4.6" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eag-rename-route \- give a route another name
+.SH SYNOPSIS
+.B euclid-cli eag rename-route
+.BR \-\-route\-id | \-r
+.I ROUTE
+.BR \-\-new\-route\-id | \-n
+.I ID
+.SH DESCRIPTION
+Gives a route another route ID. Everything else about it stays exactly
+as it is \- path, methods, backend, authentication, timeout, upload
+settings, state, the namespace it lives in, and when it was created \-
+and so does what the gateway serves.
+.PP
+The rename is a single change to the stored route rather than a copy
+followed by a delete, so the gateway, which re-reads its routes every
+few seconds, never sees the route twice or not at all. Requests on its
+path are served throughout.
+.PP
+The route's ERN is made from its name and changes with it. A grant or
+anything else that names the old ERN no longer matches the route.
+.SH WHAT IS REFUSED
+.IP \(bu 2
+A new name another route already has in the same namespace. The same
+name in another namespace is a different route, and is no obstacle.
+.IP \(bu 2
+A route an application's
+.I euclid/
+folder declares. The application names the route there, and EAP finds it
+by that name and keeps track of it by its ERN: renamed here, the next
+apply of the application would not find it and would create the old one
+again. Rename it in the declaration and apply the application instead.
+.PP
+To move a route to another namespace, which a rename does not do, use
+.BR euclid-cli-eag-copy-route (1)
+with
+.B \-\-namespace
+and then
+.BR euclid-cli-eag-delete-route (1).
+.SH OPTIONS
+.TP
+.BR \-r ", " \-\-route\-id " " \fIROUTE\fR
+The route to rename, in the namespace your session is working in.
+Required.
+.TP
+.BR \-n ", " \-\-new\-route\-id " " \fIID\fR
+Its new name. Required, and different from the current one.
+.SH OUTPUT
+The renamed route, as JSON, in the form
+.BR euclid-cli-eag-get-route (1)
+shows it.
+.SH EXIT STATUS
+.TP
+.B 0
+The route was renamed.
+.TP
+.B 1
+No such route (HTTP 404), the new name is taken or the route is
+declared by an application (HTTP 409), the new name was missing or the
+same as the current one, or you are not an administrator.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli eag rename-route --route-id orders-api --new-route-id orders-api-v1
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eag (1),
+.BR euclid-cli-eag-copy-route (1),
+.BR euclid-cli-eag-update-route (1),
+.BR euclid-cli-eag-delete-route (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

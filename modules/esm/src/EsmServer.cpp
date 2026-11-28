@@ -1186,6 +1186,293 @@ namespace Euclid::ESM {
         return stored.jobId;
     }
 
+    // ── Bucket copies ────────────────────────────────────────────────────────
+
+    // How many objects one page of a copy handles before the job's cursor and claim are refreshed.
+    constexpr long kCopyPageSize = 500;
+
+    // How long a finished copy job stays queryable through get-copy-job.
+    constexpr auto kCopyJobRetention = std::chrono::hours(24 * 7);
+
+    // Gives one object of the source its place in the target: a new row under the target's ERN,
+    // and a file of its own name - a hard link to the source's file when both are on one file
+    // system, a copy of it otherwise.
+    //
+    // A hard link is safe because ESM never changes an object file once written: an overwrite,
+    // a multipart completion, a re-encryption and a restore all write a new file under a new
+    // name. Two objects naming one inode therefore can never see each other's changes, and each
+    // removes only its own name - the bytes go when the last name does. The bucket's encryption
+    // key is the source's, so the bytes are valid in the target as they are.
+    //
+    // Returns how the object was placed, or nothing when it was skipped.
+    enum class Placed { Linked, Copied, Marker };
+
+    static std::optional<Placed> placeCopiedObject(const Database::Entity::ESM::Object &source, const Database::Entity::ESM::Bucket &target,
+                                                   Database::Entity::ESM::Object &placed) {
+
+        placed = source;
+        placed.oid.clear();
+        placed.bucketErn = target.ern;
+        placed.ern = Core::createEsmObjectErn(target.accountId, target.nameSpace, target.name + "/" + source.key);
+        // A copy is a new object with no history: its own version, if the target keeps versions.
+        placed.versionId = target.versioning ? Database::Entity::ESM::NewVersionId() : std::string();
+        placed.created = placed.modified = std::chrono::system_clock::now();
+        placed.lastAccessed = placed.created;
+        // A source restored from the archive for a while is, in the target, simply an object.
+        placed.lifecycleState = Database::Entity::ESM::LifecycleState::STANDARD;
+        placed.archivedAt.reset();
+        placed.archiveFile.clear();
+        placed.restoredAt.reset();
+        placed.restoredUntil.reset();
+
+        if (source.directory || source.internalName.empty()) return Placed::Marker;
+
+        const auto sourcePath = Core::DirUtils::FindFilePath(objectRoot(source), source.internalName);
+        std::error_code ec;
+        if (!std::filesystem::exists(sourcePath, ec)) {
+            log_warning << "ESM copy-bucket: object file missing, skipped, bucket: " << source.bucketErn << ", key: " << source.key;
+            return std::nullopt;
+        }
+
+        const auto storageDir = NextStorageDir(esmDataDir(), static_cast<std::uintmax_t>(std::max<long>(0, source.size)));
+        if (!storageDir.has_value()) throw std::runtime_error("no storage directory could be created");
+        placed.internalName = Core::UuidUtils::CreateRandomUuid();
+        placed.internalDir = storageDir->internalDir;
+        const auto targetPath = Core::DirUtils::CreateFilePath(storageDir->root, placed.internalName);
+
+        std::filesystem::create_hard_link(sourcePath, targetPath, ec);
+        if (!ec) {
+            // The link is a directory entry; persisted like a new file, so it survives a crash.
+            if (!persistObjectFile(targetPath, "key: " + source.key)) throw std::runtime_error("could not persist link for key " + source.key);
+            return Placed::Linked;
+        }
+
+        // Most often the target storage directory is on another file system than the source's
+        // file (EXDEV), which no link can cross. A real copy then, as copy-object makes.
+        log_debug << "ESM copy-bucket: hard link refused, copying, key: " << source.key << ", reason: " << ec.message();
+        ec.clear();
+        std::filesystem::copy_file(sourcePath, targetPath, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec || !persistObjectFile(targetPath, "key: " + source.key)) {
+            discardPartialObject(targetPath);
+            throw std::runtime_error("could not copy object file for key " + source.key + (ec ? ": " + ec.message() : std::string()));
+        }
+        return Placed::Copied;
+    }
+
+    // Carries out one claimed copy job, page by page, until the source has no key after the cursor.
+    static void workCopyJob(const Database::Entity::ESM::CopyJob &job) {
+
+        const auto work = Database::BackgroundWork::Begin("esm");
+        std::thread([job, work] {
+            const auto &worker = Database::InstanceName();
+            const auto repo = Database::RepositoryFactory::instance().esmRepository();
+            try {
+                log_info << "ESM bucket copy started, jobId: " << job.jobId << ", from: " << job.sourceErn << ", to: " << job.targetErn
+                         << ", after key: '" << job.lastKey << "', worker: " << worker;
+
+                std::string cursor = job.lastKey;
+                long copied = job.copiedObjects, linked = job.linkedObjects, skipped = job.skippedObjects;
+                while (true) {
+                    // Read every page, so a target deleted while the copy runs stops it within one.
+                    const auto target = repo->findBucketByErn(job.targetErn);
+                    if (!target.has_value()) {
+                        log_warning << "ESM bucket copy stopped, the target bucket is gone, jobId: " << job.jobId;
+                        repo->finishCopyJob(job.jobId, "the target bucket was deleted while the copy ran");
+                        return;
+                    }
+
+                    const auto page = repo->listObjectsAfter(job.sourceErn, cursor, kCopyPageSize);
+                    if (page.empty()) break;
+
+                    long pageCopied = 0, pageSize = 0, pageLinked = 0, pageSkipped = 0, pageMarkers = 0;
+                    for (const auto &source: page) {
+                        // Archived objects are in a zip, not a file of their own; restore first.
+                        if (source.lifecycleState == Database::Entity::ESM::LifecycleState::ARCHIVED) {
+                            log_info << "ESM copy-bucket: archived object skipped, key: " << source.key;
+                            ++pageSkipped;
+                            continue;
+                        }
+                        // Already there: placed by a worker that stopped mid-page, or written by
+                        // somebody since. Never overwritten - the target may have been in use.
+                        if (repo->findObjectByBucketAndKey(target->ern, source.key).has_value()) continue;
+
+                        Database::Entity::ESM::Object placed;
+                        const auto how = placeCopiedObject(source, *target, placed);
+                        if (!how.has_value()) {
+                            ++pageSkipped;
+                            continue;
+                        }
+                        const auto stored = repo->upsertObject(placed);
+                        if (*how == Placed::Marker) {
+                            ++pageMarkers;
+                        } else {
+                            pageSize += stored.size;
+                            if (*how == Placed::Linked) ++pageLinked;
+                        }
+                        ++pageCopied;
+                        if (job.notify) publishObjectEvent(kObjectCreated, stored, target, job.userId);
+                    }
+
+                    // The counters as the copy goes, so get-bucket-size on the target shows progress.
+                    repo->adjustBucketCounters(target->ern, pageSize, pageCopied - pageMarkers, pageMarkers);
+                    cursor = page.back().key;
+                    copied += pageCopied;
+                    linked += pageLinked;
+                    skipped += pageSkipped;
+
+                    if (!repo->heartbeatCopyJob(job.jobId, worker, cursor, pageCopied, pageSize, pageLinked, pageSkipped)) {
+                        // Taken over while this worker was slow: the new owner carries on from the
+                        // cursor, and redoes nothing because existing keys are skipped.
+                        log_warning << "ESM bucket copy handed over, jobId: " << job.jobId << ", worker: " << worker;
+                        return;
+                    }
+                }
+
+                repo->finishCopyJob(job.jobId, "");
+                log_info << "ESM bucket copy finished, jobId: " << job.jobId << ", to: " << job.targetErn << ", objects: " << copied
+                         << ", hard-linked: " << linked << ", skipped: " << skipped;
+
+            } catch (const std::exception &e) {
+                // Left claimed, so the sweep resumes it from the cursor once the claim goes stale -
+                // a full disk or a database that went away for a moment is not the end of the copy.
+                log_error << "ESM bucket copy failed, will be resumed, jobId: " << job.jobId << ", error: " << e.what();
+            }
+        }).detach();
+    }
+
+    // Picks up a copy nobody is working on, and clears out copies that finished long ago.
+    static void resumeAbandonedCopyJob() {
+        const auto repo = Database::RepositoryFactory::instance().esmRepository();
+        std::ignore = repo->deleteFinishedCopyJobs(std::chrono::system_clock::now() - kCopyJobRetention);
+        const auto claimed = repo->claimCopyJob(Database::InstanceName(), std::chrono::seconds(PurgeClaimStaleSeconds()));
+        if (!claimed.has_value()) return;
+        log_info << "ESM resuming an abandoned bucket copy, jobId: " << claimed->jobId << ", after key: '" << claimed->lastKey
+                 << "', copied so far: " << claimed->copiedObjects;
+        workCopyJob(*claimed);
+    }
+
+    static boost::json::object describeCopyJob(const Database::Entity::ESM::CopyJob &job) {
+        boost::json::object result{{"jobId", job.jobId},
+                                   {"sourceErn", job.sourceErn},
+                                   {"targetErn", job.targetErn},
+                                   {"state", job.finished.has_value() ? (job.error.empty() ? "FINISHED" : "FAILED") : "RUNNING"},
+                                   {"copiedObjects", job.copiedObjects},
+                                   {"copiedSize", job.copiedSize},
+                                   {"linkedObjects", job.linkedObjects},
+                                   {"skippedObjects", job.skippedObjects},
+                                   {"lastKey", job.lastKey},
+                                   {"started", Core::DateTimeUtils::ToISO8601(job.created)},
+                                   {"modified", Core::DateTimeUtils::ToISO8601(job.modified)}};
+        if (job.finished.has_value()) result["finished"] = Core::DateTimeUtils::ToISO8601(*job.finished);
+        if (!job.error.empty()) result["error"] = job.error;
+        return result;
+    }
+
+    // A new bucket configured like an existing one, and its objects copied into it in the background.
+    //
+    // The bucket is created at once - with the source's encryption key, versioning, lifecycle rules,
+    // priority, tags and internal flag - so the answer can name it, and so its counters show the
+    // copy's progress. The objects follow, as a CopyJob any instance can resume. Versions are not
+    // copied: the copy is of what the bucket holds now, not of how it came to hold it.
+    static response<string_body> handleCopyBucket(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "copy-bucket");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EsmServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EsmServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto sourceErn = Core::GetStringValue(jv, "ern");
+        const auto newName = Core::GetStringValue(jv, "newName");
+        const auto notify = obj.contains("notify") && obj.at("notify").is_bool() && obj.at("notify").as_bool();
+        if (sourceErn.empty() || newName.empty()) return EsmServer::ErrorResponse(req, status::bad_request, "ern and newName are required");
+
+        const auto repo = Database::RepositoryFactory::instance().esmRepository();
+        const auto source = repo->findBucketByErn(sourceErn);
+        if (!source.has_value()) return EsmServer::ErrorResponse(req, status::not_found, "Bucket not found, ern: " + sourceErn);
+        if (source->accountId != auth.user->accountId) {
+            return EsmServer::ErrorResponse(req, status::forbidden, "Bucket does not belong to the caller's account");
+        }
+        if (const auto denied = denyUngrantedBucket(req, auth, sourceErn)) return *denied;
+
+        // In the source's namespace, beside it - the pair the new ERN is made from.
+        if (repo->findBucketByName(source->accountId, source->nameSpace, newName).has_value()) {
+            return EsmServer::ErrorResponse(req, status::conflict, "Bucket already exists, name: " + newName);
+        }
+        // Checked now rather than discovered by the worker: a bucket encrypted under a key that is
+        // revoked or gone could be created, but nothing could ever be written into it.
+        if (const auto keyLookup = writeKeyForBucket(*source); !keyLookup.error.empty()) {
+            return EsmServer::ErrorResponse(req, status::conflict, keyLookup.error);
+        }
+
+        Database::Entity::ESM::Bucket target = *source;
+        target.oid.clear();
+        target.name = newName;
+        target.ern = Core::createEsmBucketErn(source->accountId, source->nameSpace, newName);
+        target.owner = auth.user->userId;
+        target.size = target.objects = target.directories = 0;
+        // A copy that starts out stopped would hold every event it raises until somebody noticed.
+        target.stopped = false;
+        // Not declared by the application that declared the source: the copy is the caller's.
+        target.tags.erase(Database::Entity::EAP::Infrastructure::kOwnerTag);
+        target.created = target.modified = std::chrono::system_clock::now();
+        const auto created = repo->upsertBucket(target);
+        log_info << "ESM bucket created as a copy, from: " << source->ern << ", ern: " << created.ern;
+        Database::EventBus::instance().Publish(
+                "esm.bucket.modified",
+                boost::json::value{{"ern", created.ern}, {"name", created.name}, {"accountId", created.accountId}, {"region", created.region}},
+                "esm");
+
+        // Written down before the work starts, as a purge is - see removeBucketObjectsInBackground().
+        Database::Entity::ESM::CopyJob job;
+        job.jobId = Core::UuidUtils::CreateRandomUuid();
+        job.sourceErn = source->ern;
+        job.targetErn = created.ern;
+        job.userId = auth.user->userId;
+        job.notify = notify;
+        job.claimedBy = Database::InstanceName();
+        job.claimedAt = std::chrono::system_clock::now();
+        const auto stored = repo->upsertCopyJob(job);
+        workCopyJob(stored);
+
+        return EsmServer::JsonResponse(req, status::accepted,
+                                       boost::json::serialize(boost::json::object{{"name", created.name},
+                                                                                  {"ern", created.ern},
+                                                                                  {"jobId", stored.jobId},
+                                                                                  {"sourceObjects", source->objects},
+                                                                                  {"sourceSize", source->size}}));
+    }
+
+    // How a copy is getting on, or how it went - for a week after it finished.
+    static response<string_body> handleGetCopyJob(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-copy-job");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EsmServer::ParseJsonBody(req, jv)) return *err;
+        const auto jobId = Core::GetStringValue(jv, "jobId");
+        if (jobId.empty()) return EsmServer::ErrorResponse(req, status::bad_request, "jobId is required");
+
+        const auto repo = Database::RepositoryFactory::instance().esmRepository();
+        const auto job = repo->findCopyJob(jobId);
+        // Answered as absent unless the caller may see the target: a job id is not a credential.
+        const auto target = job.has_value() ? repo->findBucketByErn(job->targetErn) : std::nullopt;
+        if (!job.has_value() || (target.has_value() && target->accountId != auth.user->accountId)) {
+            return EsmServer::ErrorResponse(req, status::not_found, "Copy job not found, jobId: " + jobId);
+        }
+        if (target.has_value()) {
+            if (const auto denied = denyUngrantedBucket(req, auth, target->ern)) return *denied;
+        }
+        return EsmServer::JsonResponse(req, status::ok, boost::json::serialize(describeCopyJob(*job)));
+    }
+
     // Re-announces every object under prefix, as though each had just been uploaded. Shared by
     // the synchronous and background paths of touch-object so both do exactly the same thing.
     static long touchBucketObjects(const std::string &bucketErn, const std::string &prefix,
@@ -2310,6 +2597,16 @@ namespace Euclid::ESM {
             }
         }
 
+        // A bucket an application's euclid/ folder declares is named there: EAP finds it by that
+        // name and keeps track of it by its ERN. Renamed here, the next apply would create the old
+        // bucket again, empty, and the ERN EAP holds would point at nothing.
+        for (const auto &application: Database::RepositoryFactory::instance().eapRepository()->listAllApplications("")) {
+            if (std::ranges::find(application.infrastructure, request.ern) != application.infrastructure.end()) {
+                return ErrorResponse(req, status::conflict, "Bucket is declared by application " + application.applicationId +
+                                                                    "'s euclid/ folder; rename it there and apply the application");
+            }
+        }
+
         const auto oldErn = bucket->ern;
         const auto oldName = bucket->name;
         const auto newErn = Core::createEsmBucketErn(bucket->accountId, bucket->nameSpace, request.newName);
@@ -2328,7 +2625,42 @@ namespace Euclid::ESM {
         // simply stop delivering - silently, since nothing publishes under that ERN any more.
         const auto subscriptions = repo->repointSubscriptions(oldErn, newErn);
 
-        log_info << "ESM bucket renamed, from: " << oldName << ", to: " << request.newName << ", objects: " << objects << ", subscriptions: " << subscriptions;
+        // Everything outside ESM that names the bucket by ERN, the same way: an application's
+        // artifact bucket and the resources it may use, the grants that enforce those, and the API
+        // gateway's upload routes. Left on the old ERN, an application would fail to fetch its
+        // artifact on its next start, lose access to the bucket if its access is restricted, and an
+        // upload route would answer "bucket not found". The object ERNs move with the name, so a
+        // grant on "...:object:<old>/reports/*" is rewritten too.
+        const auto oldObjectPrefix = Core::createEsmObjectErn(bucket->accountId, bucket->nameSpace, oldName + "/");
+        const auto newObjectPrefix = Core::createEsmObjectErn(bucket->accountId, bucket->nameSpace, request.newName + "/");
+        const auto rewrite = [&](const std::string &resourceErn) -> std::optional<std::string> {
+            if (resourceErn == oldErn) return newErn;
+            if (resourceErn.starts_with(oldObjectPrefix)) return newObjectPrefix + resourceErn.substr(oldObjectPrefix.size());
+            return std::nullopt;
+        };
+        long applications = 0, grants = 0, routes = 0;
+        try {
+            applications = Database::RepositoryFactory::instance().eapRepository()->repointApplicationResources(rewrite);
+            grants = Database::RepositoryFactory::instance().eamRepository()->repointGrantResources(bucket->accountId, rewrite);
+            const auto eag = Database::RepositoryFactory::instance().eagRepository();
+            for (auto &route: eag->listAllRoutes("")) {
+                if (route.upload.bucket != oldErn) continue;
+                route.upload.bucket = newErn;
+                std::ignore = eag->upsertRoute(route);
+                ++routes;
+            }
+        } catch (const std::exception &e) {
+            // The bucket and its objects are renamed by now. Running the same rename again finds
+            // nothing left under the old name in ESM, so it is the references that need the hand:
+            // said loudly, with what was done, rather than reported as a clean success.
+            log_error << "ESM bucket renamed, but repointing the references to it failed, from: " << oldErn << ", to: " << newErn
+                      << ", applications: " << applications << ", grants: " << grants << ", routes: " << routes << ", error: " << e.what();
+            return ErrorResponse(req, status::internal_server_error,
+                                 "Bucket renamed to " + request.newName + ", but updating the applications, grants and routes that name it failed: " + e.what());
+        }
+
+        log_info << "ESM bucket renamed, from: " << oldName << ", to: " << request.newName << ", objects: " << objects << ", subscriptions: " << subscriptions
+                 << ", applications: " << applications << ", grants: " << grants << ", routes: " << routes;
 
         Database::EventBus::instance().Publish(
                 "esm.bucket.modified",
@@ -2342,6 +2674,9 @@ namespace Euclid::ESM {
         response.ern = stored->ern;
         response.objects = objects;
         response.subscriptions = subscriptions;
+        response.applications = applications;
+        response.grants = grants;
+        response.routes = routes;
 
         return JsonResponse(req, status::ok, response.toJson());
     }
@@ -4957,6 +5292,8 @@ namespace Euclid::ESM {
             CreateBucket,
             DeleteBucket,
             RenameBucket,
+            CopyBucket,
+            GetCopyJob,
             SetBucketInternal,
             SetBucketVersioning,
             SetBucketPriority,
@@ -5034,6 +5371,8 @@ namespace Euclid::ESM {
         if (action == "move-object") return Command::MoveObject;
         if (action == "rename-object") return Command::RenameObject;
         if (action == "rename-bucket") return Command::RenameBucket;
+        if (action == "copy-bucket") return Command::CopyBucket;
+        if (action == "get-copy-job") return Command::GetCopyJob;
         if (action == "set-bucket-internal") return Command::SetBucketInternal;
         if (action == "set-bucket-versioning") return Command::SetBucketVersioning;
         if (action == "set-bucket-priority") return Command::SetBucketPriority;
@@ -5153,6 +5492,9 @@ namespace Euclid::ESM {
                 [] {
                     try {
                         resumeAbandonedPurgeJob();
+                        // Copies are resumed on the same sweep, by the same rules: claimed
+                        // atomically, so several instances sweeping at once is a race one wins.
+                        resumeAbandonedCopyJob();
                     } catch (const std::exception &e) {
                         // A sweep that throws must not take the scheduler thread with it - the next
                         // one will find the same job still there.
@@ -5311,6 +5653,12 @@ namespace Euclid::ESM {
 
             case Command::RenameBucket:
                 return handleRenameBucket(req);
+
+            case Command::CopyBucket:
+                return handleCopyBucket(req);
+
+            case Command::GetCopyJob:
+                return handleGetCopyJob(req);
 
             case Command::SetBucketInternal:
                 return handleSetBucketInternal(req);

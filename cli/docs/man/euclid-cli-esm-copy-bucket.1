@@ -1,0 +1,153 @@
+.TH EUCLID-CLI-ESM-COPY-BUCKET 1 "November 2026" "euclid-cli 2.4.6" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-esm-copy-bucket \- create a bucket like another and copy its objects into it
+.SH SYNOPSIS
+.B euclid-cli esm copy-bucket
+.BR \-\-bucket | \-b
+.I NAME|ERN
+.BR \-\-new\-name | \-n
+.I NAME
+[\fB\-\-notify\fR]
+[\fB\-\-wait\fR|\fB\-w\fR]
+.SH DESCRIPTION
+Creates a new bucket configured like an existing one, and copies every
+object of the existing one into it.
+.PP
+The new bucket exists as soon as the command returns, in the same
+namespace as the source, with the source's
+.BR "encryption key" ,
+.BR versioning " and " "version limit" ,
+.BR "lifecycle rules" ,
+.BR priority ,
+.B tags
+and
+.B internal
+flag. It is owned by you, is not stopped whatever the source is, and
+does not carry the tag that marks a bucket as declared by an
+application: the copy is yours, not the application's.
+.PP
+The objects follow
+.BR "in the background" ,
+since a large bucket takes far longer than a request. The answer carries
+a job id; follow it with
+.BR euclid-cli-esm-get-copy-job (1),
+watch the new bucket fill with
+.BR euclid-cli-esm-get-bucket-size (1),
+or give
+.B \-\-wait
+to have this command wait and show progress. The copy survives ESM
+being restarted or scaled down: another instance takes the job over and
+carries on after the last key that was finished.
+.SH HOW THE DATA IS COPIED
+Where the new object's storage directory is on the same disk as the
+original's file, the two objects share it through a
+.BR "hard link" :
+the copy takes no time and no space, whatever the object's size. ESM
+never changes an object's file once it is written \- an overwrite, an
+upload, a re-encryption and a restore all write a new file \- so the two
+objects cannot see each other's changes. Each removes only its own name
+when it is deleted; the data is freed when the last object using it
+goes.
+.PP
+Where a storage directory is on another disk, a hard link is impossible
+and the bytes are copied, as
+.BR euclid-cli-esm-copy-object (1)
+copies them. The job reports how many objects were linked.
+.PP
+Tools that add up disk usage by walking the storage directories count a
+shared file once per name, so they can report more than the disk holds.
+.SH WHAT IS COPIED
+.IP \(bu 2
+Every current object, and every directory marker, in key order.
+.IP \(bu 2
+Not earlier versions: the copy is of what the bucket holds now. In a
+bucket with versioning, each copied object starts a history of its own.
+.IP \(bu 2
+Not objects the source's lifecycle rules have archived \- their data is
+in an archive, not a file of their own. They are skipped and counted;
+restore them with
+.B euclid-cli esm restore-object
+first if they are wanted.
+.IP \(bu 2
+Not an object whose key the new bucket already has. Nothing in the new
+bucket is ever overwritten, which is also what makes a resumed copy safe
+to redo part of a page.
+.PP
+Each copied object is a new object: its own ERN, its own creation and
+access time, and \- in a bucket with versioning \- its own version.
+.SH OPTIONS
+.TP
+.BR \-b ", " \-\-bucket " " \fINAME|ERN\fR
+The bucket to copy. A name is looked up in your current namespace.
+Required.
+.TP
+.BR \-n ", " \-\-new\-name " " \fINAME\fR
+The new bucket's name, which must be free in the source's namespace.
+Required.
+.TP
+.B \-\-notify
+Announce every copied object to the new bucket's subscribers, as an
+upload would be. Off by default: a copy of a million objects is a
+million events, and a bucket created a moment ago has nobody subscribed
+yet.
+.TP
+.BR \-w ", " \-\-wait
+Wait for the copy to finish, showing how many objects have been copied
+on standard error, and print the final state of the job on standard
+output.
+.SH OUTPUT
+Without
+.BR \-\-wait ,
+the new bucket's
+.I name
+and
+.IR ern ,
+the
+.I jobId
+to follow, and the source's object count and size as
+.I sourceObjects
+and
+.IR sourceSize .
+With it, the finished job, as
+.BR euclid-cli-esm-get-copy-job (1)
+shows it.
+.SH EXIT STATUS
+.TP
+.B 0
+The bucket was created and its copy started \- or, with
+.BR \-\-wait ,
+finished.
+.TP
+.B 1
+No such bucket (HTTP 404), the new name is taken, the source's
+encryption key cannot be used (HTTP 409), or \- with
+.B \-\-wait
+\- the copy failed. A copy that fails has created its bucket; delete it
+with
+.BR euclid-cli-esm-delete-bucket (1)
+if it is not wanted.
+.SH EXAMPLES
+A copy to try something out on, waited for:
+.PP
+.RS
+.nf
+euclid-cli esm copy-bucket --bucket incoming --new-name incoming-test --wait
+.fi
+.RE
+.PP
+Started, then followed:
+.PP
+.RS
+.nf
+euclid-cli esm copy-bucket --bucket images --new-name images-2026
+euclid-cli esm get-copy-job --job-id 4f1c0a6e-...
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-esm (1),
+.BR euclid-cli-esm-get-copy-job (1),
+.BR euclid-cli-esm-rename-bucket (1),
+.BR euclid-cli-esm-copy-object (1),
+.BR euclid-cli-esm-get-bucket-size (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>
