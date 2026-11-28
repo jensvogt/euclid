@@ -87,7 +87,10 @@ namespace Euclid::Database {
          * @param scope extra equality fields to filter on, empty for the whole installation.
          */
         [[nodiscard]]
-        static std::vector<Entity::EAG::Route> findRoutes(const std::string &prefix, MatchType matchType, const bsoncxx::document::view &scope);
+        // `field` is what prefix is matched against: "routeId" for a caller's listing, "path" for
+        // the gateway and the path-claim check.
+        static std::vector<Entity::EAG::Route> findRoutes(const std::string &field, const std::string &prefix, MatchType matchType,
+                                                          const bsoncxx::document::view &scope);
 
         /**
          * @brief Collection name

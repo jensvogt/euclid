@@ -469,10 +469,10 @@ namespace Euclid::CLI {
     int EagCli::listRoutes(const std::vector<std::string> &args) const {
         po::options_description desc("list routes");
         desc.add_options()
-                ("prefix,p", po::value<std::string>(), "only routes whose path starts with this");
+                ("prefix,p", po::value<std::string>(), "only routes whose route ID starts with this");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eag", "list-routes", "[--prefix <path>]",
+            return PrintActionHelp("eag", "list-routes", "[--prefix <route-id>]",
                                    "Lists the configured routes with their paths, applications, authentication and "
                                    "whether they are in service. "
                                    "Inactive routes are listed too - they are configuration that exists but is not "

@@ -126,26 +126,27 @@ namespace Euclid::Database {
 
     std::vector<Entity::EAG::Route> MongoEagRepository::listRoutes(const std::string &accountId, const std::string &nameSpace,
                                                                    const std::string &prefix, const MatchType matchType) const {
-        return findRoutes(prefix, matchType, make_document(kvp("accountId", accountId), kvp("namespace", nameSpace)).view());
+        // By routeId - see IEagRepository::listRoutes().
+        return findRoutes("routeId", prefix, matchType, make_document(kvp("accountId", accountId), kvp("namespace", nameSpace)).view());
     }
 
     std::vector<Entity::EAG::Route> MongoEagRepository::listAllRoutes(const std::string &prefix, const MatchType matchType) const {
-        return findRoutes(prefix, matchType, {});
+        return findRoutes("path", prefix, matchType, {});
     }
 
-    std::vector<Entity::EAG::Route> MongoEagRepository::findRoutes(const std::string &prefix, const MatchType matchType,
-                                                                   const bsoncxx::document::view &scope) {
+    std::vector<Entity::EAG::Route> MongoEagRepository::findRoutes(const std::string &field, const std::string &prefix,
+                                                                   const MatchType matchType, const bsoncxx::document::view &scope) {
 
         std::vector<Entity::EAG::Route> routes;
         try {
             auto collection = Database::instance().collection(COLLECTION);
 
-            // Quoted unless the caller asked for a regex, because a path is not a pattern:
-            // "/api/v1.0" would otherwise match "/api/v1X0" as well, and a caller has no reason to
-            // expect their path to be read as a regular expression.
+            // Quoted unless the caller asked for a regex, because neither a path nor a route id is a
+            // pattern: "/api/v1.0" would otherwise match "/api/v1X0" as well, and a caller has no
+            // reason to expect their text to be read as a regular expression.
             bsoncxx::builder::basic::document filter;
             filter.append(bsoncxx::builder::concatenate(scope));
-            if (!prefix.empty()) filter.append(kvp("path", make_document(kvp("$regex", MatchPattern(prefix, matchType)))));
+            if (!prefix.empty()) filter.append(kvp(field, make_document(kvp("$regex", MatchPattern(prefix, matchType)))));
 
             for (auto cursor = collection.find(filter.view()); auto doc: cursor) {
                 routes.push_back(Entity::EAG::Route::fromDocument(doc));

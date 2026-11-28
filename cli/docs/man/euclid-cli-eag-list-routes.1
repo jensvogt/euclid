@@ -4,7 +4,7 @@ euclid-cli-eag-list-routes \- list the configured gateway routes
 .SH SYNOPSIS
 .B euclid-cli eag list-routes
 .RB [ \-\-prefix | \-p
-.IR PATH ]
+.IR ROUTE-ID ]
 .SH DESCRIPTION
 Lists the configured routes with their paths, the applications behind
 them, what they require of a caller, and whether they are in service.
@@ -23,8 +23,8 @@ any other and answers 503. Use
 to see how many instances an application currently has.
 .SH OPTIONS
 .TP
-.BR \-p ", " \-\-prefix " " \fIPATH\fR
-Only routes whose path starts with this. Omit for all of them.
+.BR \-p ", " \-\-prefix " " \fIROUTE-ID\fR
+Only routes whose route ID starts with this. Omit for all of them.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -38,7 +38,7 @@ request.
 .RS
 .nf
 euclid-cli eag list-routes
-euclid-cli eag list-routes --prefix /resource
+euclid-cli eag list-routes --prefix orders
 .fi
 .RE
 .SH SEE ALSO
