@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.9](https://github.com/jensvogt/euclid/compare/2.4.8...v2.4.9) (2026-11-28)
+
+
+### Bug Fixes
+
+* EMO alerting in case of DB failures ([9797a3d](https://github.com/jensvogt/euclid/commit/9797a3d8383ee08cd67140630f5f787a6d72ba6e))
+
 ## [2.4.8](https://github.com/jensvogt/euclid/compare/2.4.7...v2.4.8) (2026-11-28)
 
 
