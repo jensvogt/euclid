@@ -6,6 +6,7 @@
 #include <euclid/cli/esm/EsmCli.h>
 
 #include <chrono>
+#include <set>
 #include <thread>
 
 #include <boost/algorithm/string.hpp>
@@ -1526,15 +1527,22 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "object name prefix")
+                ("regex,r", po::value<std::string>(), "only keys matching this regular expression (MongoDB/PCRE syntax), anywhere in the key "
+                                                      "unless anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "sort column")
                 ("sort-direction,d", po::value<std::string>()->default_value("asc"), "sort direction");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "list-objects", "--bucket <name|ern> [--prefix <prefix>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
-                                   "Lists storage objects by bucket, optionally filtered by name prefix and paginated. Paginated: page-size defaults to 10, page-index to 0,"
-                                   " sort-column to \"name\" and sort-direction to \"asc\".",
+            return PrintActionHelp("esm", "list-objects", "--bucket <name|ern> [--prefix <prefix> | --regex <pattern>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
+                                   "Lists storage objects by bucket, optionally filtered by name prefix or by a regular expression over "
+                                   "the key, and paginated. Paginated: page-size defaults to 10, page-index to 0,"
+                                   " sort-column to \"name\" and sort-direction to \"asc\". The expression is matched by MongoDB "
+                                   "(PCRE) and finds keys that contain a match anywhere - \"\\.xml$\" for keys ending in .xml, "
+                                   "\"^DLI417/.*wk29\" for wk29 files in DLI417/. One that starts with ^ and a literal can be narrowed "
+                                   "with the key index; any other has every key of the bucket looked at, so it is slow on a large one. "
+                                   "total in the answer counts the matching keys.",
                                    desc);
         }
 
@@ -1553,8 +1561,17 @@ namespace Euclid::CLI {
         request.pageIndex = vm["page-index"].as<long>();
         request.sortColumn = vm["sort-column"].as<std::string>();
         request.sortDirection = vm["sort-direction"].as<std::string>();
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
         if (vm.contains("prefix")) {
             request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
         }
 
         try {
@@ -1628,10 +1645,13 @@ namespace Euclid::CLI {
                 ("after-key,k", po::value<std::string>()->default_value(""), "start after this key - where an interrupted run stopped; "
                                                                              "with --all-buckets it needs --from-bucket, to say whose key it is")
                 ("page-size,s", po::value<long>()->default_value(10000), "objects looked at per request, 1 to 100000")
-                ("one-page", "check one page and print it, with the key the next one starts after");
+                ("one-page", "check one page and print it, with the key the next one starts after")
+                ("delete", "delete the objects found, record and file, as delete-object does; only the --kinds named")
+                ("kinds", po::value<std::string>()->default_value("empty,missing"),
+                 "with --delete: comma-separated problems to delete - missing, empty, short, long, mismatch, unreadable - or all");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "verify-objects", "(--bucket <name|ern> | --all-buckets [--from-bucket <name|ern>]) [--after-key <key>] [--page-size <n>] [--one-page]",
+            return PrintActionHelp("esm", "verify-objects", "(--bucket <name|ern> | --all-buckets [--from-bucket <name|ern>]) [--after-key <key>] [--page-size <n>] [--one-page] [--delete [--kinds <list>]]",
                                    "Finds the objects whose file on disk is not the one their record describes: missing, empty, "
                                    "cut short or too long. That is what a machine going down leaves behind when it takes the last "
                                    "seconds of written files with it - the record, kept by the database, says COMPLETED with a "
@@ -1644,8 +1664,12 @@ namespace Euclid::CLI {
                                    "together with --from-bucket, naming the bucket the progress line named. A page the server "
                                    "takes too long to answer is asked for again at half the size, so a busy moment slows a run "
                                    "down rather than ending it. Exit status "
-                                   "2 when anything was found. What to do with an object it reports is to delete it and have "
-                                   "it sent again - the bytes are gone.",
+                                   "2 when anything was found that is still there. What to do with an object it reports is to "
+                                   "delete it and have it sent again - the bytes are gone. --delete does that as it goes, page "
+                                   "by page, through ESM's delete-object, so the bucket's counters and the delete event are what "
+                                   "any other delete gives; by default only the objects with nothing left of them (empty, "
+                                   "missing), --kinds names others. Every version of a versioned object goes with it. Each "
+                                   "problem in the report then says whether it was deleted.",
                                    desc);
         }
 
@@ -1671,6 +1695,36 @@ namespace Euclid::CLI {
         if (vm.contains("from-bucket") && !vm.contains("all-buckets")) {
             std::cerr << "error: --from-bucket only goes with --all-buckets; with --bucket, the bucket is already named" << std::endl;
             return 1;
+        }
+
+        // Which problems --delete removes. Checked up front: a misspelt kind would otherwise match
+        // nothing, and a run of hours would end having deleted none of what it was meant to.
+        const bool deleteFound = vm.contains("delete");
+        std::set<std::string> deleteKinds;
+        {
+            static const std::set<std::string> known{"missing", "empty", "short", "long", "mismatch", "unreadable"};
+            std::vector<std::string> named;
+            boost::split(named, vm["kinds"].as<std::string>(), boost::is_any_of(","));
+            for (auto &kind: named) {
+                boost::trim(kind);
+                if (kind.empty()) continue;
+                if (kind == "all") {
+                    deleteKinds = known;
+                } else if (known.contains(kind)) {
+                    deleteKinds.insert(kind);
+                } else {
+                    std::cerr << "error: --kinds: unknown problem \"" << kind << "\"; known: missing, empty, short, long, mismatch, unreadable, all" << std::endl;
+                    return 1;
+                }
+            }
+            if (deleteFound && deleteKinds.empty()) {
+                std::cerr << "error: --delete with an empty --kinds deletes nothing" << std::endl;
+                return 1;
+            }
+            if (!deleteFound && !vm["kinds"].defaulted()) {
+                std::cerr << "error: --kinds only goes with --delete" << std::endl;
+                return 1;
+            }
         }
 
         try {
@@ -1700,6 +1754,36 @@ namespace Euclid::CLI {
                     buckets.erase(buckets.begin(), start);
                 }
             }
+
+            // With --delete, removes a page's problems of the kinds asked for, as soon as the page is
+            // in: an interrupted run has then deleted what it found so far. Through delete-object,
+            // one object at a time, so the counters, the versions and the event are what any delete
+            // does - and one that fails is reported rather than ending the run.
+            long totalDeleted = 0;
+            long totalDeleteFailed = 0;
+            const auto deleteProblems = [&](boost::json::array &problems) {
+                if (!deleteFound) return;
+                for (auto &entry: problems) {
+                    auto &problem = entry.as_object();
+                    if (!deleteKinds.contains(std::string(problem.at("problem").as_string()))) continue;
+                    Dto::ESM::DeleteObjectRequest request;
+                    request.ern = std::string(problem.at("ern").as_string());
+                    try {
+                        if (const HttpResponse response = client.Post("esm", "delete-object", boost::json::value_from(request)); response.IsSuccess()) {
+                            problem["deleted"] = true;
+                            ++totalDeleted;
+                            continue;
+                        } else {
+                            problem["deleteError"] = "HTTP " + std::to_string(response.statusCode) + ": " + boost::json::serialize(response.body);
+                        }
+                    } catch (const std::exception &ex) {
+                        problem["deleteError"] = ex.what();
+                    }
+                    problem["deleted"] = false;
+                    ++totalDeleteFailed;
+                    std::cerr << "error: could not delete " << problem.at("key").as_string() << ": " << problem.at("deleteError").as_string() << std::endl;
+                }
+            };
 
             const auto pageSize = vm["page-size"].as<long>();
             boost::json::array results;
@@ -1735,19 +1819,23 @@ namespace Euclid::CLI {
                                 << ", after: " << afterKey << ": " << boost::json::serialize(response.body) << std::endl;
                         return 1;
                     }
+                    auto &page = response.body.as_object();
+                    auto &pageProblems = page.at("problems").as_array();
+                    deleteProblems(pageProblems);
                     if (vm.contains("one-page")) {
                         Core::WriteJson(std::cout, response.body, _pretty);
-                        return response.body.at("problems").as_array().empty() ? 0 : 2;
+                        if (totalDeleteFailed > 0) return 1;
+                        return static_cast<long>(pageProblems.size()) == totalDeleted ? 0 : 2;
                     }
-                    const auto &page = response.body.as_object();
                     bucketErn = std::string(page.at("bucketErn").as_string());
                     checked += page.at("checked").to_number<long>();
                     skipped += page.at("skipped").to_number<long>();
-                    for (const auto &problem: page.at("problems").as_array()) problems.push_back(problem);
+                    for (const auto &problem: pageProblems) problems.push_back(problem);
                     afterKey = std::string(page.at("nextKey").as_string());
                     // On standard error, so the report on standard output stays one JSON document -
                     // and so a run that is stopped says where to resume it from.
                     std::cerr << bucketErn << ": " << checked << " checked, " << problems.size() << " problems"
+                            << (deleteFound ? ", " + std::to_string(totalDeleted) + " deleted in all" : std::string())
                             << (afterKey.empty() ? ", done" : ", next after: " + afterKey) << std::endl;
                 } while (!afterKey.empty());
 
@@ -1756,8 +1844,17 @@ namespace Euclid::CLI {
                 results.push_back(boost::json::object{{"bucketErn", bucketErn}, {"checked", checked}, {"skipped", skipped}, {"problems", std::move(problems)}});
             }
 
-            Core::WriteJson(std::cout, boost::json::object{{"checked", totalChecked}, {"problems", totalProblems}, {"buckets", std::move(results)}}, _pretty);
-            return totalProblems == 0 ? 0 : 2;
+            boost::json::object report{{"checked", totalChecked}, {"problems", totalProblems}};
+            if (deleteFound) {
+                report["deleted"] = totalDeleted;
+                report["deleteFailed"] = totalDeleteFailed;
+            }
+            report["buckets"] = std::move(results);
+            Core::WriteJson(std::cout, report, _pretty);
+            // A delete that failed is the run not doing what it was asked; problems left - of a kind
+            // not asked for - are what a run without --delete reports.
+            if (totalDeleteFailed > 0) return 1;
+            return totalProblems == totalDeleted ? 0 : 2;
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;
             return 1;

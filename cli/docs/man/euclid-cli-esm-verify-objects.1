@@ -7,6 +7,7 @@ euclid-cli-esm-verify-objects \- find objects whose file on disk does not match 
 [\fB\-\-after\-key\fR|\fB\-k\fR \fIKEY\fR]
 [\fB\-\-page\-size\fR|\fB\-s\fR \fIN\fR]
 [\fB\-\-one\-page\fR]
+[\fB\-\-delete\fR [\fB\-\-kinds\fR \fILIST\fR]]
 .SH DESCRIPTION
 An object is two things: a record in the database \- its key, size,
 checksum and status \- and a file under ESM's data directory holding its
@@ -62,6 +63,17 @@ the object with
 .BR euclid-cli-esm-delete-objects (1)
 \- so that a reader gets "not found" rather than a failure it will retry
 for ever \- and have whatever sent it send it again.
+.PP
+.B \-\-delete
+does the deleting during the walk: each page's problems of the kinds
+.B \-\-kinds
+names are deleted as soon as the page is in, so a run that is stopped has
+deleted what it found up to there. Each one goes through ESM's
+.BR delete-object ,
+one at a time: its record, its file if there is one, every version of it
+in a versioned bucket, the bucket's counters, and one delete event, as
+any other delete. Keep the report \- it is the list of what to have sent
+again.
 .SH OPTIONS
 .TP
 .BR \-b ", " \-\-bucket " " \fIBUCKET\fR
@@ -82,6 +94,30 @@ Objects looked at per request, from 1 to 100000. Default 10000.
 Check one page and print it as ESM answered it, with
 .I nextKey
 \- the key the next page starts after, empty at the end of the bucket.
+.TP
+.B \-\-delete
+Delete the objects found, of the kinds
+.B \-\-kinds
+names. Each problem in the report gains
+.I deleted
+(true or false) and, for one that could not be deleted,
+.IR deleteError ;
+the report gains the totals
+.I deleted
+and
+.IR deleteFailed .
+.TP
+.BR \-\-kinds " " \fILIST\fR
+With
+.BR \-\-delete :
+the problems to delete, comma-separated, from
+.BR missing ", " empty ", " short ", " long ", " mismatch ", " unreadable ,
+or
+.B all
+for every one. Default
+.B empty,missing
+\- the objects with nothing of their bytes left. A name not in the list
+is refused before anything is checked.
 .SH OUTPUT
 Progress goes to standard error, one line per page, ending with the key
 the next page starts after \- what
@@ -100,14 +136,18 @@ done:
 .SH EXIT STATUS
 .TP
 .B 0
-Every object checked is whole.
+Every object checked is whole \- or, with
+.BR \-\-delete ,
+every one that was not has been deleted.
 .TP
 .B 2
-Problems were found; they are in the report.
+Problems were found and are still there; they are in the report.
 .TP
 .B 1
 The check could not be run: not authenticated, no such bucket, no access
-to it, or a request failed.
+to it, or a request failed \- or, with
+.BR \-\-delete ,
+an object could not be deleted.
 .SH EXAMPLES
 .RS
 .nf
@@ -117,6 +157,12 @@ euclid-cli esm verify-objects --bucket file-delivery > file-delivery-check.json
 # Everything, after a crash
 euclid-cli esm verify-objects --all-buckets > check.json
 
+# Everything, deleting the objects left empty or without a file
+euclid-cli esm verify-objects --all-buckets --delete > deleted.json
+
+# Also the ones cut short
+euclid-cli esm verify-objects --bucket file-delivery --delete --kinds empty,missing,short
+
 # Resume where an interrupted run stopped
 euclid-cli esm verify-objects --bucket file-delivery --after-key "DLI145/9783170359529_COVER_IMAGE_30102026044444425.jpg"
 .fi
@@ -124,6 +170,7 @@ euclid-cli esm verify-objects --bucket file-delivery --after-key "DLI145/9783170
 .SH SEE ALSO
 .BR euclid-cli-esm (1),
 .BR euclid-cli-esm-count-objects (1),
+.BR euclid-cli-esm-delete-object (1),
 .BR euclid-cli-esm-delete-objects (1)
 .SH AUTHOR
 Jens Vogt <jensvogt47@gmail.com>

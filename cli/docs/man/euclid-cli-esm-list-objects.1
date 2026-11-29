@@ -5,14 +5,14 @@ euclid-cli-esm-list-objects \- list a bucket's objects
 .B euclid-cli esm list-objects
 .BR \-\-bucket | \-b
 .I ERN
-[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR|\fB\-s\fR \fIN\fR]
 [\fB\-\-page\-index\fR|\fB\-i\fR \fIN\fR]
 [\fB\-\-sort\-column\fR|\fB\-c\fR \fICOLUMN\fR]
 [\fB\-\-sort\-direction\fR|\fB\-d\fR \fIDIRECTION\fR]
 .SH DESCRIPTION
-Lists a bucket's objects, optionally filtered by key prefix and
-paginated.
+Lists a bucket's objects, optionally filtered by key prefix or by a
+regular expression over the key, and paginated.
 .SH OPTIONS
 .TP
 .BR \-b ", " \-\-bucket " " \fIERN\fR
@@ -20,6 +20,23 @@ Euclid resource name of the bucket to list objects from. Required.
 .TP
 .BR \-p ", " \-\-prefix " " \fIPREFIX\fR
 Only list objects whose key starts with this prefix. Optional.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only list objects whose key matches this regular expression, matched by
+MongoDB (PCRE). It matches anywhere in the key unless anchored with
+.B ^
+or
+.BR $ .
+.I total
+counts the matching keys. An expression that starts with
+.B ^
+and a literal, such as
+.BR ^DLI417/ ,
+can be narrowed with the key index; any other looks at every key in the
+bucket, which takes a while on one of millions. An expression that does
+not compile is refused with HTTP 400. Not together with
+.BR \-\-prefix :
+anchor the expression instead.
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of objects to return. Defaults to \fI-1\fR (no paging).
@@ -58,6 +75,13 @@ euclid-cli --endpoint http://localhost:5566 esm list-objects \e
 euclid-cli --endpoint http://localhost:5566 esm list-objects \e
     --bucket reports \e
     --prefix archive/ --page-size 20 --page-index 0
+
+# DLI417's week-29 files
+euclid-cli esm list-objects --bucket file-delivery \e
+    --regex '^DLI417/.*_wk29_' --page-size 100
+
+# Every .xml key, anywhere in the bucket
+euclid-cli esm list-objects --bucket transfer-server --regex '\e.xml$'
 .fi
 .RE
 .SH SEE ALSO

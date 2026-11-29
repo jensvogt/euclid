@@ -108,6 +108,28 @@ namespace Euclid::CLI {
     public:
 
         /**
+         * @brief How long a request may take, in seconds, unless --timeout says otherwise.
+         */
+        static constexpr long kDefaultTimeout = 30;
+
+        /**
+         * @brief Sets how long every request of this process may take - connect, send and answer
+         * together - before it fails with a timeout. From the global --timeout option, before the
+         * first request.
+         *
+         * @par
+         * Beyond the client there is the gateway's own limit on how long it waits for a module,
+         * euclid.gateway.http.backend-timeout-seconds (60 by default): a longer timeout here gets
+         * the gateway's 504 instead of the client's timeout, unless that is raised as well.
+         */
+        static void SetTimeout(std::chrono::seconds timeout);
+
+        /**
+         * @brief The timeout every request of this process is given.
+         */
+        static std::chrono::seconds Timeout();
+
+        /**
          * @brief Constructs the client.
          *
          * @param endpoint    Euclid server endpoint, e.g. "http://localhost:5566"
