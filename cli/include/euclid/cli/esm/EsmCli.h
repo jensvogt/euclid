@@ -153,6 +153,20 @@ namespace Euclid::CLI {
         [[nodiscard]]
         int existsBucket(const std::vector<std::string> &args) const;
 
+        /**
+         * @brief Whether an object exists, by bucket and key, answered as an exit code a shell can
+         * branch on - the same contract as existsBucket().
+         *
+         * @par
+         * An object whose upload has not completed counts as not there: it has no bytes anybody
+         * can read yet, which is what a script asking is almost always about.
+         *
+         * @param args command line arguments
+         * @return 0 if the object exists, 1 if it does not, 2 if the question could not be answered
+         */
+        [[nodiscard]]
+        int existsObject(const std::vector<std::string> &args) const;
+
     private:
 
         /**

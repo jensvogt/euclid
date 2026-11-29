@@ -101,6 +101,7 @@ namespace Euclid::CLI {
                 {"get-bucket-ern", "Resolve a bucket's ERN by name"},
                 {"get-copy-job", "Show how a bucket copy is getting on"},
                 {"exists-bucket", "Whether a bucket exists; exit 0 yes, 1 no, 2 could not tell"},
+                {"exists-object", "Whether an object exists, by bucket and key; exit 0 yes, 1 no, 2 could not tell"},
                 {"get-bucket-lifecycle", "Show a bucket's lifecycle rules"},
                 {"get-bucket-size", "Returns the bucket size in bytes"},
                 {"get-object-size", "Returns an object's size in bytes"},
@@ -186,6 +187,7 @@ namespace Euclid::CLI {
         }
         if (action == "get-bucket") return getBucket(args);
         if (action == "exists-bucket") return existsBucket(args);
+        if (action == "exists-object") return existsObject(args);
         if (action == "get-bucket-ern") {
             return getBucketErn(args);
         }
@@ -471,6 +473,71 @@ namespace Euclid::CLI {
             // Never reached the gateway at all, which is the case a script most needs not to read
             // as "false" - see Exists.
             return Exists::Unknown("exists-bucket", ex.what());
+        }
+    }
+
+    int EsmCli::existsObject(const std::vector<std::string> &args) const {
+
+        po::options_description desc("exists object options");
+        desc.add_options()
+                ("bucket,b", po::value<std::string>()->required(), "the object's bucket; a name is enough, a full ERN also works")
+                ("key,k", po::value<std::string>()->required(), "the object's key within the bucket");
+
+        if (IsHelpRequest(args)) {
+            PrintActionHelp("esm", "exists-object", "--bucket <name|ern> --key <key>",
+                            "Answers whether an object exists as an exit code, for use in a script: 0 if it "
+                            "exists, 1 if it does not, 2 if the question could not be answered at all - an "
+                            "expired session, an unreachable gateway, a refused permission, a bucket that is "
+                            "not there. Writes \"true\" or \"false\" to stdout and nothing else. The key is "
+                            "matched exactly. An object still being uploaded counts as not there: it has no "
+                            "bytes to read yet. Use as: "
+                            "if euclid-cli esm exists-object -b file-delivery -k DLI145/a.xml; then ...",
+                            desc);
+            return Exists::kYes;
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            // A missing --key is not "the object is absent", it is a broken command line.
+            return Exists::Unknown("exists-object", ex.what());
+        }
+
+        const auto bucket = vm["bucket"].as<std::string>();
+        const auto key = vm["key"].as<std::string>();
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+
+            // The bucket first: get-object-size answers 404 alike for a bucket that is not there and
+            // a key that is not in it, and "no" about a mistyped bucket name is the wrong answer -
+            // a script would go on to upload, or to report a file missing, on the strength of it.
+            // get-bucket rather than get-bucket-ern, which takes only a name: --bucket may be either.
+            Dto::ESM::GetBucketRequest bucketRequest;
+            if (bucket.starts_with("ern:")) {
+                bucketRequest.ern = bucket;
+            } else {
+                bucketRequest.name = bucket;
+            }
+            const HttpResponse bucketResponse = client.Post("esm", "get-bucket", boost::json::value_from(bucketRequest));
+            if (bucketResponse.statusCode == 404) return Exists::Unknown("exists-object", "no such bucket: " + bucket);
+            if (!bucketResponse.IsSuccess()) {
+                return Exists::Unknown("exists-object", "HTTP " + std::to_string(bucketResponse.statusCode) + ": " + boost::json::serialize(bucketResponse.body));
+            }
+
+            // The object's record, by bucket and key, without its bytes: get-object-size reads one
+            // row, whatever the object's size, and is permission-checked against the bucket before
+            // it looks - so a caller without a grant learns nothing about which keys exist.
+            const HttpResponse response = client.Post("esm", "get-object-size", boost::json::object{{"bucketErn", bucket}, {"key", key}});
+            // 409: the record is there but the upload has not completed - no bytes to read yet.
+            if (response.statusCode == 409) return Exists::Answer(false);
+            return Exists::FromLookup("exists-object", response.statusCode, response.IsSuccess(), response.body);
+        } catch (const std::exception &ex) {
+            // Never reached the gateway at all, which is the case a script most needs not to read
+            // as "false" - see Exists.
+            return Exists::Unknown("exists-object", ex.what());
         }
     }
 
