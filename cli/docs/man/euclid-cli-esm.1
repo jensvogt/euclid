@@ -125,6 +125,11 @@ Answers whether a bucket exists as an exit code, for use in a script: 0
 yes, 1 no, 2 could not tell. See
 .BR euclid-cli-esm-exists-bucket (1).
 .TP
+.B exists-object
+Answers whether an object exists, by bucket and key, as an exit code for
+use in a script: 0 yes, 1 no, 2 could not tell. See
+.BR euclid-cli-esm-exists-object (1).
+.TP
 .B get-bucket-size
 Returns a bucket's total size in bytes. See
 .BR euclid-cli-esm-get-bucket-size (1).
@@ -526,6 +531,7 @@ euclid-cli --endpoint http://localhost:5566 esm unsubscribe \e
 .BR euclid-cli-esm-get-bucket (1),
 .BR euclid-cli-esm-set-bucket-priority (1),
 .BR euclid-cli-esm-exists-bucket (1),
+.BR euclid-cli-esm-exists-object (1),
 .BR euclid-cli-esm-get-bucket-ern (1),
 .BR euclid-cli-esm-get-bucket-size (1),
 .BR euclid-cli-esm-delete-bucket (1),

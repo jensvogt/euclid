@@ -1,0 +1,104 @@
+.TH EUCLID-CLI-ESM-EXISTS-OBJECT 1 "November 2026" "euclid-cli 2.1.3" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-esm-exists-object \- whether an object exists, by bucket and key, as an exit code for a script
+.SH SYNOPSIS
+.B euclid-cli esm exists-object
+.BR \-\-bucket | \-b
+.I BUCKET
+.BR \-\-key | \-k
+.I KEY
+.SH DESCRIPTION
+Answers whether a bucket holds an object under a key. Written to be
+branched on rather than read: a shell treats a successful exit as true,
+so the answer is the exit status.
+.PP
+.B "true"
+or
+.B "false"
+also goes to standard output, and nothing else does \(em so the same
+command serves
+.B if
+and
+.BR "$(\|.\|.\|.\|)" .
+.PP
+The question has three answers, not two. Alongside "yes" and "no" there
+is "could not tell": an expired session, an unreachable gateway, a
+refused permission \(em and a bucket that is not there. That last one is
+asked about separately, first: a mistyped bucket name would otherwise
+answer "no" about every key, and a script would act on the absence of a
+file that is in fact there. All of them exit
+.BR 2 ,
+which is not success either, so a script that only branches on
+.B if
+does not take the true branch on an answer nobody got.
+.PP
+The key is matched exactly, case included. It looks at the object's
+record only, never its bytes, so it answers as quickly for an object of
+a gigabyte as for one of a byte.
+.PP
+An object whose upload has not completed counts as not there: it has a
+record but no bytes anybody can read yet. Archived objects are there.
+.PP
+Needs
+.I esm:get-bucket
+and
+.IR esm:get-object-size ,
+the calls it makes, and a grant on the bucket. A caller without them gets
+.B 2
+rather than a wrong answer, and learns nothing about which keys exist.
+.SH OPTIONS
+.TP
+.BR \-b ", " \-\-bucket " " \fIBUCKET\fR
+The bucket, by name or ERN. Required.
+.TP
+.BR \-k ", " \-\-key " " \fIKEY\fR
+The object's key within the bucket, exactly. Required.
+.PP
+A missing option is a broken command line rather than an absent object,
+and exits
+.BR 2 .
+.SH EXIT STATUS
+.TP
+.B 0
+The object exists.
+.B "true"
+is written to standard output.
+.TP
+.B 1
+The bucket exists and has no completed object under the key.
+.B "false"
+is written to standard output.
+.TP
+.B 2
+The question could not be answered: no such bucket, a missing option,
+an unreachable or unauthenticated gateway, a refused permission, or any
+other error. The reason is written to standard error and standard output
+is left empty.
+.SH EXAMPLES
+Upload only what is not there yet:
+.RS
+.nf
+if ! euclid\-cli esm exists\-object \-b file\-delivery \-k DLI145/a.xml > /dev/null; then
+    euclid\-cli esm upload\-file \-\-bucket file\-delivery \-\-key DLI145/a.xml \-\-file a.xml
+fi
+.fi
+.RE
+.PP
+Tell the three answers apart:
+.RS
+.nf
+euclid\-cli esm exists\-object \-b file\-delivery \-k DLI145/a.xml > /dev/null
+case $? in
+    0) echo "there" ;;
+    1) echo "absent" ;;
+    2) echo "could not tell \(em leaving it alone" >&2; exit 1 ;;
+esac
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-esm (1),
+.BR euclid-cli-esm-exists-bucket (1),
+.BR euclid-cli-esm-get-object-size (1),
+.BR euclid-cli-esm-list-objects (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>
