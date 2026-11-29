@@ -27,6 +27,7 @@
 #include <euclid/dto/eam/ChangeNamespaceRequest.h>
 #include <euclid/dto/eam/ChangePasswordRequest.h>
 #include <euclid/dto/eam/ChangeUserIdRequest.h>
+#include <euclid/dto/eam/CopyUserRequest.h>
 #include <euclid/dto/eam/CreateAccountRequest.h>
 #include <euclid/dto/eam/CreateNamespaceRequest.h>
 #include <euclid/dto/eam/CheckPermissionRequest.h>
@@ -39,6 +40,7 @@
 #include <euclid/dto/eam/RevokeRoleRequest.h>
 #include <euclid/dto/eam/UpdateRoleRequest.h>
 #include <euclid/dto/eam/CreateUserGroupRequest.h>
+#include <euclid/dto/eam/CopyUserGroupRequest.h>
 #include <euclid/dto/eam/DeleteAccessKeyRequest.h>
 #include <euclid/dto/eam/DeleteAccountRequest.h>
 #include <euclid/dto/eam/DeleteNamespaceRequest.h>
@@ -227,6 +229,20 @@ namespace Euclid::CLI {
         int changeUserId(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Makes a new user who stands where an existing one stands
+         *
+         * @par
+         * Administrator-only. Same account, region, login switch, grants and group memberships;
+         * a user id, password and email of their own. The access keys, federated identity and
+         * sessions stay with the original.
+         *
+         * @param args action arguments
+         * @return the process exit code
+         */
+        [[nodiscard]]
+        int copyUser(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Gives a user a different email address
          *
          * @par
@@ -275,6 +291,19 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int createUserGroup(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Makes a new user group that is everything an existing one is, under another name
+         *
+         * @par
+         * Administrator-only. Description, members and grants are copied; the name and ERN are
+         * the new group's own.
+         *
+         * @param args action arguments
+         * @return the process exit code
+         */
+        [[nodiscard]]
+        int copyUserGroup(const std::vector<std::string> &args) const;
 
         /**
          * @brief Creates a role: a named set of permissions

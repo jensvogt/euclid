@@ -10,6 +10,8 @@
 
 // C++ includes
 #include <algorithm>
+#include <chrono>
+#include <vector>
 
 // Euclid includes
 #include <euclid/core/ErnUtils.h>
@@ -168,6 +170,123 @@ namespace Euclid::Database {
             log_error << "Rename user failed, userId: " << userId << " -> " << newUserId << ", error: " << e.what();
             throw;
         }
+    }
+
+    std::optional<CopiedUserGroup> MongoEamRepository::copyUserGroup(const std::string &name, const std::string &newName, const std::string &copiedBy) {
+
+        const auto original = findUserGroupByName(name);
+        if (!original.has_value()) return std::nullopt;
+
+        CopiedUserGroup copied;
+        auto &copy = copied.group;
+        const auto now = std::chrono::system_clock::now();
+        copy.name = newName;
+        copy.ern = Core::createEamUserGroupErn(original->accountId, newName);
+        copy.accountId = original->accountId;
+        copy.region = original->region;
+        copy.description = original->description;
+        copy.userIds = original->userIds;
+        copy.created = now;
+        copy.modified = now;
+
+        // Inserted: upsertUserGroup() matches on the name, so a name taken in the meantime would be
+        // overwritten - members, grants and all - rather than refused.
+        auto groupCollection = Database::instance().collection(USER_GROUP_COLLECTION);
+        if (const auto oid = groupCollection.insert_one(copy.toDocument().view()); oid.has_value()) copy.oid = oid->to_string();
+
+        try {
+            for (auto grant: findGrantsByPrincipals({original->ern})) {
+                grant.oid.clear();
+                grant.principal = copy.ern;
+                grant.granted = now;
+                grant.grantedBy = copiedBy;
+                std::ignore = addGrant(grant);
+                copied.grants++;
+            }
+        } catch (const std::exception &e) {
+            log_error << "Copy user group failed, name: " << name << " -> " << newName << ", removing the partial copy, error: " << e.what();
+            try {
+                deleteGrantsByPrincipal(copy.ern);
+                deleteUserGroup(newName);
+            } catch (const std::exception &cleanup) {
+                log_error << "Removing the partial copy failed, name: " << newName << ", error: " << cleanup.what();
+            }
+            throw;
+        }
+
+        log_info << "User group copied, name: " << name << " -> " << newName << ", members: " << copy.userIds.size() << ", grants: " << copied.grants;
+        return copied;
+    }
+
+    std::optional<CopiedUser> MongoEamRepository::copyUser(const std::string &userId, const std::string &newUserId, const std::string &passwordHash,
+                                                          const std::string &email, const std::string &copiedBy) {
+
+        const auto original = findUserByUserId(userId);
+        if (!original.has_value()) return std::nullopt;
+
+        // Built field by field rather than copied and patched: what a user document grows next -
+        // another credential, another link to the outside - should have to be added here on purpose
+        // to be copied, not be copied because nobody remembered to clear it.
+        CopiedUser copied;
+        auto &copy = copied.user;
+        const auto now = std::chrono::system_clock::now();
+        copy.userId = newUserId;
+        copy.ern = Core::createEamUserErn(original->accountId, newUserId);
+        copy.password = passwordHash;
+        copy.email = email;
+        copy.accountId = original->accountId;
+        copy.region = original->region;
+        copy.loginEnabled = original->loginEnabled;
+        copy.created = now;
+        copy.modified = now;
+
+        // Inserted: upsertUser() matches on userId, so an id taken in the meantime would be
+        // overwritten rather than refused - the unique index refuses it here instead, before anything
+        // else has been written.
+        auto userCollection = Database::instance().collection(USER_COLLECTION);
+        if (const auto oid = userCollection.insert_one(copy.toDocument().view()); oid.has_value()) copy.oid = oid->to_string();
+
+        std::vector<std::string> joinedGroups;
+        try {
+            for (auto grant: findGrantsByPrincipals({original->ern})) {
+                grant.oid.clear();
+                grant.principal = copy.ern;
+                grant.granted = now;
+                grant.grantedBy = copiedBy;
+                std::ignore = addGrant(grant);
+                copied.grants++;
+            }
+
+            // Memberships are lists of userIds - see renameUser() for why they are read and
+            // rewritten one group at a time.
+            for (auto group: listUserGroups("", 0, 0, "name")) {
+                if (!std::ranges::contains(group.userIds, userId) || std::ranges::contains(group.userIds, newUserId)) continue;
+                group.userIds.push_back(newUserId);
+                group.modified = now;
+                std::ignore = upsertUserGroup(group);
+                joinedGroups.push_back(group.name);
+                copied.groups++;
+            }
+
+        } catch (const std::exception &e) {
+            log_error << "Copy user failed, userId: " << userId << " -> " << newUserId << ", removing the partial copy, error: " << e.what();
+            try {
+                deleteGrantsByPrincipal(copy.ern);
+                for (const auto &name: joinedGroups) {
+                    if (auto group = findUserGroupByName(name); group.has_value()) {
+                        std::erase(group->userIds, newUserId);
+                        std::ignore = upsertUserGroup(*group);
+                    }
+                }
+                deleteUser(newUserId);
+            } catch (const std::exception &cleanup) {
+                log_error << "Removing the partial copy failed, userId: " << newUserId << ", error: " << cleanup.what();
+            }
+            throw;
+        }
+
+        log_info << "User copied, userId: " << userId << " -> " << newUserId << ", grants: " << copied.grants << ", groups: " << copied.groups;
+        return copied;
     }
 
     std::optional<Entity::EAM::User> MongoEamRepository::findUserByUserId(const std::string &userId) const {

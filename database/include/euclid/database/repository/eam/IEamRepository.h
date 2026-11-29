@@ -27,6 +27,45 @@
 namespace Euclid::Database {
 
     /**
+     * @brief What IEamRepository::copyUser() made: the new user, and how much of the original's
+     * standing came with them.
+     */
+    struct CopiedUser {
+
+        /**
+         * @brief The new user, as stored.
+         */
+        Entity::EAM::User user;
+
+        /**
+         * @brief Grants written to the new user's ERN, one per grant the original holds.
+         */
+        long grants{0};
+
+        /**
+         * @brief User groups the new user was added to, one per group the original is in.
+         */
+        long groups{0};
+    };
+
+    /**
+     * @brief What IEamRepository::copyUserGroup() made: the new group, and how much of the
+     * original's standing came with it.
+     */
+    struct CopiedUserGroup {
+
+        /**
+         * @brief The new group, as stored.
+         */
+        Entity::EAM::UserGroup group;
+
+        /**
+         * @brief Grants written to the new group's ERN, one per grant the original holds.
+         */
+        long grants{0};
+    };
+
+    /**
      * @brief Interface for access (user/login) repository operations.
      *
      * Provides an abstraction for storing and looking up users.
@@ -73,6 +112,42 @@ namespace Euclid::Database {
          * @return the renamed user, or std::nullopt if there was no user with that id.
          */
         virtual std::optional<Entity::EAM::User> renameUser(const std::string &userId, const std::string &newUserId) = 0;
+
+        /**
+         * @brief Makes a new user who stands where an existing one stands: same account, region and
+         * login switch, the same grants and the same group memberships - under a user id, password
+         * and email of their own.
+         *
+         * @par What is copied
+         * The account and region, which the ERN is built from; whether login is enabled; every grant
+         * the original's ERN holds, rewritten to the new ERN with the same role, namespaces and
+         * resources; and membership of every user group the original is in - the administrator group
+         * included, so a copy of an administrator is one.
+         *
+         * @par What is not
+         * The user id and the password, which the caller gives. The email, which is unique across
+         * users. The access keys: their ids are unique and their secrets are credentials, so a copy
+         * holding them would be the original under another name. The federated identity, which links
+         * one user to one subject at a provider. Sessions and seen assertions, which are the
+         * original's own logins. And the history - audit records, owners - which names who did
+         * something, not who stands where now.
+         *
+         * @par Failure
+         * The user is inserted, never upserted, so an id that is taken is refused by the unique index
+         * rather than overwritten. If copying the grants or the memberships fails partway, what was
+         * written is removed again before the error is rethrown: half a copy holds half the rights,
+         * which is harder to notice than none.
+         *
+         * @param userId the user to copy.
+         * @param newUserId the new user's id; must not be taken.
+         * @param passwordHash the new user's password, already hashed.
+         * @param email the new user's email; must not be taken.
+         * @param copiedBy who asked, recorded as grantedBy on the copied grants.
+         * @return the new user and what came with them, or std::nullopt if there was no user with that
+         * id to copy.
+         */
+        virtual std::optional<CopiedUser> copyUser(const std::string &userId, const std::string &newUserId, const std::string &passwordHash,
+                                                   const std::string &email, const std::string &copiedBy) = 0;
 
         /**
          * @brief Removes a user by its user ID.
@@ -255,6 +330,33 @@ namespace Euclid::Database {
          * @param name The name of the group to be removed.
          */
         virtual void deleteUserGroup(const std::string &name) const = 0;
+
+        /**
+         * @brief Makes a new user group that is everything an existing one is, under another name.
+         *
+         * @par What is copied
+         * The account, region and description; every member; and every grant the original's ERN
+         * holds, rewritten to the new ERN with the same role, namespaces and resources - a group's
+         * rights are its grants as much as its members' are theirs (see PrincipalsOf()), and a
+         * copy with the members and without the grants would give its members nothing.
+         *
+         * @par What is not
+         * The name and the ERN built from it. And what a name means rather than holds: the
+         * administrators group confers administrator status by being called that, so a copy of it
+         * has its members and its grants but makes nobody an administrator.
+         *
+         * @par Failure
+         * The group is inserted, never upserted, so a name that is taken is refused by the unique
+         * index rather than overwritten. If copying the grants fails partway, the group and the
+         * grants written so far are removed again before the error is rethrown.
+         *
+         * @param name the group to copy.
+         * @param newName the new group's name; must not be taken.
+         * @param copiedBy who asked, recorded as grantedBy on the copied grants.
+         * @return the new group and how many grants came with it, or std::nullopt if there was no
+         * group with that name to copy.
+         */
+        virtual std::optional<CopiedUserGroup> copyUserGroup(const std::string &name, const std::string &newName, const std::string &copiedBy) = 0;
 
         // ── Roles and grants ────────────────────────────────────────────────
         //

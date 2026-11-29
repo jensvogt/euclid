@@ -1,0 +1,134 @@
+.TH EUCLID-CLI-EAM-COPY-USER 1 "November 2026" "euclid-cli 2.1.3" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eam-copy-user \- create a user with another user's grants and groups
+.SH SYNOPSIS
+.B euclid-cli
+[\fB\-\-endpoint\fR \fIURL\fR]
+.B eam copy-user
+\fB\-\-user\fR|\fB\-u\fR \fIUSERID\fR
+\fB\-\-new\-user\fR|\fB\-n\fR \fIUSERID\fR
+\fB\-\-email\fR|\fB\-e\fR \fIEMAIL\fR
+[\fB\-\-password\fR|\fB\-p\fR \fIPASSWORD\fR]
+.SH DESCRIPTION
+Creates a new user who stands where an existing one stands, via the eam
+service's
+.I copy-user
+action. Requires administrator privileges.
+.PP
+It is
+.BR euclid-cli-eam-register (1)
+followed by every
+.B grant-role
+and
+.B user-group-add-user
+the original ever had, in one call.
+.SH WHAT IS COPIED
+.RS
+.IP \(bu 3
+the
+.B account
+and
+.BR region ,
+from which the new user's ERN is built together with the new id;
+.IP \(bu 3
+whether
+.B login
+is enabled \- a copy of an application's identity, which does not log in
+with a password, does not either;
+.IP \(bu 3
+every role
+.B grant
+the original holds, with the same role, namespaces and resources,
+recorded as granted by you, now;
+.IP \(bu 3
+membership of every
+.B user group
+the original is in \- the administrators group included, so a copy of
+an administrator is one.
+.RE
+.SH WHAT IS NOT
+.RS
+.IP \(bu 3
+the
+.B user id
+and the
+.BR password ,
+which are the new user's own;
+.IP \(bu 3
+the
+.BR email ,
+which is unique across users \- hence
+.B \-\-email
+is required;
+.IP \(bu 3
+the
+.BR "access keys" ,
+the
+.B federated identity
+and the
+.BR sessions :
+each of them is a way of being the original, not of standing where they
+stand. A copied access key would sign as either user; a copied federated
+subject would log the original in as the copy;
+.IP \(bu 3
+the history. Audit records and the owners of buckets, queues and objects
+name who did something, and still name the original.
+.RE
+.PP
+The original is not changed.
+.SH OPTIONS
+.TP
+.BR \-u ", " \-\-user " " \fIUSERID\fR
+The user to copy. Required.
+.TP
+.BR \-n ", " \-\-new\-user " " \fIUSERID\fR
+The new user's id. Required; must not be taken.
+.TP
+.BR \-e ", " \-\-email " " \fIEMAIL\fR
+The new user's email. Required; must not be used by anybody else.
+.TP
+.BR \-p ", " \-\-password " " \fIPASSWORD\fR
+The new user's password. Left out, it is asked for twice at the
+terminal without being echoed \- a command line is visible in the shell
+history and the process list. Where there is no terminal, as under a
+scheduler, the option is the only way.
+.SH OUTPUT
+The new user, as
+.BR euclid-cli-eam-get-user (1)
+reports one, with the user it was copied from and how many grants and
+groups came along:
+.RS
+.nf
+{"user": {"userId": "jens2", "ern": "...:user:jens2", ...},
+ "copiedFrom": "jens", "grants": 3, "groups": 2}
+.fi
+.RE
+.SH ERRORS
+Refused when the original does not exist, when the new id or the email
+is taken, and when the new id is the original's. If copying the grants
+or groups fails partway, what was written is removed again before the
+error is reported, rather than leaving a user who holds half the
+original's rights.
+.SH EXIT STATUS
+.TP
+.B 0
+The user was created.
+.TP
+.B 1
+It was not; the reason is on standard error.
+.SH EXAMPLES
+.RS
+.nf
+# Asks for the password at the terminal
+euclid\-cli eam copy\-user \-\-user jens \-\-new\-user jens2 \e
+    \-\-email jens2@example.com
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eam (1),
+.BR euclid-cli-eam-register (1),
+.BR euclid-cli-eam-change-userid (1),
+.BR euclid-cli-eam-get-user (1),
+.BR euclid-cli-eam-list-grants (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

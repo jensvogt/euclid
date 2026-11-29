@@ -1111,6 +1111,15 @@ target_link_libraries(${USER_RENAME_BINARY} PRIVATE eucliddb Boost::unit_test_fr
 
 add_test(NAME ${USER_RENAME_BINARY} COMMAND ${USER_RENAME_BINARY})
 
+set(USER_COPY_BINARY euclid-eam-user-copy-tests)
+
+add_executable(${USER_COPY_BINARY} UserCopyTest.cpp)
+set_target_properties(${USER_COPY_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${USER_COPY_BINARY} PRIVATE eucliddb Boost::unit_test_framework)
+
+add_test(NAME ${USER_COPY_BINARY} COMMAND ${USER_COPY_BINARY})
+
 set(ROLE_REPOSITORY_BINARY euclid-role-repository-tests)
 
 add_executable(${ROLE_REPOSITORY_BINARY} RoleRepositoryTest.cpp)

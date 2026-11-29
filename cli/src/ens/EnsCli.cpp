@@ -150,7 +150,6 @@ namespace Euclid::CLI {
                 {"purge-topic", "Purge a topic by deleting all messages"},
                 {"resend-messages", "Hands what a topic still holds to its subscribers again"},
                 {"set-message-attribute", "Sets the value of a message attribute"},
-                {"update-message-body", "Replaces the body of a message already published to a topic"},
                 {"set-topic-max-message-length", "Sets the largest message a topic accepts"},
                 {"set-topic-retention", "Sets how long a topic keeps the messages published to it"},
                 {"set-topic-delete-after-delivery", "Sets whether a topic deletes a message once every subscriber has it"},
@@ -159,9 +158,11 @@ namespace Euclid::CLI {
                 {"stop-topic", "Stops delivering to a topic's subscribers; publishes are still stored"},
                 {"subscribe", "Subscribes a target resource (an EQS queue) to a topic"},
                 {"unsubscribe", "Deletes a subscription"},
+                {"update-message-body", "Replaces the body of a message already published to a topic"},
         };
         return kActions;
     }
+
     int EnsCli::getMessage(const std::vector<std::string> &args) const {
         po::options_description desc("get message options");
         desc.add_options()
@@ -1215,7 +1216,7 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("ens", "set-topic-delete-after-delivery", boost::json::value_from(request));
             if (!response.IsSuccess()) {
                 std::cerr << "error: set-topic-delete-after-delivery failed (HTTP " << response.statusCode << "): "
-                          << boost::json::serialize(response.body) << std::endl;
+                        << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);

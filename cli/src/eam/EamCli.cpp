@@ -416,6 +416,8 @@ namespace Euclid::CLI {
                 {"change-namespace", "Switch the active namespace for this session"},
                 {"change-password", "Change your own password, or reset another user's"},
                 {"change-userid", "Give a user a different user ID"},
+                {"copy-user", "Create a user with another user's grants and groups, under a new id and password"},
+                {"copy-user-group", "Create a user group with another group's description, members and grants"},
                 {"create-access-key", "Create a SigV4 access key and store it locally"},
                 {"create-account", "Create a new account"},
                 {"create-namespace", "Create a new namespace under an account"},
@@ -474,6 +476,9 @@ namespace Euclid::CLI {
         if (action == "change-userid") {
             return changeUserId(args);
         }
+        if (action == "copy-user") {
+            return copyUser(args);
+        }
         if (action == "change-email") {
             return changeEmail(args);
         }
@@ -521,6 +526,9 @@ namespace Euclid::CLI {
         }
         if (action == "check-permission") {
             return checkPermission(args);
+        }
+        if (action == "copy-user-group") {
+            return copyUserGroup(args);
         }
         if (action == "create-user-group") {
             return createUserGroup(args);
@@ -1231,6 +1239,85 @@ namespace Euclid::CLI {
         }
     }
 
+    int EamCli::copyUser(const std::vector<std::string> &args) const {
+        po::options_description desc("eam copy-user options");
+        desc.add_options()
+                ("user,u", po::value<std::string>()->required(), "user to copy")
+                ("new-user,n", po::value<std::string>()->required(), "the new user's id")
+                ("email,e", po::value<std::string>()->required(), "the new user's email; must not be used by anybody else")
+                ("password,p", po::value<std::string>(), "the new user's password; asked for twice at the terminal if omitted");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eam", "copy-user", "--user <userId> --new-user <userId> --email <email> [--password <password>]",
+                                   "Creates a new user who stands where an existing one stands. Requires administrator "
+                                   "privileges.\n\n"
+                                   "Copied: the account and region, whether login is enabled, every role grant the user "
+                                   "holds - same role, namespaces and resources, recorded as granted by you - and membership "
+                                   "of every user group they are in, the administrators group included, so a copy of an "
+                                   "administrator is one.\n\n"
+                                   "Not copied: the user id and password, which are the new user's own; the email, which is "
+                                   "unique across users, so --email is required; the access keys, the federated identity and "
+                                   "the sessions, each of which is a way of being the original rather than standing where "
+                                   "they stand. Nothing that names the original in the history - audit records, owners - "
+                                   "changes.\n\n"
+                                   "A password left off the command line is asked for twice at the terminal without being "
+                                   "echoed. A user whose login is disabled, such as an application's identity, is copied "
+                                   "with login disabled: the password is stored but not usable until login is enabled.\n\n"
+                                   "Refused when the new id or the email is taken. If copying the grants or groups fails "
+                                   "partway, the new user is removed again rather than left holding half the rights.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        std::string password;
+        if (vm.contains("password")) {
+            password = vm["password"].as<std::string>();
+            std::cerr << "note: a password on the command line is visible in your shell history and the process list;"
+                    " leaving it out asks for it at the terminal instead\n";
+        } else {
+            password = readPassword("Password for the new user: ");
+            if (password.empty()) {
+                std::cerr << "error: no password given; pass --password where there is no terminal to ask at\n";
+                return 1;
+            }
+            if (readPassword("Password again: ") != password) {
+                std::cerr << "error: the two passwords do not match\n";
+                return 1;
+            }
+        }
+
+        Dto::EAM::CopyUserRequest request;
+        request.userId = vm["user"].as<std::string>();
+        request.newUserId = vm["new-user"].as<std::string>();
+        request.email = vm["email"].as<std::string>();
+        request.password = password;
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+
+            const HttpResponse response = client.Post("eam", "copy-user", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                reportFailure("copy-user", response);
+                return 1;
+            }
+
+            // The new user as get-user would report them, with how many grants and groups came along.
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
     int EamCli::changeEmail(const std::vector<std::string> &args) const {
         po::options_description desc("eam change-email options");
         desc.add_options()
@@ -1376,6 +1463,58 @@ namespace Euclid::CLI {
                 reportFailure("delete-access-key", response);
                 return 1;
             }
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EamCli::copyUserGroup(const std::vector<std::string> &args) const {
+        po::options_description desc("eam copy-user-group options");
+        desc.add_options()
+                ("name,n", po::value<std::string>()->required(), "group to copy, by name or ERN")
+                ("new-name,N", po::value<std::string>()->required(), "the new group's name");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eam", "copy-user-group", "--name <name|ern> --new-name <name>",
+                                   "Creates a new user group that is everything an existing one is, under another name. "
+                                   "Requires administrator privileges.\n\n"
+                                   "Copied: the account, region and description; every member; and every role grant the "
+                                   "group holds - same role, namespaces and resources, recorded as granted by you. A group's "
+                                   "rights are its grants, which its members hold through it, so a copy without them would "
+                                   "give its members nothing.\n\n"
+                                   "Not copied: the name and the ERN built from it - and what a name means rather than holds. "
+                                   "Administrator status is membership of the group called \"administrator\", so a copy of "
+                                   "it has the same members and grants and makes nobody an administrator.\n\n"
+                                   "The original is not changed. Refused when the new name is taken. If copying the grants "
+                                   "fails partway, the new group is removed again.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        Dto::EAM::CopyUserGroupRequest request;
+        request.name = vm["name"].as<std::string>();
+        request.newName = vm["new-name"].as<std::string>();
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eam", "copy-user-group", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                reportFailure("copy-user-group", response);
+                return 1;
+            }
+
+            // The new group as get-user-group would report it, with how many members and grants came along.
+            Core::WriteJson(std::cout, response.body, _pretty);
             return 0;
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;
