@@ -154,6 +154,19 @@ Pretty-print the JSON response. Defaults to \fItrue\fR; pass
 Log level: one of \fItrace\fR, \fIdebug\fR, \fIinfo\fR, \fIwarning\fR,
 \fIerror\fR, \fIfatal\fR. Defaults to \fIinfo\fR.
 .TP
+.BR \-\-timeout " " \fISECONDS\fR
+How long a request may take \- connect, send and answer \- before it is
+given up on with "The socket was closed due to a timeout". Defaults to
+30. For a request that has to look at a lot, such as
+.B esm list-objects \-\-regex
+without a leading
+.B ^
+on a bucket of millions. The gateway has its own limit on how long it
+waits for a module,
+.I euclid.gateway.http.backend-timeout-seconds
+(60 by default); above that, the request ends with the gateway's 504
+unless that is raised as well.
+.TP
 .BR \-h ", " \-\-help
 Print usage and the module list, then exit.
 .TP

@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // C++ includes
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -16,6 +17,7 @@
 // Euclid includes
 #include <euclid/cli/credentials/Credentials.h>
 #include <euclid/cli/help/CliCompletion.h>
+#include <euclid/cli/http/HttpClient.h>
 #include <euclid/cli/eam/EamCli.h>
 #include <euclid/cli/eag/EagCli.h>
 #include <euclid/cli/ead/EadCli.h>
@@ -161,7 +163,7 @@ namespace {
         }
 
         static const std::vector<std::string> kGlobalOptions{
-                "--help", "--version", "--pretty", "--endpoint", "--ca-cert", "--config", "--signature", "--loglevel"};
+                "--help", "--version", "--pretty", "--endpoint", "--ca-cert", "--config", "--signature", "--loglevel", "--timeout"};
 
         std::vector<std::string> names;
         names.reserve(Modules().size());
@@ -194,7 +196,10 @@ int main(const int argc, char *argv[]) {
             ("ca-cert,t", po::value<std::string>()->default_value(DEFAULT_CERT), "path to a PEM CA certificate to trust in addition to the system trust store (e.g. for self-signed development certificates)")
             ("config,c", po::value<std::string>()->default_value(DEFAULT_CONFIG_FILE), "path to a JSON configuration file providing defaults for action options (e.g. euclid.modules.esm.part-size/concurrency for esm's upload-file/download-file); silently ignored if the file doesn't exist")
             ("signature,s", po::value<std::string>(), "signature scheme for signed service calls: rfc9421 (HTTP Message Signatures, the default) or sigv4; overrides euclid.cli.signature from the config file")
-            ("loglevel,l", po::value<std::string>()->default_value("info"), "log level (trace|debug|info|warning|error|fatal)");
+            ("loglevel,l", po::value<std::string>()->default_value("info"), "log level (trace|debug|info|warning|error|fatal)")
+            ("timeout", po::value<long>()->default_value(Euclid::CLI::HttpClient::kDefaultTimeout),
+             "seconds a request may take before it is given up on; above 60 the gateway's own limit, "
+             "euclid.gateway.http.backend-timeout-seconds, has to be raised as well");
 
     const std::string usage = "Usage: euclid-cli [options] <module> <action> [args...]\n"
             "Example: euclid-cli --endpoint http://localhost:5566 eqs list-queues\n"
@@ -227,7 +232,7 @@ int main(const int argc, char *argv[]) {
     // simply never visible to the global parser at all.
     static const std::unordered_set<std::string> kGlobalFlags{"-h", "--help", "-v", "--version"};
     static const std::unordered_set<std::string> kGlobalValueOptions{
-            "-p", "--pretty", "-e", "--endpoint", "--ca-cert", "-c", "--config", "-l", "--loglevel", "-s", "--signature"
+            "-p", "--pretty", "-e", "--endpoint", "--ca-cert", "-c", "--config", "-l", "--loglevel", "-s", "--signature", "--timeout"
     };
 
     std::vector<std::string> globalArgs;
@@ -279,6 +284,13 @@ int main(const int argc, char *argv[]) {
     }
 
     const std::string endpoint = vm.contains("endpoint") ? vm["endpoint"].as<std::string>() : std::string();
+
+    if (const auto timeout = vm["timeout"].as<long>(); timeout < 1) {
+        std::cerr << "error: --timeout must be at least 1 second\n";
+        return 1;
+    } else {
+        Euclid::CLI::HttpClient::SetTimeout(std::chrono::seconds(timeout));
+    }
 
     // The default names the certificate a euclid server installs beside itself, which is exactly
     // what a machine with only the CLI package on it does not have - and loading a file that isn't

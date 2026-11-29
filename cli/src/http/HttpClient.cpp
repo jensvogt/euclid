@@ -19,7 +19,11 @@ namespace Euclid::CLI {
 
     namespace {
 
-        constexpr std::chrono::seconds kTimeout{30};
+        // How long one exchange - connect, send, answer - may take before it is given up on. One
+        // value for the whole process, set once from the global --timeout option before any
+        // request: every action constructs its own HttpClient, and threading a value through all
+        // of them would change hundreds of call sites to say the same thing.
+        std::chrono::seconds g_timeout{HttpClient::kDefaultTimeout};
 
         http::verb ToVerb(const HttpMethod method) {
             switch (method) {
@@ -151,12 +155,12 @@ namespace Euclid::CLI {
         // connection (e.g. from the gateway's autoscaler killing an instance mid-request) hang an
         // entire multi-part upload with no error and no retry. Running the whole exchange as one
         // chained async pipeline, driven by a single ioc.run(), makes the configured timeout real:
-        // if any step stalls past kTimeout, the stream's internal timer cancels it and the pending
+        // if any step stalls past the timeout, the stream's internal timer cancels it and the pending
         // handler gets an error instead of hanging.
 
         http::response<http::string_body> SendPlain(asio::io_context &ioc, const tcp::resolver::results_type &endpoints, const http::request<http::string_body> &request) {
             beast::tcp_stream stream(ioc);
-            stream.expires_after(kTimeout);
+            stream.expires_after(g_timeout);
 
             beast::error_code opEc;
             beast::flat_buffer buffer;
@@ -218,7 +222,7 @@ namespace Euclid::CLI {
                 throw std::runtime_error("failed to set the TLS host to verify for " + host);
             }
 
-            beast::get_lowest_layer(stream).expires_after(kTimeout);
+            beast::get_lowest_layer(stream).expires_after(g_timeout);
 
             beast::error_code opEc;
             beast::flat_buffer buffer;
@@ -281,6 +285,14 @@ namespace Euclid::CLI {
         return statusCode >= 200 && statusCode < 300;
     }
 
+    void HttpClient::SetTimeout(const std::chrono::seconds timeout) {
+        g_timeout = timeout;
+    }
+
+    std::chrono::seconds HttpClient::Timeout() {
+        return g_timeout;
+    }
+
     HttpClient::HttpClient(std::string endpoint, Credentials::Entry authentication, std::string caCertPath) : _endpoint(std::move(endpoint)), _authentication(std::move(authentication)), _caCertPath(std::move(caCertPath)) {}
 
     http::response<http::string_body> HttpClient::Transmit(const std::string &target, const std::string &action, const http::request<http::string_body> &request) const {
@@ -296,7 +308,13 @@ namespace Euclid::CLI {
             }
             return SendPlain(ioc, endpoints, request);
         } catch (const boost::system::system_error &ex) {
-            throw std::runtime_error("failed to reach " + _endpoint + " (target=" + target + ", action=" + action + "): " + ex.code().message());
+            // Said with the limit and the way to raise it: "closed due to a timeout" alone reads as
+            // the server being down, when it is usually a request that needs longer than allowed.
+            std::string message = "failed to reach " + _endpoint + " (target=" + target + ", action=" + action + "): " + ex.code().message();
+            if (ex.code() == beast::error::timeout) {
+                message += " after " + std::to_string(g_timeout.count()) + " s; give it longer with euclid-cli --timeout <seconds>";
+            }
+            throw std::runtime_error(message);
         }
     }
 
