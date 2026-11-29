@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.10](https://github.com/jensvogt/euclid/compare/2.4.9...v2.4.10) (2026-11-29)
+
+
+### Bug Fixes
+
+* ESM exists-object ([42e1608](https://github.com/jensvogt/euclid/commit/42e160817b5d8bea67b99583b189e75d511a0087))
+* ESM regex filtering of keys, delete option in verify-objects ([ebbf302](https://github.com/jensvogt/euclid/commit/ebbf302798b45cf47497956bc76a6f20bb5d0408))
+
 ## [2.4.9](https://github.com/jensvogt/euclid/compare/2.4.8...v2.4.9) (2026-11-28)
 
 
