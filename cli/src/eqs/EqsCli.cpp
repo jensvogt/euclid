@@ -64,15 +64,16 @@ namespace Euclid::CLI {
                 {"send-message", "Send a message to a queue"},
                 {"send-message-batch", "Send several messages to a queue in one call"},
                 {"set-message-attribute", "Sets the value of a message attribute"},
-                {"update-message-body", "Replaces the body of a message already on a queue"},
                 {"set-message-visibility", "Sets the visibility timeout of a single message"},
                 {"set-queue-tag", "Sets the value of an existing queue tag"},
                 {"set-queue-visibility", "Sets a queue's default visibility timeout"},
                 {"start-queue", "Lets a stopped queue be received from again"},
                 {"stop-queue", "Stops receiving from a queue; sending is unaffected"},
+                {"update-message-body", "Replaces the body of a message already on a queue"},
         };
         return kActions;
     }
+
     int EqsCli::getMessage(const std::vector<std::string> &args) const {
         po::options_description desc("get message options");
         desc.add_options()
@@ -963,21 +964,21 @@ namespace Euclid::CLI {
 
         if (IsHelpRequest(args)) {
             const std::string description = stopped
-                    ? "Stops receiving from a queue. Producers are unaffected - the queue goes on accepting "
-                      "everything sent to it, and messages accumulate exactly as they would while no consumer "
-                      "happened to be running - but \"eqs receive-messages\" is refused with HTTP 409 until "
-                      "\"eqs start-queue\" lifts it. Being a property of the queue rather than an access rule, "
-                      "it stops every consumer at once rather than one identity at a time. "
-                      "Refused rather than answered with an empty list, deliberately: a stopped queue that read "
-                      "as empty would look exactly like a queue nobody is writing to, which is the distinction "
-                      "whoever stopped it needs to be able to make - so expect consumers to log errors while it "
-                      "is stopped, which is the point. "
-                      "Messages already in flight are left alone: their consumer took them before the stop and "
-                      "is still entitled to delete them, since deleting is not receiving."
-                    : "Lets a queue that was stopped with \"eqs stop-queue\" be received from again. Consumers "
-                      "that have been polling and failing pick up on their next attempt, and whatever accumulated "
-                      "while it was stopped is delivered in the ordinary way. Starting a queue that was never "
-                      "stopped changes nothing and is not an error.";
+                                                ? "Stops receiving from a queue. Producers are unaffected - the queue goes on accepting "
+                                                "everything sent to it, and messages accumulate exactly as they would while no consumer "
+                                                "happened to be running - but \"eqs receive-messages\" is refused with HTTP 409 until "
+                                                "\"eqs start-queue\" lifts it. Being a property of the queue rather than an access rule, "
+                                                "it stops every consumer at once rather than one identity at a time. "
+                                                "Refused rather than answered with an empty list, deliberately: a stopped queue that read "
+                                                "as empty would look exactly like a queue nobody is writing to, which is the distinction "
+                                                "whoever stopped it needs to be able to make - so expect consumers to log errors while it "
+                                                "is stopped, which is the point. "
+                                                "Messages already in flight are left alone: their consumer took them before the stop and "
+                                                "is still entitled to delete them, since deleting is not receiving."
+                                                : "Lets a queue that was stopped with \"eqs stop-queue\" be received from again. Consumers "
+                                                "that have been polling and failing pick up on their next attempt, and whatever accumulated "
+                                                "while it was stopped is delivered in the ordinary way. Starting a queue that was never "
+                                                "stopped changes nothing and is not an error.";
 
             return PrintActionHelp("eqs", action, "--queue <name|ern>", description, desc);
         }

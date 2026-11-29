@@ -155,7 +155,7 @@ if (NOT MSVC)
     # and a second -D then warns "'_FORTIFY_SOURCE' redefined" on every single
     # translation unit. -U drops the compiler's value so this one is the only one.
     add_compile_options($<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE>
-                        $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=3>)
+            $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=3>)
 
     # The GOT and the relocation tables are made read-only once the loader has
     # finished with them, rather than staying writable for the life of the
@@ -193,12 +193,20 @@ if (EUCLID_SANITIZE AND NOT MSVC)
     add_link_options(-fsanitize=${EUCLID_SANITIZE})
 endif ()
 
-include(cmake/ReadVersion.cmake)
+#include(cmake/ReadVersion.cmake)
 
 # -------------------------------------------------------------------------
 # Generate core/include/euclid/core/Version.h from version.txt
 # -------------------------------------------------------------------------
-configure_file(${CMAKE_SOURCE_DIR}/cmake/version.h.in ${CMAKE_SOURCE_DIR}/core/include/euclid/core/Version.h)
+
+file(READ "${CMAKE_SOURCE_DIR}/version.txt" VERSION_STRING_RAW)
+string(STRIP "${VERSION_STRING_RAW}" VERSION_STRING)
+string(REPLACE "." ";" VERSION_LIST "${VERSION_STRING}")
+list(GET VERSION_LIST 0 VERSION_MAJOR)
+list(GET VERSION_LIST 1 VERSION_MINOR)
+list(GET VERSION_LIST 2 VERSION_PATCH)
+message(STATUS "Project version: ${VERSION_STRING}")
+configure_file(${CMAKE_SOURCE_DIR}/core/include/euclid/core/Version.h.in ${CMAKE_SOURCE_DIR}/core/include/euclid/core/Version.h)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

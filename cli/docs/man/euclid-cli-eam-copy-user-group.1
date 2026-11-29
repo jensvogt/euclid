@@ -1,0 +1,94 @@
+.TH EUCLID-CLI-EAM-COPY-USER-GROUP 1 "November 2026" "euclid-cli 2.1.3" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eam-copy-user-group \- create a user group with another group's members and grants
+.SH SYNOPSIS
+.B euclid-cli
+[\fB\-\-endpoint\fR \fIURL\fR]
+.B eam copy-user-group
+\fB\-\-name\fR|\fB\-n\fR \fINAME\fR|\fIERN\fR
+\fB\-\-new\-name\fR|\fB\-N\fR \fINAME\fR
+.SH DESCRIPTION
+Creates a new user group that is everything an existing one is, under
+another name, via the eam service's
+.I copy-user-group
+action. Requires administrator privileges.
+.PP
+It is
+.BR euclid-cli-eam-create-user-group (1)
+followed by every
+.B user-group-add-user
+and
+.B grant-role
+the original ever had, in one call. The original is not changed.
+.SH WHAT IS COPIED
+.RS
+.IP \(bu 3
+the
+.BR account ,
+.B region
+and
+.BR description ;
+.IP \(bu 3
+every
+.BR member ;
+.IP \(bu 3
+every role
+.B grant
+the group holds, with the same role, namespaces and resources, recorded
+as granted by you, now. A group's rights are its grants, which its
+members hold through it; a copy with the members and without the grants
+would give its members nothing.
+.RE
+.SH WHAT IS NOT
+The name, and the ERN built from it \- and what a name means rather than
+what a group holds. Administrator status is membership of the group
+called
+.BR administrator ,
+so a copy of that group has the same members and grants and makes nobody
+an administrator.
+.SH OPTIONS
+.TP
+.BR \-n ", " \-\-name " " \fINAME\fR|\fIERN\fR
+The group to copy, by name or by the ERN
+.BR euclid-cli-eam-list-user-groups (1)
+prints. Required.
+.TP
+.BR \-N ", " \-\-new\-name " " \fINAME\fR
+The new group's name. Required; must not be taken.
+.SH OUTPUT
+The new group, as
+.BR euclid-cli-eam-get-user-group (1)
+reports one, with the group it was copied from and how many members and
+grants came along:
+.RS
+.nf
+{"userGroup": {"name": "editors-2027", "ern": "...", "userIds": [...], ...},
+ "copiedFrom": "editors", "members": 12, "grants": 3}
+.fi
+.RE
+.SH ERRORS
+Refused when the original does not exist, when the new name is taken or
+is the original's, and when the new name is an ERN. If copying the
+grants fails partway, the new group and the grants written so far are
+removed again before the error is reported.
+.SH EXIT STATUS
+.TP
+.B 0
+The group was created.
+.TP
+.B 1
+It was not; the reason is on standard error.
+.SH EXAMPLES
+.RS
+.nf
+euclid\-cli eam copy\-user\-group \-\-name editors \-\-new\-name editors\-2027
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eam (1),
+.BR euclid-cli-eam-create-user-group (1),
+.BR euclid-cli-eam-get-user-group (1),
+.BR euclid-cli-eam-copy-user (1),
+.BR euclid-cli-eam-list-grants (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

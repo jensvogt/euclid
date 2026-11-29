@@ -61,6 +61,11 @@ namespace Euclid::Database {
 
         std::optional<Entity::EAM::User> renameUser(const std::string &userId, const std::string &newUserId) override;
 
+        std::optional<CopiedUserGroup> copyUserGroup(const std::string &name, const std::string &newName, const std::string &copiedBy) override;
+
+        std::optional<CopiedUser> copyUser(const std::string &userId, const std::string &newUserId, const std::string &passwordHash,
+                                           const std::string &email, const std::string &copiedBy) override;
+
         /**
          * @brief Returns a user by user ID.
          *

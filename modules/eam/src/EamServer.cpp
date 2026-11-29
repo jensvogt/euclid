@@ -20,6 +20,10 @@
 #include <euclid/dto/eam/ChangeNamespaceRequest.h>
 #include <euclid/dto/eam/ChangePasswordRequest.h>
 #include <euclid/dto/eam/ChangeUserIdRequest.h>
+#include <euclid/dto/eam/CopyUserGroupRequest.h>
+#include <euclid/dto/eam/CopyUserGroupResponse.h>
+#include <euclid/dto/eam/CopyUserRequest.h>
+#include <euclid/dto/eam/CopyUserResponse.h>
 #include <euclid/dto/eam/CreateAccountRequest.h>
 #include <euclid/dto/eam/CreateAccountResponse.h>
 #include <euclid/dto/eam/CreateNamespaceRequest.h>
@@ -1057,6 +1061,93 @@ namespace Euclid::EAM {
     }
 
     /**
+     * @brief Makes a new user who stands where an existing one stands.
+     *
+     * @par
+     * Administrator-only, like every other way of making a user - and this one makes a user with
+     * somebody else's rights, which is register plus every grant-role and user-group-add-user the
+     * original ever had, in one call.
+     *
+     * @par What is copied, and what is not
+     * See IEamRepository::copyUser(): account, region, login switch, grants and group memberships
+     * come along; the user id, password and email are the caller's, and the access keys, federated
+     * identity and sessions stay with the original, since each of them is a way of being the
+     * original.
+     *
+     * @par Why the email is required
+     * It is unique across users, so the original's cannot be shared - and an empty one is not a way
+     * out: the user document always carries the field, the sparse unique index skips only documents
+     * without it, and a second empty address collides with the first.
+     */
+    static response<string_body> handleCopyUser(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "copy-user");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) {
+            return unauthorized(req, auth);
+        }
+        if (!isAdmin(*auth.user)) {
+            return EamServer::ErrorResponse(req, status::forbidden, "Administrator privileges required");
+        }
+
+        boost::json::value jv;
+        if (const auto err = EamServer::ParseJsonBody(req, jv)) return *err;
+
+        const auto request = boost::json::value_to<Dto::EAM::CopyUserRequest>(jv);
+        if (request.userId.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "userId is required");
+        }
+        if (request.newUserId.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "newUserId is required");
+        }
+        if (request.password.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "password is required");
+        }
+        if (request.email.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "email is required - an email is unique, so the copy needs its own");
+        }
+        if (request.userId == request.newUserId) {
+            return EamServer::ErrorResponse(req, status::bad_request, "newUserId is the id of the user being copied: " + request.userId);
+        }
+
+        const auto repo = Database::RepositoryFactory::instance().eamRepository();
+        if (!repo->userExists(request.userId)) {
+            return EamServer::ErrorResponse(req, status::not_found, "User not found, userId: " + request.userId);
+        }
+        // Both refused here, with the reason, rather than left to the unique indexes - which would
+        // refuse them too, as a duplicate key error naming an index nobody asked about.
+        if (repo->userExists(request.newUserId)) {
+            return EamServer::ErrorResponse(req, status::conflict, "User already exists, userId: " + request.newUserId);
+        }
+        if (const auto holder = repo->findUserByEmail(request.email); holder.has_value()) {
+            return EamServer::ErrorResponse(req, status::conflict, "Email is already used by user '" + holder->userId + "'");
+        }
+
+        std::optional<Database::CopiedUser> copied;
+        try {
+            copied = repo->copyUser(request.userId, request.newUserId, Core::PasswordUtils::Hash(request.password), request.email, auth.user->userId);
+        } catch (const std::exception &e) {
+            return EamServer::ErrorResponse(req, status::internal_server_error, std::string("User could not be copied: ") + e.what());
+        }
+        if (!copied.has_value()) {
+            // There a moment ago - something else deleted or renamed them in between.
+            return EamServer::ErrorResponse(req, status::conflict, "User could not be copied, userId: " + request.userId);
+        }
+
+        log_info << "User copied, userId: " << request.userId << " -> " << copied->user.userId << ", grants: " << copied->grants
+                 << ", groups: " << copied->groups << ", by: " << auth.user->userId;
+
+        Dto::EAM::CopyUserResponse response;
+        response.user = Dto::EAM::EamMapper::toDto(copied->user);
+        response.copiedFrom = request.userId;
+        response.grants = copied->grants;
+        response.groups = copied->groups;
+
+        return EamServer::JsonResponse(req, status::created, response.toJson());
+    }
+
+    /**
      * @brief Gives a user a different email address.
      *
      * @par
@@ -1368,6 +1459,78 @@ namespace Euclid::EAM {
     static std::optional<Database::Entity::EAM::User> findUser(const std::string &userIdOrErn) {
         const auto repo = Database::RepositoryFactory::instance().eamRepository();
         return userIdOrErn.starts_with("ern:") ? repo->findUserByErn(userIdOrErn) : repo->findUserByUserId(userIdOrErn);
+    }
+
+    /**
+     * @brief Makes a new user group that is everything an existing one is, under another name.
+     *
+     * @par
+     * Administrator-only, like creating a group and adding to one - which is what this is, with
+     * every member and every grant the original has. See IEamRepository::copyUserGroup() for what
+     * is copied; the one thing that is not is what a name means: a copy of the administrators group
+     * has its members and grants, and makes nobody an administrator, because administrator status
+     * is membership of the group called that.
+     */
+    static response<string_body> handleCopyUserGroup(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "copy-user-group");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) {
+            return unauthorized(req, auth);
+        }
+        if (!isAdmin(*auth.user)) {
+            return EamServer::ErrorResponse(req, status::forbidden, "Administrator privileges required");
+        }
+
+        boost::json::value jv;
+        if (const auto err = EamServer::ParseJsonBody(req, jv)) return *err;
+
+        const auto request = boost::json::value_to<Dto::EAM::CopyUserGroupRequest>(jv);
+        if (request.name.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "name is required");
+        }
+        if (request.newName.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "newName is required");
+        }
+        if (request.newName.starts_with("ern:")) {
+            return EamServer::ErrorResponse(req, status::bad_request, "newName is a name, not an ERN - the ERN is built from it");
+        }
+
+        const auto original = findUserGroup(request.name);
+        if (!original.has_value()) {
+            return EamServer::ErrorResponse(req, status::not_found, "User group not found: " + request.name);
+        }
+        if (original->name == request.newName) {
+            return EamServer::ErrorResponse(req, status::bad_request, "newName is the name of the group being copied: " + request.newName);
+        }
+
+        const auto repo = Database::RepositoryFactory::instance().eamRepository();
+        if (repo->userGroupExists(request.newName)) {
+            return EamServer::ErrorResponse(req, status::conflict, "User group already exists: " + request.newName);
+        }
+
+        std::optional<Database::CopiedUserGroup> copied;
+        try {
+            copied = repo->copyUserGroup(original->name, request.newName, auth.user->userId);
+        } catch (const std::exception &e) {
+            return EamServer::ErrorResponse(req, status::internal_server_error, std::string("User group could not be copied: ") + e.what());
+        }
+        if (!copied.has_value()) {
+            // There a moment ago - something else deleted it in between.
+            return EamServer::ErrorResponse(req, status::conflict, "User group could not be copied: " + original->name);
+        }
+
+        log_info << "User group copied, name: " << original->name << " -> " << copied->group.name << ", members: " << copied->group.userIds.size()
+                 << ", grants: " << copied->grants << ", by: " << auth.user->userId;
+
+        Dto::EAM::CopyUserGroupResponse response;
+        response.userGroup = Dto::EAM::EamMapper::toDto(copied->group);
+        response.copiedFrom = original->name;
+        response.members = static_cast<long>(copied->group.userIds.size());
+        response.grants = copied->grants;
+
+        return EamServer::JsonResponse(req, status::created, response.toJson());
     }
 
     static response<string_body> handleUserGroupAddUser(const request<string_body> &req) {
@@ -2505,6 +2668,7 @@ namespace Euclid::EAM {
             UserGroupAddUser,
             UserGroupRemoveUser,
             DeleteUserGroup,
+            CopyUserGroup,
             CreateAccount,
             GetAccount,
             ListAccounts,
@@ -2515,6 +2679,7 @@ namespace Euclid::EAM {
             DeleteNamespace,
             ChangeNamespace,
             ChangeUserId,
+            CopyUser,
             ChangeEmail,
             CreateRole,
             UpdateRole,
@@ -2547,6 +2712,7 @@ namespace Euclid::EAM {
         if (action == "delete-user") return Action::DeleteUser;
         if (action == "change-password") return Action::ChangePassword;
         if (action == "change-userid") return Action::ChangeUserId;
+        if (action == "copy-user") return Action::CopyUser;
         if (action == "change-email") return Action::ChangeEmail;
         if (action == "create-access-key") return Action::CreateAccessKey;
         if (action == "list-access-keys") return Action::ListAccessKeys;
@@ -2556,6 +2722,7 @@ namespace Euclid::EAM {
         if (action == "user-group-add-user") return Action::UserGroupAddUser;
         if (action == "user-group-remove-user") return Action::UserGroupRemoveUser;
         if (action == "delete-user-group") return Action::DeleteUserGroup;
+        if (action == "copy-user-group") return Action::CopyUserGroup;
         if (action == "create-account") return Action::CreateAccount;
         if (action == "get-account") return Action::GetAccount;
         if (action == "list-accounts") return Action::ListAccounts;
@@ -2625,6 +2792,9 @@ namespace Euclid::EAM {
             case Action::ChangeUserId:
                 return handleChangeUserId(req);
 
+            case Action::CopyUser:
+                return handleCopyUser(req);
+
             case Action::ChangeEmail:
                 return handleChangeEmail(req);
 
@@ -2654,6 +2824,9 @@ namespace Euclid::EAM {
 
             case Action::UserGroupRemoveUser:
                 return handleUserGroupRemoveUser(req);
+
+            case Action::CopyUserGroup:
+                return handleCopyUserGroup(req);
 
             case Action::DeleteUserGroup:
                 return handleDeleteUserGroup(req);

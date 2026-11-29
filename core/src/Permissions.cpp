@@ -51,12 +51,14 @@ namespace Euclid::Core {
                 "eag:rename-route",
                 "eag:update-route",
 
-                // eam - 43 actions
+                // eam - 45 actions
                 "eam:change-email",
                 "eam:change-namespace",
                 "eam:change-password",
                 "eam:change-userid",
                 "eam:check-permission",
+                "eam:copy-user",
+                "eam:copy-user-group",
                 "eam:create-access-key",
                 "eam:create-account",
                 "eam:create-namespace",
