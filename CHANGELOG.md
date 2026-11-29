@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.11](https://github.com/jensvogt/euclid/compare/2.4.10...v2.4.11) (2026-11-29)
+
+
+### Bug Fixes
+
+* EAM copy user, copy user-group ([5120101](https://github.com/jensvogt/euclid/commit/5120101b6eee6b735df4aa45f19592e7833c509b))
+* EAM copy user, copy user-group ([3c2749e](https://github.com/jensvogt/euclid/commit/3c2749ef9082d0016c4ea1631d8f1127f4ad3022))
+
 ## [2.4.10](https://github.com/jensvogt/euclid/compare/2.4.9...v2.4.10) (2026-11-29)
 
 
