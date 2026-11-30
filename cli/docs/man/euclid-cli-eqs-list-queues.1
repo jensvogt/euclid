@@ -3,18 +3,31 @@
 euclid-cli-eqs-list-queues \- list queues
 .SH SYNOPSIS
 .B euclid-cli eqs list-queues
-[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR|\fB\-s\fR \fIN\fR]
 [\fB\-\-page\-index\fR|\fB\-i\fR \fIN\fR]
 [\fB\-\-sort\-column\fR|\fB\-c\fR \fICOLUMN\fR]
 [\fB\-\-sort\-direction\fR|\fB\-d\fR \fIDIRECTION\fR]
 .SH DESCRIPTION
-Lists queues, optionally filtered by name prefix and paginated.
+Lists queues, optionally filtered by name prefix or by a regular
+expression over the name, and paginated. With a filter,
+.B total
+in the answer counts the matching queues.
 .SH OPTIONS
 .TP
 .BR \-p ", " \-\-prefix " " \fIPREFIX\fR
 Only list queues whose name starts with this prefix. Optional; if
 omitted, all queues are listed.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only list queues whose name matches this regular expression, matched by
+MongoDB (PCRE). It matches anywhere in the name unless anchored with
+.B ^
+or
+.BR $ .
+Cannot be combined with
+.BR \-\-prefix ;
+anchor the expression instead (\fI^prefix...\fR).
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of queues to return. Defaults to \fI-1\fR (no paging).
@@ -43,6 +56,9 @@ euclid-cli --endpoint http://localhost:5566 eqs list-queues
 
 euclid-cli --endpoint http://localhost:5566 eqs list-queues \e
     --prefix orders- --page-size 20 --page-index 0 --sort-column name
+
+# Every dead letter queue
+euclid-cli eqs list-queues --regex 'dlq$'
 .fi
 .RE
 .SH SEE ALSO

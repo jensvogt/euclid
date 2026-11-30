@@ -531,6 +531,15 @@ target_link_libraries(${QUEUE_OWNERSHIP_BINARY} PRIVATE eucliddb Boost::unit_tes
 
 add_test(NAME ${QUEUE_OWNERSHIP_BINARY} COMMAND ${QUEUE_OWNERSHIP_BINARY})
 
+set(EQS_LIST_MESSAGES_MATCH_BINARY euclid-eqs-list-messages-match-tests)
+
+add_executable(${EQS_LIST_MESSAGES_MATCH_BINARY} EqsListMessagesMatchTest.cpp)
+set_target_properties(${EQS_LIST_MESSAGES_MATCH_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${EQS_LIST_MESSAGES_MATCH_BINARY} PRIVATE eucliddb Boost::unit_test_framework)
+
+add_test(NAME ${EQS_LIST_MESSAGES_MATCH_BINARY} COMMAND ${EQS_LIST_MESSAGES_MATCH_BINARY})
+
 set(WORKING_ACCOUNT_BINARY euclid-working-account-tests)
 
 add_executable(${WORKING_ACCOUNT_BINARY} WorkingAccountTest.cpp)

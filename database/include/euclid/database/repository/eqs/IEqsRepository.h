@@ -414,10 +414,14 @@ namespace Euclid::Database {
          * @param sortColumn message field to sort ascending by, e.g. "created", "size",
          * @param sortDirection direction of sort by (e.g. "asc", "desc"); empty means unsorted
          * "messageId"; unrecognized/empty leaves the order unspecified.
+         * @param bodyMatch only messages whose body matches this text, per matchType; empty lists
+         * every message of the queue.
+         * @param matchType how bodyMatch is matched against the body.
          * @return the requested page of messages.
          */
         [[nodiscard]]
-        virtual std::vector<Entity::EQS::Message> listMessages(const std::string &queueErn, long pageSize, long pageIndex, const std::string &sortColumn, const std::string &sortDirection) const = 0;
+        virtual std::vector<Entity::EQS::Message> listMessages(const std::string &queueErn, long pageSize, long pageIndex, const std::string &sortColumn, const std::string &sortDirection,
+                                                               const std::string &bodyMatch = {}, MatchType matchType = MatchType::Prefix) const = 0;
 
         /**
          * @brief Checks if a message with the specified name exists in the repository.
@@ -440,10 +444,13 @@ namespace Euclid::Database {
          * @brief Retrieves the total count of messages of a queue.
          *
          * @param queueErn The Euclid resource name (ERN) of the queue whose messages are to be counted.
+         * @param bodyMatch only messages whose body matches this text, per matchType; empty counts
+         * every message of the queue.
+         * @param matchType how bodyMatch is matched against the body.
          * @return The total number of messages of the queue as a long integer.
          */
         [[nodiscard]]
-        virtual long countMessages(const std::string &queueErn) const = 0;
+        virtual long countMessages(const std::string &queueErn, const std::string &bodyMatch = {}, MatchType matchType = MatchType::Prefix) const = 0;
 
         /**
          * @brief Removes all entries from the message repository, leaving it in an empty state.

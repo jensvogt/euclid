@@ -263,10 +263,13 @@ namespace Euclid::Database {
          * @param pageIndex zero-based page index.
          * @param sortColumn message field to sort ascending by; empty leaves the order unspecified.
          * @param sortDirection direction of sort by (e.g. "asc", "desc"); empty means unsorted
+         * @param bodyMatch only messages whose body matches this text, per matchType; empty lists all.
+         * @param matchType how bodyMatch is matched against the body.
          * @return the requested page of messages.
          */
         [[nodiscard]]
-        std::vector<Entity::EQS::Message> listMessages(const std::string &queueErn, long pageSize, long pageIndex, const std::string &sortColumn, const std::string &sortDirection) const override;
+        std::vector<Entity::EQS::Message> listMessages(const std::string &queueErn, long pageSize, long pageIndex, const std::string &sortColumn, const std::string &sortDirection,
+                                                       const std::string &bodyMatch = {}, MatchType matchType = MatchType::Prefix) const override;
 
         /**
          * @brief Check the existence of the module by name
@@ -289,10 +292,12 @@ namespace Euclid::Database {
          * @brief Get the total number of messages of a queue
          *
          * @param queueErn queue ERN
+         * @param bodyMatch only messages whose body matches this text, per matchType; empty counts all.
+         * @param matchType how bodyMatch is matched against the body.
          * @return total number of messages of the queue
          */
         [[nodiscard]]
-        long countMessages(const std::string &queueErn) const override;
+        long countMessages(const std::string &queueErn, const std::string &bodyMatch = {}, MatchType matchType = MatchType::Prefix) const override;
 
         /**
          * @brief Delete all modules

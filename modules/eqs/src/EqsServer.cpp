@@ -450,15 +450,22 @@ namespace Euclid::EQS {
         if (const auto err = EqsServer::ParseJsonBody(req, jv)) return *err;
 
         const auto request = boost::json::value_to<Dto::EQS::ListMessagesRequest>(jv);
-        log_info << "EQS ListMessages, queueErn: " << request.queueErn;
+
+        // Over the body, there being nothing else of a message to search by - and refused when the
+        // expression is not one, rather than answered with an empty page that reads as "no match".
+        Database::MatchType matchType{};
+        if (const auto error = Database::ParseMatch(request.prefix, request.matchType, matchType)) {
+            return EqsServer::ErrorResponse(req, status::bad_request, *error);
+        }
+        log_info << "EQS ListMessages, queueErn: " << request.queueErn << (!request.prefix.empty() ? ", body: " + request.prefix : "");
 
         const auto repo = Database::RepositoryFactory::instance().eqsRepository();
-        const std::vector<Database::Entity::EQS::Message> messages = repo->listMessages(request.queueErn, request.pageSize, request.pageIndex, request.sortColumn, request.sortDirection);
+        const std::vector<Database::Entity::EQS::Message> messages = repo->listMessages(request.queueErn, request.pageSize, request.pageIndex, request.sortColumn, request.sortDirection, request.prefix, matchType);
         log_info << "Got message list, count: " << messages.size();
 
         Dto::EQS::ListMessagesResponse response;
         response.messages = Dto::EQS::EqsMapper::toDto(messages);
-        response.total = repo->countMessages(request.queueErn);
+        response.total = repo->countMessages(request.queueErn, request.prefix, matchType);
 
         applyMetadata(response, *auth.user);
         return EqsServer::JsonResponse(req, status::ok, response.toJson());

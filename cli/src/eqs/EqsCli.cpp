@@ -317,15 +317,21 @@ namespace Euclid::CLI {
         po::options_description desc("lists a queue's messages without receiving them");
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
+                ("regex,r", po::value<std::string>(), "only messages whose body matches this regular expression (MongoDB/PCRE syntax), anywhere "
+                                                      "in the body unless anchored with ^ or $")
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
                 ("page-index,i", po::value<long>()->default_value(0), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("created"), "sort column")
                 ("sort-direction,d", po::value<std::string>()->default_value("asc"), "sort direction");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eqs", "list-messages", "--queue <name|ern> [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
-                                   "Lists a queue's messages without receiving them, i.e. without changing their status or visibility. Paginated: page-size defaults to 10, page-index to 0,"
-                                   " sort-column to \"created\" and sort-direction to \"asc\".",
+            return PrintActionHelp("eqs", "list-messages", "--queue <name|ern> [--regex <pattern>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
+                                   "Lists a queue's messages without receiving them, i.e. without changing their status or visibility, optionally only "
+                                   "those whose body matches a regular expression. Paginated: page-size defaults to 10, page-index to 0,"
+                                   " sort-column to \"created\" and sort-direction to \"asc\". The expression is matched by MongoDB (PCRE) and finds "
+                                   "bodies that contain a match anywhere - \"DLI417\" for messages mentioning DLI417, \"FAILED|ERROR\" for either word. "
+                                   "Every message of the queue is looked at, so it is slow on a large one. total in the answer counts the "
+                                   "matching messages.",
                                    desc);
         }
 
@@ -344,6 +350,10 @@ namespace Euclid::CLI {
         request.pageIndex = vm["page-index"].as<long>();
         request.sortColumn = vm["sort-column"].as<std::string>();
         request.sortDirection = vm["sort-direction"].as<std::string>();
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -440,15 +450,19 @@ namespace Euclid::CLI {
         po::options_description desc("list queues options");
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "queue name prefix")
+                ("regex,r", po::value<std::string>(), "only queues whose name matches this regular expression (MongoDB/PCRE syntax), anywhere in "
+                                                      "the name unless anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "sort column")
                 ("sort-direction,d", po::value<std::string>()->default_value("asc"), "sort direction");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eqs", "list-queues", "[--prefix <prefix>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
-                                   "Lists EQS queues, optionally filtered by name prefix and paginated. The sort-column can be name, available, delayed, invisible, created, modified. The "
-                                   "sort-direction can be one of 'asc', 'desc'.",
+            return PrintActionHelp("eqs", "list-queues", "[--prefix <prefix> | --regex <pattern>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
+                                   "Lists EQS queues, optionally filtered by name prefix or by a regular expression over the name, and paginated. The "
+                                   "sort-column can be name, available, delayed, invisible, created, modified. The sort-direction can be one of 'asc', "
+                                   "'desc'. The expression is matched by MongoDB (PCRE) and finds names that contain a match anywhere - \"dlq$\" for "
+                                   "dead letter queues, \"^image\" for names starting with image. total in the answer counts the matching queues.",
                                    desc);
         }
 
@@ -466,8 +480,17 @@ namespace Euclid::CLI {
         request.pageIndex = vm["page-index"].as<long>();
         request.sortColumn = vm["sort-column"].as<std::string>();
         request.sortDirection = vm["sort-direction"].as<std::string>();
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
         if (vm.contains("prefix")) {
             request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
         }
 
         try {

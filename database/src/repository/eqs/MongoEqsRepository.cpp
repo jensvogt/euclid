@@ -820,12 +820,28 @@ namespace Euclid::Database {
         return {};
     }
 
-    std::vector<Entity::EQS::Message> MongoEqsRepository::listMessages(const std::string &queueErn, const long pageSize, const long pageIndex, const std::string &sortColumn, const std::string &sortDirection) const {
+    namespace {
+        // One queue's messages, narrowed by body when asked - the same filter for a page and for
+        // its total, so the total counts what the pages hold. queueErn stays the leading equality,
+        // so the (queueErn, created) index still picks the queue's messages; only those are
+        // tested against the expression.
+        bsoncxx::document::value MessagesOfQueue(const std::string &queueErn, const std::string &bodyMatch, const MatchType matchType) {
+            bsoncxx::builder::basic::document filter;
+            filter.append(kvp("queueErn", queueErn));
+            if (!bodyMatch.empty()) {
+                filter.append(kvp("body", make_document(kvp("$regex", MatchPattern(bodyMatch, matchType)))));
+            }
+            return filter.extract();
+        }
+    }// namespace
+
+    std::vector<Entity::EQS::Message> MongoEqsRepository::listMessages(const std::string &queueErn, const long pageSize, const long pageIndex, const std::string &sortColumn, const std::string &sortDirection,
+                                                                       const std::string &bodyMatch, const MatchType matchType) const {
         Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "listMessages");
 
         std::vector<Entity::EQS::Message> messages;
         try {
-            const auto filter = make_document(kvp("queueErn", queueErn));
+            const auto filter = MessagesOfQueue(queueErn, bodyMatch, matchType);
 
             mongocxx::options::find opts;
             if (!sortColumn.empty()) {
@@ -1504,13 +1520,13 @@ namespace Euclid::Database {
         return -1;
     }
 
-    long MongoEqsRepository::countMessages(const std::string &queueErn) const {
+    long MongoEqsRepository::countMessages(const std::string &queueErn, const std::string &bodyMatch, const MatchType matchType) const {
         Core::Monitoring::MonitoringTimer measure(kRepositoryTimer, kRepositoryCounter, "operation", "countMessagesForQueue");
 
         try {
             auto messageCollection = Database::instance().collection(MESSAGE_COLLECTION);
 
-            return messageCollection.count_documents(make_document(kvp("queueErn", queueErn)));
+            return messageCollection.count_documents(MessagesOfQueue(queueErn, bodyMatch, matchType));
 
         } catch (const std::exception &e) {
             log_error << "Count messages failed, error: " << e.what();

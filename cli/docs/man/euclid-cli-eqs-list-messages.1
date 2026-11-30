@@ -5,6 +5,7 @@ euclid-cli-eqs-list-messages \- list a queue's messages without receiving them
 .B euclid-cli eqs list-messages
 .BR \-\-queue | \-q
 .I NAME|ERN
+[\fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR|\fB\-s\fR \fIN\fR]
 [\fB\-\-page\-index\fR|\fB\-i\fR \fIN\fR]
 [\fB\-\-sort\-column\fR|\fB\-c\fR \fICOLUMN\fR]
@@ -19,6 +20,17 @@ contents, and is paginated.
 .TP
 .BR \-q ", " \-\-queue " " \fINAME|ERN\fR
 Name or ERN of the queue to list messages from. Required.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only list messages whose body matches this regular expression, matched
+by MongoDB (PCRE). It matches anywhere in the body unless anchored with
+.B ^
+or
+.BR $ .
+.B total
+in the answer then counts the matching messages. Every message of the
+queue is tested, so on a queue holding millions of messages this is
+slow.
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of messages to return. Defaults to \fI10\fR.
@@ -56,6 +68,9 @@ euclid-cli --endpoint http://localhost:5566 eqs list-messages \e
 euclid-cli --endpoint http://localhost:5566 eqs list-messages \e
     --queue orders \e
     --page-size 25 --page-index 1 --sort-column created
+
+# The messages that mention DLI417
+euclid-cli eqs list-messages --queue bilderlink-queue --regex DLI417
 .fi
 .RE
 .SH SEE ALSO

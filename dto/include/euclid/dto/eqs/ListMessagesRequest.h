@@ -27,6 +27,18 @@ namespace Euclid::Dto::EQS {
         std::string queueErn{};
 
         /**
+         * @brief Only messages whose body matches this text; empty lists every message. Named
+         * "prefix" like the search text of every other list request, so a client builds them alike.
+         */
+        std::string prefix{};
+
+        /**
+         * @brief How prefix is matched against the body: "prefix", "endsWith", "contains" or
+         * "regex"; empty means "prefix". Every type but "regex" takes prefix literally.
+         */
+        std::string matchType{};
+
+        /**
          * @brief Page size
          */
         long pageSize = 10;
@@ -54,6 +66,6 @@ namespace Euclid::Dto::EQS {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(ListMessagesRequest, (), (queueErn, pageSize, pageIndex, sortColumn, sortDirection))
+    BOOST_DESCRIBE_STRUCT(ListMessagesRequest, (), (queueErn, prefix, matchType, pageSize, pageIndex, sortColumn, sortDirection))
 
 }

@@ -3,15 +3,17 @@
 euclid-cli-esm-list-buckets \- list storage buckets
 .SH SYNOPSIS
 .B euclid-cli esm list-buckets
-[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR|\fB\-s\fR \fIN\fR]
 [\fB\-\-page\-index\fR|\fB\-i\fR \fIN\fR]
 [\fB\-\-sort\-column\fR|\fB\-c\fR \fICOLUMN\fR]
 [\fB\-\-sort\-direction\fR|\fB\-d\fR \fIDIRECTION\fR]
 [\fB\-\-include\-internal\fR]
 .SH DESCRIPTION
-Lists storage buckets, optionally filtered by name prefix and
-paginated.
+Lists storage buckets, optionally filtered by name prefix or by a
+regular expression over the name, and paginated. With a filter,
+.B total
+in the answer counts the matching buckets.
 .PP
 Euclid's own buckets are left out. The bucket applications are deployed
 from is one of them \- EAP creates it when it starts \- so
@@ -23,6 +25,16 @@ written by name like any other.
 .BR \-p ", " \-\-prefix " " \fIPREFIX\fR
 Only list buckets whose name starts with this prefix. Optional; if
 omitted, all buckets are listed.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only list buckets whose name matches this regular expression, matched
+by MongoDB (PCRE). It matches anywhere in the name unless anchored with
+.B ^
+or
+.BR $ .
+Cannot be combined with
+.BR \-\-prefix ;
+anchor the expression instead (\fI^prefix...\fR).
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of buckets to return. Defaults to \fI-1\fR (no paging).
@@ -55,6 +67,9 @@ euclid-cli --endpoint http://localhost:5566 esm list-buckets
 
 euclid-cli --endpoint http://localhost:5566 esm list-buckets \e
     --prefix report- --page-size 20 --page-index 0 --sort-column name
+
+# Every bucket whose name ends in export
+euclid-cli esm list-buckets --regex 'export$'
 
 euclid-cli --endpoint http://localhost:5566 esm list-buckets \e
     --include-internal
