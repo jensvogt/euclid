@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.12](https://github.com/jensvogt/euclid/compare/2.4.11...v2.4.12) (2026-11-30)
+
+
+### Bug Fixes
+
+* regex for eqs list-queues ([dc20e42](https://github.com/jensvogt/euclid/commit/dc20e425861183cacbc4b56e474fcb1b6e533b85))
+
 ## [2.4.11](https://github.com/jensvogt/euclid/compare/2.4.10...v2.4.11) (2026-11-29)
 
 
