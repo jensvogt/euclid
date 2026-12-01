@@ -40,6 +40,17 @@ namespace Euclid::Dto::ESM {
         long count{};
 
         /**
+         * @brief How prefix was matched, as the request said it.
+         */
+        std::string matchType{};
+
+        /**
+         * @brief Where the count came from: "counter", the bucket's running totals, for the whole
+         * bucket; "count", the objects counted, for a prefix or an expression.
+         */
+        std::string source{};
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]] std::string toJson() const {
@@ -47,6 +58,6 @@ namespace Euclid::Dto::ESM {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(CountObjectsResponse, (BaseDto), (ern, prefix, includeDirectories, count))
+    BOOST_DESCRIBE_STRUCT(CountObjectsResponse, (BaseDto), (ern, prefix, includeDirectories, count, matchType, source))
 
 }// namespace Euclid::Dto::ESM

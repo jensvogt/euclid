@@ -1148,7 +1148,13 @@ namespace Euclid::Database {
 
             mongocxx::options::find opts;
             if (!sortColumn.empty()) {
-                opts.sort(make_document(kvp(sortColumn, sortDirection == "asc" ? 1 : -1)));
+                // An object's name is its key; there is no "name" field. "name" is what the CLI and
+                // the request default to, and sorting on a field no document has cannot use the
+                // (bucketErn, key) index - so MongoDB read every object of the bucket to find one
+                // page: a page of ten from file-delivery's 7.5 million took longer than the client
+                // waits, on 2026-12-01. On "key" the index is the order and the scan stops at the page.
+                const auto field = sortColumn == "name" ? std::string("key") : sortColumn;
+                opts.sort(make_document(kvp(field, sortDirection == "asc" ? 1 : -1)));
             }
             if (pageSize > 0) {
                 opts.limit(pageSize);

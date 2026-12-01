@@ -85,7 +85,7 @@ namespace Euclid::CLI {
                 {"archive-object", "Move an object to the archive: kept, but not readable until restore-object"},
                 {"copy-bucket", "Create a bucket configured like another and copy its objects into it"},
                 {"copy-object", "Copies an object to another key or bucket"},
-                {"count-objects", "Count a bucket's objects, optionally under a prefix"},
+                {"count-objects", "Count a bucket's objects, optionally under a prefix or matching a regex"},
                 {"create-bucket", "Create a new bucket"},
                 {"delete-objects", "Delete several objects from a bucket, by key or by prefix"},
                 {"delete-bucket", "Delete a bucket"},
@@ -1661,16 +1661,19 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>()->default_value(""), "only count objects whose key starts with this")
+                ("regex,r", po::value<std::string>(), "only count objects whose key matches this regular expression (MongoDB/PCRE "
+                                                      "syntax), anywhere in the key unless anchored with ^ or $; not together with --prefix")
                 ("include-directories,d", po::bool_switch(), "count the markers that stand for directories too");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "count-objects", "--bucket <name|ern> [--prefix <prefix>] [--include-directories]",
-                                   "Counts a bucket's objects, and counts them - the figure is exact at the moment of asking and "
-                                   "can be narrowed to a prefix. That is what separates it from get-object-count, which "
-                                   "answers the bucket's stored running total: one document read whatever the bucket holds, "
-                                   "the whole bucket, and only as current as the last time the monitoring module recomputed "
-                                   "it. Use this one when the answer has to be right or has to be about part of a bucket, "
-                                   "and that one when it has to be cheap.",
+            return PrintActionHelp("esm", "count-objects", "--bucket <name|ern> [--prefix <prefix> | --regex <pattern>] [--include-directories]",
+                                   "Counts a bucket's objects - all of them, those under a prefix, or those whose key matches "
+                                   "a regular expression. The whole bucket is answered from its running totals, which every "
+                                   "write keeps and ESM recounts on a schedule: one document read, whatever the bucket holds. "
+                                   "A prefix or an expression cannot be answered from those, so the matching objects are "
+                                   "counted - an expression that starts with ^ and a literal can be narrowed with the key "
+                                   "index, any other looks at every key in the bucket and is slow on a large one (see the "
+                                   "global --timeout). \"source\" in the answer says which it was: \"counter\" or \"count\".",
                                    desc);
         }
 
@@ -1683,10 +1686,20 @@ namespace Euclid::CLI {
             return 1;
         }
 
+        if (!vm["prefix"].as<std::string>().empty() && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
         Dto::ESM::CountObjectsRequest request;
         request.ern = vm["bucket"].as<std::string>();
         request.prefix = vm["prefix"].as<std::string>();
         request.includeDirectories = vm["include-directories"].as<bool>();
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -1694,6 +1707,17 @@ namespace Euclid::CLI {
             if (!response.IsSuccess()) {
                 std::cerr << "error: count-objects failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
+            }
+            // An ESM from before matchType ignores it and counts the expression as a literal prefix -
+            // a wrong number, usually 0, with nothing to say so. A server that knows the field echoes
+            // it back; one that does not is refused rather than believed.
+            if (request.matchType == "regex") {
+                const auto *echoed = response.body.is_object() ? response.body.as_object().if_contains("matchType") : nullptr;
+                if (echoed == nullptr || !echoed->is_string() || echoed->as_string() != "regex") {
+                    std::cerr << "error: this ESM does not support --regex for count-objects (it would count the expression as a "
+                                 "literal prefix); it needs updating" << std::endl;
+                    return 1;
+                }
             }
             Core::WriteJson(std::cout, response.body, _pretty);
             return 0;

@@ -50,6 +50,12 @@ namespace Euclid::Dto::ESM {
         bool includeDirectories{false};
 
         /**
+         * @brief How prefix is matched: "prefix" (empty is the same), "endsWith", "contains" or
+         * "regex" - the same as list-objects.
+         */
+        std::string matchType{};
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]] std::string toJson() const {
@@ -57,6 +63,6 @@ namespace Euclid::Dto::ESM {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(CountObjectsRequest, (), (ern, prefix, includeDirectories))
+    BOOST_DESCRIBE_STRUCT(CountObjectsRequest, (), (ern, prefix, includeDirectories, matchType))
 
 }// namespace Euclid::Dto::ESM
