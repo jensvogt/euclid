@@ -5,7 +5,7 @@ euclid-cli-eam-list-user-groups \- list Euclid user groups
 .B euclid-cli
 [\fB\-\-endpoint\fR \fIURL\fR]
 .B eam list-user-groups
-[\fB\-\-prefix\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR \fIN\fR]
 [\fB\-\-page\-index\fR \fIN\fR]
 [\fB\-\-sort\-column\fR \fICOLUMN\fR]
@@ -23,6 +23,16 @@ user IDs) and the total group count, is printed to standard output.
 .BR \-p ", " \-\-prefix " " \fIPREFIX\fR
 Only return groups whose name starts with \fIPREFIX\fR. If omitted, all
 groups match.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only return groups whose name matches this regular expression (PCRE, as MongoDB
+matches it). It matches anywhere unless anchored with
+.B ^
+or
+.BR $ ;
+an expression that does not compile is refused. Not together with
+.BR \-\-prefix :
+anchor the expression instead.
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of groups to return. \fI0\fR or less (the default,
@@ -61,6 +71,13 @@ Check who the current administrators are:
 .nf
 euclid-cli --endpoint http://localhost:5566 eam list-user-groups \e
     --prefix administrator
+.fi
+.RE
+.PP
+Every group with "editor" anywhere in its name:
+.RS
+.nf
+euclid-cli eam list-user-groups --regex editor
 .fi
 .RE
 .SH SEE ALSO

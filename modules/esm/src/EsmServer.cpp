@@ -4016,7 +4016,13 @@ namespace Euclid::ESM {
         log_info << "ESM got object list, bucket: " << request.bucketErn << ", count: " << objects.size();
 
         response.objects = Dto::ESM::EsmMapper::toDto(objects);
-        response.total = repo->countObjects(request.bucketErn, request.prefix, request.includeDirectories, matchType);
+        // The whole bucket is what its counters hold - kept by every write, see
+        // adjustBucketCounters() - and counting it instead is a pass over every object it has:
+        // seconds on file-delivery's 7.5 million, for a number that was already stored. A prefix or
+        // an expression is a question the counters cannot answer, so those are still counted.
+        response.total = request.prefix.empty()
+                                 ? static_cast<long>(bucket->objects + (request.includeDirectories ? bucket->directories : 0))
+                                 : repo->countObjects(request.bucketErn, request.prefix, request.includeDirectories, matchType);
 
         return JsonResponse(req, status::ok, response.toJson());
     }
@@ -4157,6 +4163,11 @@ namespace Euclid::ESM {
             return ErrorResponse(req, status::bad_request, "Bucket ERN missing");
         }
 
+        Database::MatchType matchType{};
+        if (const auto error = Database::ParseMatch(request.prefix, request.matchType, matchType)) {
+            return ErrorResponse(req, status::bad_request, *error);
+        }
+
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
 
         // The bucket is looked up first so a mistyped name is a 404 rather than a count of zero,
@@ -4170,8 +4181,16 @@ namespace Euclid::ESM {
         // Which bucket, now that it is known - the same check every other object action makes.
         if (const auto denied = denyUngrantedBucket(req, auth, request.ern)) return *denied;
 
-        const auto count = repo->countObjects(request.ern, request.prefix, request.includeDirectories);
-        log_info << "ESM count objects, ern: " << request.ern << ", prefix: " << request.prefix << ", count: " << count;
+        // The whole bucket is what its counters hold: kept by every write (adjustBucketCounters())
+        // and recounted on a schedule, so one document read rather than a pass over every object -
+        // seconds on file-delivery's 7.5 million. A prefix or an expression is a question the
+        // counters cannot answer, and is counted.
+        const bool whole = request.prefix.empty();
+        const long count = whole ? static_cast<long>(bucket->objects + (request.includeDirectories ? bucket->directories : 0))
+                                 : repo->countObjects(request.ern, request.prefix, request.includeDirectories, matchType);
+        log_info << "ESM count objects, ern: " << request.ern << ", prefix: " << request.prefix
+                 << (request.matchType.empty() ? "" : ", matchType: " + request.matchType) << ", count: " << count
+                 << ", source: " << (whole ? "counter" : "count");
 
         Dto::ESM::CountObjectsResponse response;
         applyMetadata(response, *auth.user);
@@ -4179,6 +4198,8 @@ namespace Euclid::ESM {
         response.prefix = request.prefix;
         response.includeDirectories = request.includeDirectories;
         response.count = count;
+        response.matchType = request.matchType;
+        response.source = whole ? "counter" : "count";
 
         return JsonResponse(req, status::ok, response.toJson());
     }

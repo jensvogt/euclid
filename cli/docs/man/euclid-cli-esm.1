@@ -198,8 +198,9 @@ whole bucket, and only as current as the last recount. See
 .BR euclid-cli-esm-get-object-count (1).
 .TP
 .B count-objects
-Counts a bucket's objects, optionally under a key prefix: exact at the
-moment of asking, and what it costs to count. See
+Counts a bucket's objects, optionally under a key prefix or matching a
+regular expression; the whole bucket is answered from its running totals.
+See
 .BR euclid-cli-esm-count-objects (1).
 .TP
 .B verify-objects

@@ -995,14 +995,16 @@ namespace Euclid::CLI {
         po::options_description desc("eam list users");
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "user name prefix")
+                ("regex,r", po::value<std::string>(), "only those whose name matches this regular expression (PCRE syntax), anywhere in the name unless "
+                                                      "anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("userId"), "sort column")
                 ("sort-direction,d", po::value<std::string>()->default_value("asc"), "sort direction");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eam", "list-users", "[--prefix <prefix>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
-                                   "Lists user accounts, optionally filtered by name prefix and paginated. Sort-column can be 'name', 'userId', 'email'. Sort-direction"
+            return PrintActionHelp("eam", "list-users", "[--prefix <prefix> | --regex <pattern>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
+                                   "Lists user accounts, optionally filtered by name prefix or by a regular expression over the user id, and paginated. Sort-column can be 'name', 'userId', 'email'. Sort-direction"
                                    "can be one of 'asc', 'desc'",
                                    desc);
         }
@@ -1016,9 +1018,19 @@ namespace Euclid::CLI {
             return 1;
         }
 
+        if (vm.contains("regex") && vm.contains("prefix")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
         Dto::EAM::ListUserRequest request;
         if (vm.contains("prefix")) {
             request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
         }
         request.pageSize = vm["page-size"].as<long>();
         request.pageIndex = vm["page-index"].as<long>();
@@ -1568,14 +1580,16 @@ namespace Euclid::CLI {
         po::options_description desc("eam list user groups");
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "user group name prefix")
+                ("regex,r", po::value<std::string>(), "only those whose name matches this regular expression (PCRE syntax), anywhere in the name unless "
+                                                      "anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "sort column")
                 ("sort-direction,d", po::value<std::string>()->default_value("asc"), "sort direction");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eam", "list-user-groups", "[--prefix <prefix>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
-                                   "Lists user groups, optionally filtered by name prefix and paginated. Paginated: page-size defaults to 10, page-index to 0, sort-column to \"created\""
+            return PrintActionHelp("eam", "list-user-groups", "[--prefix <prefix> | --regex <pattern>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
+                                   "Lists user groups, optionally filtered by name prefix or by a regular expression over the name, and paginated. Paginated: page-size defaults to 10, page-index to 0, sort-column to \"created\""
                                    "and sort-direction to \"asc\".",
                                    desc);
         }
@@ -1589,6 +1603,12 @@ namespace Euclid::CLI {
             return 1;
         }
 
+        if (vm.contains("regex") && vm.contains("prefix")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
         Dto::EAM::ListUserGroupsRequest request;
         request.pageSize = vm["page-size"].as<long>();
         request.pageIndex = vm["page-index"].as<long>();
@@ -1596,6 +1616,10 @@ namespace Euclid::CLI {
         request.sortDirection = vm["sort-direction"].as<std::string>();
         if (vm.contains("prefix")) {
             request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
         }
 
         try {
@@ -2378,6 +2402,8 @@ namespace Euclid::CLI {
         po::options_description desc("eam list-roles options");
         desc.add_options()
                 ("prefix,x", po::value<std::string>()->default_value(""), "only roles whose name starts with this")
+                ("regex", po::value<std::string>(), "only roles whose name matches this regular expression (PCRE syntax), anywhere in "
+                                                    "the name unless anchored with ^ or $; built-in roles too; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(10), "maximum number of stored roles to return")
                 ("page-index,i", po::value<long>()->default_value(0), "zero-based page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "field to sort by")
@@ -2385,7 +2411,7 @@ namespace Euclid::CLI {
                 ("no-builtin", po::bool_switch(), "leave out the built-in roles");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eam", "list-roles", "[--prefix <prefix>] [--page-size <n>] [--page-index <n>] [--no-builtin]",
+            return PrintActionHelp("eam", "list-roles", "[--prefix <prefix> | --regex <pattern>] [--page-size <n>] [--page-index <n>] [--no-builtin]",
                                    "Lists the roles your account can bind. The six built-in roles come first and are not paged - they "
                                    "are computed rather than stored, so there is no page to put them on - and 'total' counts "
                                    "your account's own roles. Requires administrator privileges.",
@@ -2401,8 +2427,18 @@ namespace Euclid::CLI {
             return 1;
         }
 
+        if (vm.contains("regex") && !vm["prefix"].as<std::string>().empty()) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
         Dto::EAM::ListRolesRequest request;
         request.prefix = vm["prefix"].as<std::string>();
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
+        }
         request.pageSize = vm["page-size"].as<long>();
         request.pageIndex = vm["page-index"].as<long>();
         request.sortColumn = vm["sort-column"].as<std::string>();

@@ -3,7 +3,7 @@
 euclid-cli-eam-list-roles \- list the roles this account can bind
 .SH SYNOPSIS
 .B euclid-cli eam list-roles
-[\fB\-\-prefix\fR|\fB\-x\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR|\fB\-x\fR \fIPREFIX\fR | \fB\-\-regex\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR|\fB\-s\fR \fIN\fR]
 [\fB\-\-page\-index\fR|\fB\-i\fR \fIN\fR]
 [\fB\-\-sort\-column\fR|\fB\-c\fR \fIFIELD\fR]
@@ -91,12 +91,27 @@ counts your account's own roles only. Use
 for a listing where paging and the count describe the same set.
 .PP
 .B \-\-prefix
-does apply to both.
+and
+.B \-\-regex
+apply to both.
 .SH OPTIONS
 .TP
 .BR \-x ", " \-\-prefix " " \fIPREFIX\fR
 Only roles whose name starts with this. Defaults to empty, which is all
 of them.
+.TP
+.BR \-\-regex " " \fIPATTERN\fR
+Only roles whose name matches this regular expression (PCRE, as MongoDB
+matches it). It matches anywhere unless anchored with
+.B ^
+or
+.BR $ ;
+an expression that does not compile is refused. Not together with
+.BR \-\-prefix :
+anchor the expression instead. There is no short form:
+.B \-r
+is
+.BR \-\-sort\-direction .
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of stored roles to return. Defaults to \fI10\fR.
@@ -142,6 +157,9 @@ euclid-cli --endpoint http://localhost:5566 eam list-roles --no-builtin
 # The service roles, newest page size
 euclid-cli --endpoint http://localhost:5566 eam list-roles \e
     --prefix svc- --page-size 50
+
+# Every role ending in "er": publisher, consumer, ...
+euclid-cli eam list-roles --regex 'er$'
 .fi
 .RE
 .SH SEE ALSO
