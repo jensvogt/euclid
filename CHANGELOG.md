@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.13](https://github.com/jensvogt/euclid/compare/2.4.12...v2.4.13) (2026-12-01)
+
+
+### Bug Fixes
+
+* EAM regex filtering to users, groups and roles ([9e13de3](https://github.com/jensvogt/euclid/commit/9e13de328bd0945b2f7a27026e8fc901a219be2b))
+
 ## [2.4.12](https://github.com/jensvogt/euclid/compare/2.4.11...v2.4.12) (2026-11-30)
 
 
