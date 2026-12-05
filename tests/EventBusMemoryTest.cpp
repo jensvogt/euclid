@@ -515,7 +515,7 @@ BOOST_AUTO_TEST_CASE(ALoneTargetStillTakesAWholeBatchInOrder) {
     bus.pollOnce("eqs");
 
     BOOST_TEST_REQUIRE(seen.size() == 450U);
-    for (int i = 0; i < 450; ++i) BOOST_TEST(seen[i].sequence == i);
+    for (std::size_t i = 0; i < seen.size(); ++i) BOOST_TEST(seen[i].sequence == static_cast<int>(i));
 }
 
 BOOST_AUTO_TEST_CASE(EachTargetsEventsStayInOrderAcrossPasses) {
