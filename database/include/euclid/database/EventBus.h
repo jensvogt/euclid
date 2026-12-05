@@ -23,6 +23,7 @@
 
 // Mongodb includes
 #include <bsoncxx/document/view.hpp>
+#include <bsoncxx/oid.hpp>
 
 // Euclid includes
 #include <euclid/database/ChangeWaiters.h>
@@ -569,6 +570,40 @@ namespace Euclid::Database {
 
         void pruneStaleSubscriptions(const std::string &moduleType);
 
+        /**
+         * @brief One target's share of the backlog, as pollOnce() sees it.
+         *
+         * @par
+         * A lane is everything waiting for one targetErn. Envelopes published before targetErn was
+         * an envelope field have none at all, and those form a lane of their own: they sort before
+         * every string, and a range over strings never reaches them.
+         */
+        struct LaneKey {
+            bool missing = false;
+            std::string targetErn;
+            bool operator==(const LaneKey &) const = default;
+        };
+
+        /**
+         * @brief Which events pollOnce() claims next: a share for every target that is waiting,
+         * rather than the oldest kBatchSize overall.
+         *
+         * @par
+         * Oldest-first across the whole module was a single line for every queue and topic at
+         * once, so one target's burst delayed every other target by however long the burst took
+         * to drain. Seen on 2026-12-05: 67,000 protokollierung-topic fan-outs arrived in eight
+         * minutes, and six bucket notifications for an unrelated application waited nineteen
+         * minutes behind them, with EQS healthy and draining at 7,200 a minute the whole time.
+         *
+         * @par
+         * Now each target waiting gets a turn per pass, round robin, oldest first within the
+         * target - which is the only order a consumer can observe, since every target is a
+         * separate queue. A lone busy target still gets the whole batch, so the drain rate of a
+         * single backlog is what it was.
+         *
+         * @return the _ids to claim, at most kBatchSize.
+         */
+        std::vector<bsoncxx::oid> selectBatch(const std::string &moduleType);
 
         /**
          * @brief One subscription as Publish() needs it: the filter already parsed, the mode
@@ -686,6 +721,18 @@ namespace Euclid::Database {
         // "The $changeStream stage is only supported on replica sets or mongos" - see watchLoop(),
         // which stops watching rather than reconnecting when the server says this.
         static constexpr int kChangeStreamUnsupported = 40573;
+
+        // How many range scans selectBatch() may spend finding the targets that are waiting. A
+        // scan returns every lane with a short backlog at once, and only a lane with kBatchSize or
+        // more waiting costs a scan of its own - so this is, in effect, how many *busy* targets one
+        // pass looks at. Those beyond it are reached on later passes: see _laneCursors.
+        static constexpr int kMaxLaneScans = 8;
+
+        // Per module type, where the last pass stopped looking when it ran out of scans, so the
+        // next one carries on from there instead of serving the same first eight busy targets for
+        // ever. Absent means start at the beginning.
+        std::mutex _laneMutex;
+        std::unordered_map<std::string, LaneKey> _laneCursors;
 
         std::once_flag _indexesOnce;
         std::string _instanceId;

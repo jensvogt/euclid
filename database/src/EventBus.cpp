@@ -4,6 +4,7 @@
 
 // C++ includes
 #include <algorithm>
+#include <optional>
 #include <ranges>
 #include <set>
 #include <thread>
@@ -85,6 +86,12 @@ namespace Euclid::Database {
                 // answer. The visibleAt index above still serves the other branch - reclaiming an
                 // event whose visibility timeout lapsed - where the candidate set is small.
                 events.create_index(make_document(kvp("targetModule", 1), kvp("status", 1), kvp("createdAt", 1)));
+
+                // pollOnce() claims a share per target rather than the oldest overall - see
+                // selectBatch() - and walks the targets in targetErn order, oldest first within
+                // each. That is equality on the first two keys and the sort in index order, so
+                // finding where the next target starts is a seek, not a scan of the one before it.
+                events.create_index(make_document(kvp("targetModule", 1), kvp("status", 1), kvp("targetErn", 1), kvp("createdAt", 1)));
 
                 // Acknowledging deletes by eventId (see AckEvent), and nothing above indexes that
                 // field: the targetModule prefix narrows the delete to one subscriber and then
@@ -1123,6 +1130,127 @@ namespace Euclid::Database {
         return -1;
     }
 
+    std::vector<bsoncxx::oid> EventBus::selectBatch(const std::string &moduleType) {
+
+        auto events = Database::instance().collection(EVENT_COLLECTION);
+
+        struct Lane {
+            LaneKey key;
+            std::vector<bsoncxx::oid> ids;
+        };
+
+        const auto keyOf = [](const bsoncxx::document::view &doc) {
+            const auto field = doc["targetErn"];
+            if (!field || field.type() != bsoncxx::type::k_string) return LaneKey{.missing = true};
+            return LaneKey{.targetErn = std::string(field.get_string().value)};
+        };
+
+        // Where the previous pass stopped looking, if it stopped before the end.
+        std::optional<LaneKey> after;
+        {
+            std::lock_guard lock(_laneMutex);
+            if (const auto it = _laneCursors.find(moduleType); it != _laneCursors.end()) after = it->second;
+        }
+        const bool resumed = after.has_value();
+        bool wrapped = false;
+        bool exhausted = false;// every waiting lane has been looked at
+
+        // Pages in (targetErn, createdAt) order, so each page is whole lanes, oldest first within
+        // each, and the next lane starts where the last page's last lane ended. Only _id and the
+        // lane are wanted; the payload is the heavy part of an envelope and is read once, after the
+        // claim, for the events actually won.
+        mongocxx::options::find findOpts;
+        findOpts.sort(make_document(kvp("targetErn", 1), kvp("createdAt", 1)));
+        findOpts.limit(kBatchSize);
+        findOpts.projection(make_document(kvp("_id", 1), kvp("targetErn", 1)));
+
+        std::vector<Lane> lanes;
+        for (int scans = 0; scans < kMaxLaneScans && std::cmp_less(lanes.size(), kBatchSize); ++scans) {
+
+            bsoncxx::builder::basic::document filter;
+            filter.append(kvp("targetModule", moduleType), kvp("status", kPending));
+            if (after.has_value()) {
+                // After the lane with no targetErn comes every lane that has one - any string at
+                // all, "" included, which is where domain events live.
+                if (after->missing) filter.append(kvp("targetErn", make_document(kvp("$gte", ""))));
+                else filter.append(kvp("targetErn", make_document(kvp("$gt", after->targetErn))));
+            }
+
+            std::vector<Lane> page;
+            long returned = 0;
+            const auto cursor = events.find(filter.extract(), findOpts);
+            for (const auto &doc: cursor) {
+                ++returned;
+                auto key = keyOf(doc);
+                if (page.empty() || !(page.back().key == key)) page.push_back(Lane{.key = std::move(key), .ids = {}});
+                page.back().ids.push_back(doc["_id"].get_oid().value);
+            }
+
+            if (returned == 0) {
+                // The end of the range. A pass that began part way along goes round once to the
+                // beginning for the lanes before its starting point.
+                if (resumed && !wrapped) {
+                    wrapped = true;
+                    after.reset();
+                    continue;
+                }
+                exhausted = true;
+                break;
+            }
+
+            // A full page has most likely cut its last lane short. That lane is left for the next
+            // scan to start on, so it gets a page of its own rather than whatever was left of this
+            // one - unless it is the only lane on the page, in which case a page is its share.
+            if (returned == kBatchSize && page.size() > 1) page.pop_back();
+
+            bool cameRound = false;
+            for (auto &lane: page) {
+                // Having wrapped, reaching a lane this pass already has means every lane has been
+                // seen once.
+                if (std::ranges::any_of(lanes, [&lane](const Lane &known) { return known.key == lane.key; })) {
+                    cameRound = true;
+                    break;
+                }
+                lanes.push_back(std::move(lane));
+            }
+            if (cameRound) {
+                exhausted = true;
+                break;
+            }
+            after = lanes.back().key;
+        }
+
+        // More lanes than slots: the ones past the batch get nothing this pass and are where the
+        // next one starts.
+        if (std::cmp_greater(lanes.size(), kBatchSize)) {
+            lanes.resize(kBatchSize);
+            exhausted = false;
+        }
+
+        {
+            std::lock_guard lock(_laneMutex);
+            if (exhausted || lanes.empty()) _laneCursors.erase(moduleType);
+            else _laneCursors[moduleType] = lanes.back().key;
+        }
+
+        // Round robin: the oldest of every lane, then the second oldest of every lane, and so on.
+        // A target with one event waiting is served on the first round however much another target
+        // has queued, and a target alone takes the whole batch.
+        std::vector<bsoncxx::oid> selected;
+        selected.reserve(kBatchSize);
+        for (std::size_t round = 0; std::cmp_less(selected.size(), kBatchSize); ++round) {
+            bool any = false;
+            for (const auto &lane: lanes) {
+                if (round >= lane.ids.size()) continue;
+                selected.push_back(lane.ids[round]);
+                any = true;
+                if (std::cmp_greater_equal(selected.size(), kBatchSize)) break;
+            }
+            if (!any) break;
+        }
+        return selected;
+    }
+
     void EventBus::pollOnce(const std::string &moduleType) {
 
         // A batch, claimed and settled together.
@@ -1142,23 +1270,12 @@ namespace Euclid::Database {
             auto eventCollection = Database::instance().collection(EVENT_COLLECTION);
             const auto now = std::chrono::system_clock::now();
 
-            // ── 1. what is waiting ──────────────────────────────────────────
-            mongocxx::options::find findOpts;
-            // By value, not .view(). view_or_value takes ownership of a value and merely borrows a
-            // view - so a view of a temporary leaves findOpts pointing at freed memory the moment
-            // this statement ends, and the crash lands later, inside find(). ClaimEvents() above
-            // passes the document itself for the same reason.
-            findOpts.sort(make_document(kvp("createdAt", 1)));
-            findOpts.limit(kBatchSize);
+            // ── 1. what is waiting, a share per target ──────────────────────
+            const auto selected = selectBatch(moduleType);
+            if (selected.empty()) return;
 
             bsoncxx::builder::basic::array candidateIds;
-            long candidates = 0;
-            for (const auto filter = make_document(kvp("targetModule", moduleType), kvp("status", kPending));
-                 const auto &doc: eventCollection.find(filter.view(), findOpts)) {
-                candidateIds.append(doc["_id"].get_oid());
-                ++candidates;
-            }
-            if (candidates == 0) return;
+            for (const auto &id: selected) candidateIds.append(id);
 
             // ── 2. claim them ───────────────────────────────────────────────
             // A token per batch rather than the instance id alone. Two instances of a module poll
@@ -1187,9 +1304,15 @@ namespace Euclid::Database {
                     kvp("_id", make_document(kvp("$in", candidateIds))),
                     kvp("claimToken", claimToken));
 
+            // Sorted, because the batch is no longer one oldest-first run and the read-back was
+            // never ordered anyway: without a sort MongoDB returns whatever order it finds them in,
+            // and a target's events have to reach its handler in the order they were made.
+            mongocxx::options::find readBackOpts;
+            readBackOpts.sort(make_document(kvp("createdAt", 1)));
+
             std::vector<bsoncxx::document::value> batch;
             batch.reserve(static_cast<size_t>(claimResult->modified_count()));
-            for (const auto &doc: eventCollection.find(mine.view())) batch.emplace_back(doc);
+            for (const auto &doc: eventCollection.find(mine.view(), readBackOpts)) batch.emplace_back(doc);
 
             // ── 4. hand each one to its handler ─────────────────────────────
             bsoncxx::builder::basic::array acked;
