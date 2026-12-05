@@ -6,6 +6,7 @@
 #include <boost/test/unit_test.hpp>
 
 // C++ includes
+#include <algorithm>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -444,4 +445,153 @@ BOOST_AUTO_TEST_CASE(WaitingDeliveriesFromOneSourceAreHeld) {
 
     BOOST_TEST(bus.ReleaseHeld("ern:esm:bucket:incoming") == 1L);
     BOOST_TEST(bus.CountHeld("ern:esm:bucket:incoming") == 0L);
+}
+// ── A share per target ──────────────────────────────────────────────────────────────────────
+//
+// pollOnce() used to claim the oldest 200 events a module had, whatever they were for. Every
+// queue and topic stood in one line, so a burst for one of them delayed all the others: on
+// 2026-12-05, 67,000 protokollierung-topic fan-outs arrived in eight minutes and six bucket
+// notifications for an unrelated application waited nineteen minutes behind them. These pin the
+// share: every waiting target is served each pass, oldest first within a target.
+
+namespace {
+
+    constexpr auto kDelivery = "esm.subscription.delivery";
+
+    struct Seen {
+        std::string target;
+        int sequence;
+    };
+
+    void deliver(EventBus &bus, const std::string &target, const int sequence) {
+        bus.Publish(kDelivery, boost::json::object{{"sequence", sequence}}, "esm",
+                    EventBus::Delivery{.targetErn = target, .sourceErn = "ern:esm:bucket:incoming", .messageId = target + "-" + std::to_string(sequence)});
+    }
+
+    void recordInto(EventBus &bus, std::vector<Seen> &seen) {
+        bus.Subscribe("eqs", kDelivery, [&seen](const EventEnvelope &envelope) {
+            seen.push_back({envelope.targetErn, static_cast<int>(envelope.payload.at("sequence").as_int64())});
+            return true;
+        });
+    }
+
+    long countFor(const std::vector<Seen> &seen, const std::string &target) {
+        return std::ranges::count_if(seen, [&target](const Seen &s) { return s.target == target; });
+    }
+
+}// namespace
+
+BOOST_AUTO_TEST_CASE(ATargetIsNotStarvedByAnotherTargetsBacklog) {
+
+    // The incident itself, shrunk: a busy topic's backlog published first, then one delivery for
+    // somebody else. Oldest-first would need three passes to reach it; it must be in the first.
+    Database::instance().initializeMemory();
+    auto &bus = EventBus::instance();
+    std::vector<Seen> seen;
+    recordInto(bus, seen);
+
+    for (int i = 0; i < 500; ++i) deliver(bus, "ern:eqs:queue:protokollierung", i);
+    deliver(bus, "ern:eqs:queue:transfer-server", 0);
+
+    bus.pollOnce("eqs");
+
+    BOOST_TEST(countFor(seen, "ern:eqs:queue:transfer-server") == 1L);
+    // And the busy target still takes the rest of the batch: sharing must not cost the drain rate.
+    BOOST_TEST(seen.size() == 200U);
+}
+
+BOOST_AUTO_TEST_CASE(ALoneTargetStillTakesAWholeBatchInOrder) {
+
+    Database::instance().initializeMemory();
+    auto &bus = EventBus::instance();
+    std::vector<Seen> seen;
+    recordInto(bus, seen);
+
+    for (int i = 0; i < 450; ++i) deliver(bus, "ern:eqs:queue:only", i);
+
+    bus.pollOnce("eqs");
+    BOOST_TEST(seen.size() == 200U);
+    bus.pollOnce("eqs");
+    bus.pollOnce("eqs");
+
+    BOOST_TEST_REQUIRE(seen.size() == 450U);
+    for (int i = 0; i < 450; ++i) BOOST_TEST(seen[i].sequence == i);
+}
+
+BOOST_AUTO_TEST_CASE(EachTargetsEventsStayInOrderAcrossPasses) {
+
+    // Interleaved publishing, uneven backlogs. Order between targets is free to change - they are
+    // different queues - but within one it is what a consumer sees, and it must not.
+    Database::instance().initializeMemory();
+    auto &bus = EventBus::instance();
+    std::vector<Seen> seen;
+    recordInto(bus, seen);
+
+    const std::vector<std::string> targets{"ern:eqs:queue:a", "ern:eqs:queue:b", "ern:eqs:queue:c"};
+    for (int i = 0; i < 300; ++i) {
+        deliver(bus, targets[0], i);
+        if (i % 3 == 0) deliver(bus, targets[1], i);
+        if (i < 5) deliver(bus, targets[2], i);
+    }
+
+    for (int pass = 0; pass < 10 && pendingFor("eqs") > 0; ++pass) bus.pollOnce("eqs");
+    BOOST_TEST(pendingFor("eqs") == 0L);
+
+    for (const auto &target: targets) {
+        int last = -1;
+        for (const auto &s: seen) {
+            if (s.target != target) continue;
+            BOOST_TEST(s.sequence > last);
+            last = s.sequence;
+        }
+    }
+    BOOST_TEST(countFor(seen, targets[0]) == 300L);
+    BOOST_TEST(countFor(seen, targets[1]) == 100L);
+    BOOST_TEST(countFor(seen, targets[2]) == 5L);
+}
+
+BOOST_AUTO_TEST_CASE(BusyTargetsBeyondOnePassAreReachedOnTheNext) {
+
+    // Twelve targets with a full batch each: more than one pass looks at, since every one of them
+    // costs a scan of its own. The pass after must start where the first stopped, not serve the
+    // same first ones again - so after two passes every target has had a turn.
+    Database::instance().initializeMemory();
+    auto &bus = EventBus::instance();
+    std::vector<Seen> seen;
+    recordInto(bus, seen);
+
+    std::vector<std::string> targets;
+    for (int t = 0; t < 12; ++t) targets.push_back("ern:eqs:queue:busy-" + std::string(1, static_cast<char>('a' + t)));
+    for (const auto &target: targets) {
+        for (int i = 0; i < 250; ++i) deliver(bus, target, i);
+    }
+
+    bus.pollOnce("eqs");
+    bus.pollOnce("eqs");
+
+    for (const auto &target: targets) BOOST_TEST(countFor(seen, target) > 0L, target);
+}
+
+BOOST_AUTO_TEST_CASE(DomainEventsAndDeliveriesShareFairly) {
+
+    // Domain events address nobody and carry an empty targetErn; they are a lane like any other,
+    // and must neither be starved by deliveries nor starve them.
+    Database::instance().initializeMemory();
+    auto &bus = EventBus::instance();
+
+    long domain = 0;
+    std::vector<Seen> seen;
+    recordInto(bus, seen);
+    bus.Subscribe("eqs", kEventType, [&domain](const EventEnvelope &) {
+        ++domain;
+        return true;
+    });
+
+    for (int i = 0; i < 300; ++i) deliver(bus, "ern:eqs:queue:busy", i);
+    bus.Publish(kEventType, payloadFor("domain.txt"), "esm");
+
+    bus.pollOnce("eqs");
+
+    BOOST_TEST(domain == 1L);
+    BOOST_TEST(seen.size() == 199U);
 }
