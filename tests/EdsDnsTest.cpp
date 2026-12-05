@@ -9,9 +9,11 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +24,8 @@
 #include <boost/asio/ip/udp.hpp>
 #include <boost/asio/read.hpp>
 #include <boost/asio/write.hpp>
+#include <boost/asio/error.hpp>
+#include <boost/system/system_error.hpp>
 
 // Euclid includes
 #include <Catalog.h>
@@ -80,10 +84,39 @@ namespace {
         return set;
     }
 
+    // A port free for both UDP and TCP on the loopback - the listener binds both on the same
+    // number. Probing UDP alone was not enough on CI: under ctest -j the TCP port of that number
+    // was in use by another test's connection, and the listener's bind failed "Address already in
+    // use" (2026-12-05).
     unsigned short freePort() {
         asio::io_context context;
-        asio::ip::udp::socket probe(context, asio::ip::udp::endpoint(asio::ip::make_address("127.0.0.1"), 0));
-        return probe.local_endpoint().port();
+        const auto loopback = asio::ip::make_address("127.0.0.1");
+        for (int attempt = 0; attempt < 50; ++attempt) {
+            asio::ip::udp::socket udp(context, asio::ip::udp::endpoint(loopback, 0));
+            const auto port = udp.local_endpoint().port();
+            boost::system::error_code ec;
+            asio::ip::tcp::acceptor tcp(context);
+            tcp.open(asio::ip::tcp::v4(), ec);
+            if (!ec) tcp.bind(asio::ip::tcp::endpoint(loopback, port), ec);
+            if (!ec) return port;
+        }
+        throw std::runtime_error("no port free for both UDP and TCP on 127.0.0.1");
+    }
+
+    // Starts a listener on a free port. The probe's sockets are closed before the listener binds,
+    // so another process can still take the port in between - taken as a reason to try another
+    // port, not as the listener failing.
+    std::unique_ptr<DnsListener> startOnFreePort(const Catalog &catalog, ListenerOptions &options) {
+        for (int attempt = 0;; ++attempt) {
+            options.port = freePort();
+            auto listener = std::make_unique<DnsListener>(catalog, options);
+            try {
+                listener->Start();
+                return listener;
+            } catch (const boost::system::system_error &e) {
+                if (e.code() != asio::error::address_in_use || attempt >= 10) throw;
+            }
+        }
     }
 
 }// namespace
@@ -476,9 +509,8 @@ BOOST_AUTO_TEST_CASE(AnswersOverUdpAndTcp) {
 
     ListenerOptions options;
     options.address = "127.0.0.1";
-    options.port = freePort();
-    DnsListener listener(catalog, options);
-    listener.Start();
+    const auto started = startOnFreePort(catalog, options);
+    auto &listener = *started;
     BOOST_TEST_REQUIRE(listener.Serving());
 
     asio::io_context context;
