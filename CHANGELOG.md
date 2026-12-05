@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.14](https://github.com/jensvogt/euclid/compare/2.4.13...v2.4.14) (2026-12-05)
+
+
+### Bug Fixes
+
+* EES claiming per target ([4cb0fa5](https://github.com/jensvogt/euclid/commit/4cb0fa54d6e82fe7d13b8a1f7d3ee0d624ed0306))
+* EES claiming per target ([102d529](https://github.com/jensvogt/euclid/commit/102d5295a77ae0801d16ddbcfebeefc890b5b92a))
+
 ## [2.4.13](https://github.com/jensvogt/euclid/compare/2.4.12...v2.4.13) (2026-12-01)
 
 
