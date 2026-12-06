@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.16](https://github.com/jensvogt/euclid/compare/2.4.15...v2.4.16) (2026-12-06)
+
+
+### Bug Fixes
+
+* alerting when an EAP instance dies ([fa964e1](https://github.com/jensvogt/euclid/commit/fa964e12b83ab2eae7d35b804e41f373fbdaa75d))
+
 ## [2.4.15](https://github.com/jensvogt/euclid/compare/2.4.14...v2.4.15) (2026-12-05)
 
 
