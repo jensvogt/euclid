@@ -219,7 +219,8 @@ namespace Euclid::Database::Entity::Monitoring {
                 kvp("breachStreak", static_cast<std::int64_t>(breachStreak)),
                 kvp("criticalStreak", static_cast<std::int64_t>(criticalStreak)),
                 kvp("okStreak", static_cast<std::int64_t>(okStreak)),
-                kvp("belowCriticalStreak", static_cast<std::int64_t>(belowCriticalStreak)));
+                kvp("belowCriticalStreak", static_cast<std::int64_t>(belowCriticalStreak)),
+                kvp("rate", rate));
     }
 
     AlertState AlertState::fromDocument(const std::optional<bsoncxx::document::view> &doc) {
@@ -240,6 +241,7 @@ namespace Euclid::Database::Entity::Monitoring {
             else if (key == "criticalStreak") state.criticalStreak = integer(field);
             else if (key == "okStreak") state.okStreak = integer(field);
             else if (key == "belowCriticalStreak") state.belowCriticalStreak = integer(field);
+            else if (key == "rate" && field.type() == bsoncxx::type::k_bool) state.rate = field.get_bool().value;
         }
         return state;
     }

@@ -27,6 +27,7 @@ using Euclid::Monitoring::AlertChange;
 using Euclid::Monitoring::ClassifyAlertValue;
 using Euclid::Monitoring::EvaluateAlert;
 using Euclid::Monitoring::MarkAlertNoData;
+using Euclid::Monitoring::NeedsZeroFill;
 using Euclid::Monitoring::ValidateAlertRule;
 using Euclid::Database::Entity::Monitoring::AlertComparison;
 using Euclid::Database::Entity::Monitoring::AlertLevel;
@@ -290,6 +291,11 @@ BOOST_AUTO_TEST_CASE(RulesStatesAndHistoryAreStored) {
     BOOST_REQUIRE(states.size() == 1U);
     BOOST_TEST((states[0].level == AlertLevel::CRITICAL));
     BOOST_TEST(states[0].criticalStreak == 2);
+    BOOST_TEST(!states[0].rate);
+
+    state.rate = true;
+    BOOST_REQUIRE(repository.upsertAlertState(state));
+    BOOST_TEST(repository.listAlertStates(rule.accountId, rule.ruleId)[0].rate);
 
     for (int i = 0; i < 3; ++i) {
         AlertTransition transition;
@@ -310,4 +316,47 @@ BOOST_AUTO_TEST_CASE(RulesStatesAndHistoryAreStored) {
     BOOST_TEST(repository.deleteAlertStates(rule.accountId, rule.ruleId) == 1);
     BOOST_TEST(repository.deleteAlertRule(rule.accountId, rule.ruleId) == 1);
     BOOST_TEST(!repository.getAlertRule(rule.accountId, rule.ruleId).has_value());
+}
+
+// A restart counter: one restart is a row of 1, the periods after it have no row at all. The silence
+// is a zero for a rate, so the state comes back down - before, it stayed WARNING for ever.
+BOOST_AUTO_TEST_CASE(AQuietRateIsAZero) {
+
+    AlertRule rule;
+    rule.accountId = "000000000000";
+    rule.ruleId = "instance-restarted";
+    rule.name = "instance-restarts";
+    rule.warning = 0.0;
+
+    AlertState state;
+    state.rate = true;
+    BOOST_TEST(!NeedsZeroFill(state));
+
+    std::ignore = EvaluateAlert(rule, state, 1.0, Clock::now());
+    BOOST_TEST((state.level == AlertLevel::WARNING));
+    BOOST_TEST(NeedsZeroFill(state));
+
+    // What evaluateAlerts() does for the series that got no row.
+    const auto change = EvaluateAlert(rule, state, 0.0, Clock::now());
+    BOOST_REQUIRE(change.has_value());
+    BOOST_TEST((change->level == AlertLevel::OK));
+    BOOST_TEST(!NeedsZeroFill(state));
+}
+
+// A gauge's silence is a missing reading, which is NODATA's business, not a zero.
+BOOST_AUTO_TEST_CASE(AQuietGaugeIsNotAZero) {
+
+    AlertState state;
+    state.level = AlertLevel::WARNING;
+    BOOST_TEST(!NeedsZeroFill(state));
+
+    // Nor a rate already in NODATA: the first real row is what leaves it.
+    state.rate = true;
+    state.level = AlertLevel::NODATA;
+    BOOST_TEST(!NeedsZeroFill(state));
+
+    // But a rate partway into a dwell is: its streak has to be broken by the quiet period.
+    state.level = AlertLevel::OK;
+    state.breachStreak = 1;
+    BOOST_TEST(NeedsZeroFill(state));
 }
