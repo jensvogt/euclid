@@ -35,6 +35,7 @@
 #include <euclid/core/HttpActionServer.h>
 #include <euclid/core/JwtUtils.h>
 #include <euclid/core/LogStream.h>
+#include <euclid/core/monitoring/MetricEventBus.h>
 #include <euclid/database/entity/RuntimeName.h>
 #include <euclid/database/entity/eap/ApplicationIdentity.h>
 #include <euclid/database/Database.h>
@@ -2654,7 +2655,15 @@ namespace Euclid::main {
                         log_error << "Instance " << svc->config.name << " failed to start";
                         svc->state = Database::Entity::ModuleState::PENDING_RESTART;
                         svc->lastCrashTime = std::chrono::steady_clock::now();
-                    } else if (stableRuntime(svc) > 60) {
+                        continue;
+                    }
+
+                    // One restart, counted once it took: a spawn that failed is tried again on the
+                    // backoff and would otherwise count every attempt. The rate EMO's alert rules
+                    // read - "instance-restarts", beside the one EAP records for applications.
+                    Core::Monitoring::MetricEventBus::instance().sigMetricRate("instance-restarts", "module", svc->config.name);
+
+                    if (stableRuntime(svc) > 60) {
                         log_info << "Instance " << svc->config.name << " was stable, resetting backoff";
                         svc->restartCount = 0;
                         svc->currentDelay = svc->config.restartDelayMs;

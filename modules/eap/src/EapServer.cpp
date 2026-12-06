@@ -35,6 +35,7 @@
 #include <euclid/core/DirUtils.h>
 #include <euclid/core/ErnUtils.h>
 #include <euclid/core/SystemUtils.h>
+#include <euclid/core/monitoring/MetricEventBus.h>
 #include <euclid/core/monitoring/MonitoringTimer.h>
 #include <euclid/database/entity/RuntimeName.h>
 #include <euclid/database/entity/eam/User.h>
@@ -3370,6 +3371,19 @@ namespace Euclid::EAP {
             // learn that from the answer rather than carry on.
             return EapServer::ErrorResponse(req, status::conflict,
                                             "Instance '" + instanceId + "' is not assigned to node '" + claim.node->name + "'");
+        }
+
+        // A process that ended on its own, which the worker starts again in the same slot after its
+        // backoff - the one kind of restart nobody asked for. Counted here, where the worker says
+        // so, under the application's id rather than its runtime name: the id is what a person
+        // writes an alert rule for. The manager records the same metric for module instances.
+        //
+        // An OOM kill the worker has given up on is counted too, although it is not started again:
+        // it is the case somebody most needs to hear about.
+        if (state == Database::Entity::ModuleState::CRASHED || state == Database::Entity::ModuleState::OOM_KILLED) {
+            const auto application = Database::RepositoryFactory::instance().eapRepository()->findApplicationByRuntimeName(runtimeName);
+            Core::Monitoring::MetricEventBus::instance().sigMetricRate("instance-restarts", "application",
+                                                                       application.has_value() ? application->applicationId : runtimeName);
         }
 
         return EapServer::JsonResponse(req, status::ok);
