@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.18](https://github.com/jensvogt/euclid/compare/2.4.17...v2.4.18) (2026-12-08)
+
+
+### Bug Fixes
+
+* streamline command for ESM, EQS and ENS ([c82ad23](https://github.com/jensvogt/euclid/commit/c82ad234dbccdece5caba062a65664914fb44e75))
+
 ## [2.4.17](https://github.com/jensvogt/euclid/compare/2.4.16...v2.4.17) (2026-12-06)
 
 
