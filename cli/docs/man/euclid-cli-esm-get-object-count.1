@@ -1,33 +1,71 @@
-.TH EUCLID-CLI-ESM-GET-OBJECT-COUNT 1 "August 2026" "euclid-cli 1.0.53" "Euclid CLI Manual"
+.TH EUCLID-CLI-ESM-GET-OBJECT-COUNT 1 "December 2026" "euclid-cli 2.4.3" "Euclid CLI Manual"
 .SH NAME
-euclid-cli-esm-get-object-count \- return the number of objects in a bucket
+euclid-cli-esm-get-object-count \- return the number of objects in a bucket, optionally under a prefix
 .SH SYNOPSIS
 .B euclid-cli esm get-object-count
 .BR \-\-bucket | \-b
-.I ERN
+.I NAME|ERN
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
+[\fB\-\-include\-directories\fR|\fB\-d\fR]
+[\fB\-\-exact\fR|\fB\-x\fR]
 .SH DESCRIPTION
-Returns the bucket's stored object count. That figure is a running
-total, moved as objects are written and removed rather than counted on
-demand, so this costs one document read whatever the bucket holds.
-.PP
-It is always the whole bucket, and it is only as current as the last
-time the monitoring module recomputed it from what the bucket actually
-holds \- every
+Returns the number of objects in a bucket, in one of two ways. Which one
+is decided by the options given.
+.TP
+.B The stored total \fR(no options)
+The bucket's stored
+.I objects
+figure, a running total moved as objects are written and removed rather
+than counted on demand. One document read whatever the bucket holds,
+always the whole bucket, and only as current as the last time the
+monitoring module recomputed it \- every
 .I euclid.modules.emo.bucket\-count\-period
 seconds.
-.BR euclid-cli-esm-count-objects (1)
-counts for real, and is the one that takes a prefix.
-.PP
-This command accepted a
+.TP
+.B A real count \fR(\fB\-\-exact\fR, \fB\-\-prefix\fR or \fB\-\-include\-directories\fR)
+The objects are counted. Exact at the moment of asking, can be narrowed
+to a key prefix, and costs what counting a bucket's objects costs \-
+which on a bucket of a million is not nothing.
 .B \-\-prefix
-until euclid 1.0.73 and silently ignored it, answering the whole
-bucket's figure regardless. The option is gone rather than honoured,
-because the stored total is a property of the bucket and there is no
-per-prefix one to read.
+and
+.B \-\-include\-directories
+imply it, since the stored total is a property of the whole bucket and
+never counts directories.
+.PP
+Ask for a real count when the answer has to be right, or has to be about
+part of a bucket. Take the stored total when it has to be cheap, or is
+being polled.
+.PP
+This command replaces
+.BR "esm count-objects" ,
+which was the real count under a name of its own:
+.B esm get-object-count --exact
+is what it did, and its options are this command's.
+.SH DIRECTORIES
+A directory in a bucket is a zero-byte object whose key ends in a slash,
+which is what lets an empty one exist at all. It is not counted by
+default \- that matches what a listing shows and what the bucket's own
+.I objects
+figure counts, since a directory is not something a client stored.
+.B \-\-include\-directories
+counts them, which is what to use when comparing against a listing taken
+with directories included.
 .SH OPTIONS
 .TP
-.BR \-b ", " \-\-bucket " " \fIERN\fR
-Euclid resource name of the bucket. Required.
+.BR \-b ", " \-\-bucket " " \fINAME|ERN\fR
+Bucket name. A full ERN also works, and is what reaches another
+namespace. Required.
+.TP
+.BR \-p ", " \-\-prefix " " \fIPREFIX\fR
+Only count objects whose key starts with this. A prefix is matched
+literally and is not a glob; it names a "directory" only by the
+convention that keys contain slashes. Implies a real count.
+.TP
+.BR \-d ", " \-\-include\-directories
+Count the markers that stand for directories too. Implies a real count.
+.TP
+.BR \-x ", " \-\-exact
+Count the whole bucket for real rather than read its stored total.
 .PP
 The bucket may be given by
 .B name
@@ -39,38 +77,43 @@ in
 .SH EXIT STATUS
 .TP
 .B 0
-A summary
-.RI ( "{ern, count}" )
-is printed as JSON, where
-.I count
-is the number of matching objects.
+A summary is printed as JSON:
+.RI { "ern, count" }
+for the stored total, and
+.RI { "ern, prefix, includeDirectories, count" }
+for a real count \- the prefix is echoed back because a bare number does
+not say what it counted.
 .TP
 .B 1
-Missing/invalid arguments, the server could not be reached, or no
-bucket with that ERN exists.
+Missing or invalid arguments, the server could not be reached, no bucket
+of that name exists, or the caller was not granted that bucket. A bucket
+that is not there is a failure rather than a count of zero \- the two
+would otherwise be indistinguishable, and a typo would read as an empty
+bucket.
 .SH EXAMPLES
-Count every object in a bucket:
 .RS
 .nf
-euclid-cli --endpoint http://localhost:5566 esm get-object-count \e
-    --bucket reports
-.fi
-.RE
-.PP
-Count only objects under a given key prefix \- which is the other
-command:
-.RS
-.nf
-euclid-cli --endpoint http://localhost:5566 esm count-objects \e
-    --bucket reports \e
-    --prefix 2025/
+# The stored total - cheap, fine for polling
+euclid-cli esm get-object-count --bucket dropbox
+
+# Everything in the bucket, counted now
+euclid-cli esm get-object-count --bucket dropbox --exact
+
+# Just one supplier's inbox
+euclid-cli esm get-object-count --bucket dropbox --prefix jvo/incoming/
+
+# What a listing with directories included would show
+euclid-cli esm get-object-count --bucket dropbox --include-directories
+
+# Did the purge finish?
+euclid-cli esm get-object-count --bucket dropbox --prefix old/
 .fi
 .RE
 .SH SEE ALSO
-.BR euclid-cli-esm-count-objects (1),
 .BR euclid-cli-esm (1),
 .BR euclid-cli-esm-list-objects (1),
 .BR euclid-cli-esm-get-bucket-size (1),
-.BR euclid-cli-esm-purge-bucket (1)
+.BR euclid-cli-esm-purge-bucket (1),
+.BR euclid-cli-esm-verify-objects (1)
 .SH AUTHOR
 Jens Vogt <jensvogt47@gmail.com>

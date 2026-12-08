@@ -1,0 +1,65 @@
+.TH EUCLID-CLI-ENS-GET-TOPIC-COUNT 1 "December 2026" "euclid-cli 2.4.3" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-ens-get-topic-count \- count topics, optionally by name prefix or regular expression
+.SH SYNOPSIS
+.B euclid-cli ens get-topic-count
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
+.SH DESCRIPTION
+Counts the topics of your session's account and namespace, optionally
+only those whose name starts with a prefix or matches a regular
+expression.
+.PP
+It is the
+.I total
+.BR euclid-cli-ens-list-topics (1)
+answers with, asked for without the topics themselves, so the two always
+agree on what is counted.
+.SH OPTIONS
+.TP
+.BR \-p ", " \-\-prefix " " \fIPREFIX\fR
+Only count topics whose name starts with this prefix.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only count topics whose name matches this regular expression, matched by
+MongoDB (PCRE). It matches anywhere in the name unless anchored with
+.B ^
+or
+.BR $ .
+Cannot be combined with
+.BR \-\-prefix ;
+anchor the expression instead (\fI^prefix...\fR).
+.SH EXIT STATUS
+.TP
+.B 0
+A summary
+.RI ( "{prefix, matchType, count}" )
+is printed as JSON. The filter is echoed back because a bare number does
+not say what it counted; with no filter, prefix and matchType are left
+out.
+.TP
+.B 1
+Invalid arguments, the server could not be reached, or the server
+rejected the request \- an expression that is not a valid regular
+expression among them.
+.SH EXAMPLES
+.RS
+.nf
+# Every topic in the namespace
+euclid-cli ens get-topic-count
+
+# The ones whose name starts with protokollierung
+euclid-cli ens get-topic-count --prefix protokollierung
+
+# The ones whose name ends in -topic
+euclid-cli ens get-topic-count --regex 'topic$'
+
+# Just the number
+euclid-cli --pretty 0 ens get-topic-count | jq .count
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-ens (1),
+.BR euclid-cli-ens-list-topics (1),
+.BR euclid-cli-ens-get-message-count (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

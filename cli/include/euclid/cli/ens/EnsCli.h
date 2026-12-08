@@ -125,6 +125,15 @@ namespace Euclid::CLI {
         int listTopics(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Counts topics, optionally only those whose name has a prefix or matches a regex.
+         *
+         * @param args action arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getTopicCount(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Show one topic's definition and counters.
          *
          * @param args command line arguments

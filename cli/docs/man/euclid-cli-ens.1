@@ -98,6 +98,11 @@ Creates a new topic with a given name and maximum message length. See
 Lists topics, optionally filtered by name prefix, paged and sorted. See
 .BR euclid-cli-ens-list-topics (1).
 .TP
+.B get-topic-count
+Counts topics, optionally only those whose name has a prefix or matches
+a regular expression. See
+.BR euclid-cli-ens-get-topic-count (1).
+.TP
 .B get-topic
 Shows one topic's definition and counters, as a listing describes each
 of its own. See
@@ -377,6 +382,7 @@ euclid-cli --endpoint http://localhost:5566 ens delete-topic \e
 .BR euclid-cli-eam-login (1),
 .BR euclid-cli-ens-create-topic (1),
 .BR euclid-cli-ens-list-topics (1),
+.BR euclid-cli-ens-get-topic-count (1),
 .BR euclid-cli-ens-get-topic (1),
 .BR euclid-cli-ens-get-message (1),
 .BR euclid-cli-ens-exists-topic (1),

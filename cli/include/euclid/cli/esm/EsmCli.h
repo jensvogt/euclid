@@ -304,6 +304,15 @@ namespace Euclid::CLI {
         int listBuckets(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Counts buckets, optionally only those whose name has a prefix or matches a regex
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getBucketCount(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Return the bucket ERN
          *
          * @param args command line arguments
@@ -407,22 +416,13 @@ namespace Euclid::CLI {
         int listObjects(const std::vector<std::string> &args) const;
 
         /**
-         * @brief Returns the number of objects in a bucket
+         * @brief Returns the number of objects in a bucket: the stored total, or counted when asked for exactness, a prefix or directories
          *
          * @param args command line arguments
          * @return ok
          */
         [[nodiscard]]
         int getObjectCount(const std::vector<std::string> &args) const;
-
-        /**
-         * @brief Counts the objects in a bucket, optionally under a prefix
-         *
-         * @param args command line arguments
-         * @return ok
-         */
-        [[nodiscard]]
-        int countObjects(const std::vector<std::string> &args) const;
 
         /**
          * @brief Finds the objects whose file does not match their record, in one bucket or all

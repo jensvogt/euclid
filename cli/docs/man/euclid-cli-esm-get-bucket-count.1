@@ -1,0 +1,72 @@
+.TH EUCLID-CLI-ESM-GET-BUCKET-COUNT 1 "December 2026" "euclid-cli 2.4.3" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-esm-get-bucket-count \- count buckets, optionally by name prefix or regular expression
+.SH SYNOPSIS
+.B euclid-cli esm get-bucket-count
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
+[\fB\-\-include\-internal\fR]
+.SH DESCRIPTION
+Counts the buckets of your session's account and namespace, optionally
+only those whose name starts with a prefix or matches a regular
+expression.
+.PP
+It is the
+.I total
+.BR euclid-cli-esm-list-buckets (1)
+answers with, asked for without the buckets themselves, so the two agree
+on what is counted: euclid's own buckets are left out unless
+.B \-\-include\-internal
+is given, and that is honoured for administrators only.
+.SH OPTIONS
+.TP
+.BR \-p ", " \-\-prefix " " \fIPREFIX\fR
+Only count buckets whose name starts with this prefix.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only count buckets whose name matches this regular expression, matched
+by MongoDB (PCRE). It matches anywhere in the name unless anchored with
+.B ^
+or
+.BR $ .
+Cannot be combined with
+.BR \-\-prefix ;
+anchor the expression instead (\fI^prefix...\fR).
+.TP
+.B \-\-include\-internal
+Also count euclid's own buckets. Honoured for administrators only, and
+ignored for anybody else rather than refused.
+.SH EXIT STATUS
+.TP
+.B 0
+A summary
+.RI ( "{prefix, matchType, includeInternal, count}" )
+is printed as JSON. The filter is echoed back because a bare number does
+not say what it counted; with no filter, prefix and matchType are left
+out.
+.TP
+.B 1
+Invalid arguments, the server could not be reached, or the server
+rejected the request \- an expression that is not a valid regular
+expression among them.
+.SH EXAMPLES
+.RS
+.nf
+# Every bucket in the namespace
+euclid-cli esm get-bucket-count
+
+# The ones whose name starts with katalogdaten-
+euclid-cli esm get-bucket-count --prefix katalogdaten-
+
+# The ones whose name ends in bucket
+euclid-cli esm get-bucket-count --regex 'bucket$'
+
+# Just the number
+euclid-cli --pretty 0 esm get-bucket-count | jq .count
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-esm (1),
+.BR euclid-cli-esm-list-buckets (1),
+.BR euclid-cli-esm-get-object-count (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

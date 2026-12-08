@@ -157,6 +157,15 @@ namespace Euclid::CLI {
         int listQueues(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Counts queues, optionally only those whose name has a prefix or matches a regex.
+         *
+         * @param args action arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getQueueCount(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Lists a queue's messages without receiving them, paginated.
          *
          * @param args action arguments

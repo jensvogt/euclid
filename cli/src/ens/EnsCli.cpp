@@ -135,12 +135,13 @@ namespace Euclid::CLI {
                 {"create-topic", "Create a new topic"},
                 {"delete-topic", "Delete an existing topic"},
                 {"delete-topic-tag", "Deletes a tag from a topic"},
+                {"exists-topic", "Whether a topic exists; exit 0 yes, 1 no, 2 could not tell"},
+                {"get-message", "Show one message, by its id"},
                 {"get-message-attribute", "Returns a message attribute"},
                 {"get-message-count", "Returns the number of messages in a topic"},
                 {"get-topic", "Show one topic's definition and counters"},
-                {"get-message", "Show one message, by its id"},
+                {"get-topic-count", "Count topics, optionally by name prefix or regex"},
                 {"get-topic-ern", "Returns the ERN for a topic"},
-                {"exists-topic", "Whether a topic exists; exit 0 yes, 1 no, 2 could not tell"},
                 {"get-topic-metadata", "Returns the metadata of a topics"},
                 {"list-messages", "List available messages"},
                 {"list-subscriptions", "Lists the subscriptions of a topic"},
@@ -264,6 +265,9 @@ namespace Euclid::CLI {
         }
         if (action == "list-topics") {
             return listTopics(args);
+        }
+        if (action == "get-topic-count") {
+            return getTopicCount(args);
         }
         if (action == "get-topic") return getTopic(args);
         if (action == "get-message") return getMessage(args);
@@ -558,6 +562,80 @@ namespace Euclid::CLI {
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EnsCli::getTopicCount(const std::vector<std::string> &args) const {
+        po::options_description desc("get topic count options");
+        desc.add_options()
+                ("prefix,p", po::value<std::string>(), "only count topics whose name starts with this")
+                ("regex,r", po::value<std::string>(), "only count topics whose name matches this regular expression (MongoDB/PCRE syntax), "
+                                                      "anywhere in the name unless anchored with ^ or $; not together with --prefix");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("ens", "get-topic-count", "[--prefix <prefix> | --regex <pattern>]",
+                                   "Counts the topics of the session's account and namespace, optionally only those whose name starts "
+                                   "with a prefix or matches a regular expression. Prints {count}, with the filter echoed back as prefix "
+                                   "and matchType, because a bare number does not say what it counted.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
+        // The count list-topics already answers with: its total is the server counting the topics
+        // the filter matches, independent of the page. One topic per page rather than none, since
+        // a page size of zero means "no paging" and would send every topic back.
+        Dto::ENS::ListTopicsRequest request;
+        request.pageSize = 1;
+        request.pageIndex = 0;
+        if (vm.contains("prefix")) {
+            request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("ens", "list-topics", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                std::cerr << "error: get-topic-count failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+
+            const auto *answer = response.body.if_object();
+            const auto *total = answer ? answer->if_contains("total") : nullptr;
+            if (total == nullptr || !total->is_number()) {
+                std::cerr << "error: get-topic-count: the server's answer carries no total: " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+
+            boost::json::object result;
+            if (const auto *metadata = answer->if_contains("metadata")) result["metadata"] = *metadata;
+            if (!request.prefix.empty()) {
+                result["prefix"] = request.prefix;
+                result["matchType"] = request.matchType.empty() ? "prefix" : request.matchType;
+            }
+            result["count"] = total->to_number<std::int64_t>();
+            Core::WriteJson(std::cout, result, _pretty);
             return 0;
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;

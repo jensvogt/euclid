@@ -52,6 +52,7 @@ namespace Euclid::CLI {
                 {"get-message-count", "Returns the message counters"},
                 {"get-message-metadata", "Return the metadata for a message"},
                 {"get-queue", "Show one queue's definition and counters"},
+                {"get-queue-count", "Count queues, optionally by name prefix or regex"},
                 {"get-message", "Show one message, by its id"},
                 {"get-queue-ern", "Resolve a queue's ERN by name"},
                 {"get-queue-metadata", "Return the metadata for a queue"},
@@ -59,8 +60,8 @@ namespace Euclid::CLI {
                 {"list-queues", "List queues"},
                 {"purge-all-queues", "Delete all messages from every queue in a region/account"},
                 {"purge-queue", "Delete all messages from a queue"},
-                {"redrive-dlq", "Move messages from a dead letter queue back into the queue they failed in"},
                 {"receive-messages", "Receive messages from a queue"},
+                {"redrive-dlq", "Move messages from a dead letter queue back into the queue they failed in"},
                 {"send-message", "Send a message to a queue"},
                 {"send-message-batch", "Send several messages to a queue in one call"},
                 {"set-message-attribute", "Sets the value of a message attribute"},
@@ -175,6 +176,9 @@ namespace Euclid::CLI {
         }
         if (action == "list-queues") {
             return listQueues(args);
+        }
+        if (action == "get-queue-count") {
+            return getQueueCount(args);
         }
         if (action == "list-messages") {
             return listMessages(args);
@@ -501,6 +505,86 @@ namespace Euclid::CLI {
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EqsCli::getQueueCount(const std::vector<std::string> &args) const {
+        po::options_description desc("get queue count options");
+        desc.add_options()
+                ("prefix,p", po::value<std::string>(), "only count queues whose name starts with this")
+                ("regex,r", po::value<std::string>(), "only count queues whose name matches this regular expression (MongoDB/PCRE syntax), "
+                                                      "anywhere in the name unless anchored with ^ or $; not together with --prefix")
+                ("include-internal", po::bool_switch(), "count euclid's internal queues too (administrators only)");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eqs", "get-queue-count", "[--prefix <prefix> | --regex <pattern>] [--include-internal]",
+                                   "Counts the queues of the session's account and namespace, optionally only those whose name starts "
+                                   "with a prefix or matches a regular expression. Prints {count}, with the filter echoed back as prefix "
+                                   "and matchType, because a bare number does not say what it counted.\n\n"
+                                   "Euclid's own queues - the plumbing behind listeners and deliveries - are left out unless "
+                                   "--include-internal is given, and that is honoured for administrators only: the same rule "
+                                   "list-queues follows, whose total this is.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
+        // The count list-queues already answers with: its total is the server counting the queues
+        // the filter matches, independent of the page. One queue per page rather than none, since
+        // a page size of zero means "no paging" and would send every queue back.
+        Dto::EQS::ListQueueRequest request;
+        request.pageSize = 1;
+        request.pageIndex = 0;
+        request.includeInternal = vm["include-internal"].as<bool>();
+        if (vm.contains("prefix")) {
+            request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eqs", "list-queues", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                std::cerr << "error: get-queue-count failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+
+            const auto *answer = response.body.if_object();
+            const auto *total = answer ? answer->if_contains("total") : nullptr;
+            if (total == nullptr || !total->is_number()) {
+                std::cerr << "error: get-queue-count: the server's answer carries no total: " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+
+            boost::json::object result;
+            if (const auto *metadata = answer->if_contains("metadata")) result["metadata"] = *metadata;
+            if (!request.prefix.empty()) {
+                result["prefix"] = request.prefix;
+                result["matchType"] = request.matchType.empty() ? "prefix" : request.matchType;
+            }
+            result["includeInternal"] = request.includeInternal;
+            result["count"] = total->to_number<std::int64_t>();
+            Core::WriteJson(std::cout, result, _pretty);
             return 0;
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;

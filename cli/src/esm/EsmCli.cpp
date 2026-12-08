@@ -85,7 +85,6 @@ namespace Euclid::CLI {
                 {"archive-object", "Move an object to the archive: kept, but not readable until restore-object"},
                 {"copy-bucket", "Create a bucket configured like another and copy its objects into it"},
                 {"copy-object", "Copies an object to another key or bucket"},
-                {"count-objects", "Count a bucket's objects, optionally under a prefix"},
                 {"create-bucket", "Create a new bucket"},
                 {"delete-objects", "Delete several objects from a bucket, by key or by prefix"},
                 {"delete-bucket", "Delete a bucket"},
@@ -97,15 +96,16 @@ namespace Euclid::CLI {
                 {"download-file", "Download an object from a bucket to a local file"},
                 {"download-bucket", "Download a bucket's objects to a local directory"},
                 {"enable-encryption", "Encrypt the objects written to a bucket from now on"},
-                {"get-bucket", "Show one bucket's definition"},
-                {"get-bucket-ern", "Resolve a bucket's ERN by name"},
-                {"get-copy-job", "Show how a bucket copy is getting on"},
                 {"exists-bucket", "Whether a bucket exists; exit 0 yes, 1 no, 2 could not tell"},
                 {"exists-object", "Whether an object exists, by bucket and key; exit 0 yes, 1 no, 2 could not tell"},
+                {"get-bucket", "Show one bucket's definition"},
+                {"get-bucket-count", "Count buckets, optionally by name prefix or regex"},
+                {"get-bucket-ern", "Resolve a bucket's ERN by name"},
+                {"get-copy-job", "Show how a bucket copy is getting on"},
                 {"get-bucket-lifecycle", "Show a bucket's lifecycle rules"},
                 {"get-bucket-size", "Returns the bucket size in bytes"},
                 {"get-object-size", "Returns an object's size in bytes"},
-                {"get-object-count", "Return a bucket's stored object count, without counting"},
+                {"get-object-count", "Return a bucket's object count: the stored total, or counted with --exact/--prefix"},
                 {"list-buckets", "List buckets"},
                 {"list-objects", "List objects"},
                 {"list-object-attributes", "Lists the attributes of an object"},
@@ -185,6 +185,7 @@ namespace Euclid::CLI {
         if (action == "list-buckets") {
             return listBuckets(args);
         }
+        if (action == "get-bucket-count") return getBucketCount(args);
         if (action == "get-bucket") return getBucket(args);
         if (action == "exists-bucket") return existsBucket(args);
         if (action == "exists-object") return existsObject(args);
@@ -220,9 +221,6 @@ namespace Euclid::CLI {
         }
         if (action == "verify-objects") {
             return verifyObjects(args);
-        }
-        if (action == "count-objects") {
-            return countObjects(args);
         }
         if (action == "delete-object") {
             return deleteObject(args);
@@ -441,6 +439,85 @@ namespace Euclid::CLI {
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EsmCli::getBucketCount(const std::vector<std::string> &args) const {
+        po::options_description desc("get bucket count options");
+        desc.add_options()
+                ("prefix,p", po::value<std::string>(), "only count buckets whose name starts with this")
+                ("regex,r", po::value<std::string>(), "only count buckets whose name matches this regular expression (MongoDB/PCRE syntax), "
+                                                      "anywhere in the name unless anchored with ^ or $; not together with --prefix")
+                ("include-internal", po::bool_switch(), "count euclid's internal buckets too (administrators only)");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("esm", "get-bucket-count", "[--prefix <prefix> | --regex <pattern>] [--include-internal]",
+                                   "Counts the buckets of the session's account and namespace, optionally only those whose name starts "
+                                   "with a prefix or matches a regular expression. Prints {count}, with the filter echoed back as prefix "
+                                   "and matchType, because a bare number does not say what it counted.\n\n"
+                                   "Euclid's own buckets are left out unless --include-internal is given, and that is honoured for "
+                                   "administrators only - the same rule list-buckets follows, whose total this is.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
+        // The count list-buckets already answers with: its total is the server counting the
+        // buckets the filter matches, independent of the page. One bucket per page rather than
+        // none, since a page size of zero means "no paging" and would send every bucket back.
+        Dto::ESM::ListBucketsRequest request;
+        request.pageSize = 1;
+        request.pageIndex = 0;
+        request.includeInternal = vm["include-internal"].as<bool>();
+        if (vm.contains("prefix")) {
+            request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("esm", "list-buckets", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                std::cerr << "error: get-bucket-count failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+
+            const auto *answer = response.body.if_object();
+            const auto *total = answer ? answer->if_contains("total") : nullptr;
+            if (total == nullptr || !total->is_number()) {
+                std::cerr << "error: get-bucket-count: the server's answer carries no total: " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+
+            boost::json::object result;
+            if (const auto *metadata = answer->if_contains("metadata")) result["metadata"] = *metadata;
+            if (!request.prefix.empty()) {
+                result["prefix"] = request.prefix;
+                result["matchType"] = request.matchType.empty() ? "prefix" : request.matchType;
+            }
+            result["includeInternal"] = request.includeInternal;
+            result["count"] = total->to_number<std::int64_t>();
+            Core::WriteJson(std::cout, result, _pretty);
             return 0;
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;
@@ -1668,53 +1745,6 @@ namespace Euclid::CLI {
         }
     }
 
-    int EsmCli::countObjects(const std::vector<std::string> &args) const {
-        po::options_description desc("count objects options");
-        desc.add_options()
-                ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
-                ("prefix,p", po::value<std::string>()->default_value(""), "only count objects whose key starts with this")
-                ("include-directories,d", po::bool_switch(), "count the markers that stand for directories too");
-
-        if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "count-objects", "--bucket <name|ern> [--prefix <prefix>] [--include-directories]",
-                                   "Counts a bucket's objects, and counts them - the figure is exact at the moment of asking and "
-                                   "can be narrowed to a prefix. That is what separates it from get-object-count, which "
-                                   "answers the bucket's stored running total: one document read whatever the bucket holds, "
-                                   "the whole bucket, and only as current as the last time the monitoring module recomputed "
-                                   "it. Use this one when the answer has to be right or has to be about part of a bucket, "
-                                   "and that one when it has to be cheap.",
-                                   desc);
-        }
-
-        po::variables_map vm;
-        try {
-            po::store(po::command_line_parser(args).options(desc).run(), vm);
-            po::notify(vm);
-        } catch (const po::error &ex) {
-            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
-            return 1;
-        }
-
-        Dto::ESM::CountObjectsRequest request;
-        request.ern = vm["bucket"].as<std::string>();
-        request.prefix = vm["prefix"].as<std::string>();
-        request.includeDirectories = vm["include-directories"].as<bool>();
-
-        try {
-            const HttpClient client(_endpoint, _authentication, _caCertPath);
-            const HttpResponse response = client.Post("esm", "count-objects", boost::json::value_from(request));
-            if (!response.IsSuccess()) {
-                std::cerr << "error: count-objects failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
-                return 1;
-            }
-            Core::WriteJson(std::cout, response.body, _pretty);
-            return 0;
-        } catch (const std::exception &ex) {
-            std::cerr << "error: " << ex.what() << std::endl;
-            return 1;
-        }
-    }
-
     int EsmCli::verifyObjects(const std::vector<std::string> &args) const {
         po::options_description desc("verify objects options");
         desc.add_options()
@@ -1943,14 +1973,22 @@ namespace Euclid::CLI {
     int EsmCli::getObjectCount(const std::vector<std::string> &args) const {
         po::options_description desc("get object count options");
         desc.add_options()
-                ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace");
+                ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
+                ("prefix,p", po::value<std::string>(), "only count objects whose key starts with this (counts for real)")
+                ("include-directories,d", po::bool_switch(), "count the markers that stand for directories too (counts for real)")
+                ("exact,x", po::bool_switch(), "count for real rather than read the bucket's stored total");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "get-object-count", "--bucket <name|ern>",
-                                   "Returns the bucket's stored object count: a running total kept as objects come and go, and "
-                                   "recomputed periodically by the monitoring module. One document read whatever the bucket "
-                                   "holds, and always the whole bucket. Use count-objects to count for real, or to count under "
-                                   "a prefix - this took a --prefix until 1.0.73 and ignored it.",
+            return PrintActionHelp("esm", "get-object-count", "--bucket <name|ern> [--prefix <prefix>] [--include-directories] [--exact]",
+                                   "Returns the number of objects in a bucket, one of two ways.\n\n"
+                                   "Without options: the bucket's stored object count, a running total kept as objects come and go "
+                                   "and recomputed periodically by the monitoring module. One document read whatever the bucket "
+                                   "holds, always the whole bucket, and only as current as the last recount. Prints {ern, count}.\n\n"
+                                   "With --exact, --prefix or --include-directories: the objects are counted, exact at the moment of "
+                                   "asking and narrowed to the prefix if one is given - costing what counting a large bucket costs. "
+                                   "Prints {ern, prefix, includeDirectories, count}. Use this when the answer has to be right or has "
+                                   "to be about part of a bucket, and the stored total when it has to be cheap or is being polled. "
+                                   "This replaces the former \"esm count-objects\".",
                                    desc);
         }
 
@@ -1963,11 +2001,30 @@ namespace Euclid::CLI {
             return 1;
         }
 
-        Dto::ESM::GetObjectCountRequest request;
-        request.ern = vm["bucket"].as<std::string>();
+        // Anything the stored total cannot answer makes this a real count: the total is a property
+        // of the whole bucket, so there is no per-prefix one to read, and it never includes the
+        // directory markers.
+        const bool exact = vm["exact"].as<bool>() || vm.contains("prefix") || vm["include-directories"].as<bool>();
+
+        boost::json::value body;
+        std::string action;
+        if (exact) {
+            Dto::ESM::CountObjectsRequest request;
+            request.ern = vm["bucket"].as<std::string>();
+            request.prefix = vm.contains("prefix") ? vm["prefix"].as<std::string>() : std::string();
+            request.includeDirectories = vm["include-directories"].as<bool>();
+            body = boost::json::value_from(request);
+            action = "count-objects";
+        } else {
+            Dto::ESM::GetObjectCountRequest request;
+            request.ern = vm["bucket"].as<std::string>();
+            body = boost::json::value_from(request);
+            action = "get-object-count";
+        }
+
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
-            const HttpResponse response = client.Post("esm", "get-object-count", boost::json::value_from(request));
+            const HttpResponse response = client.Post("esm", action, body);
             if (!response.IsSuccess()) {
                 std::cerr << "error: get-object-count failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
