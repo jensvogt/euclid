@@ -1273,13 +1273,14 @@ namespace Euclid::Monitoring {
 
         // After the rows are on disk, so a state never runs ahead of the data a reader can see it
         // was decided from.
-        evaluateAlerts(written);
+        evaluateAlerts(written, bucket);
     }
 
-    void EmoServer::evaluateAlerts(const std::vector<Database::Entity::Monitoring::MonitoringData> &rows) {
+    void EmoServer::evaluateAlerts(const std::vector<Database::Entity::Monitoring::MonitoringData> &rows,
+                                   const std::chrono::system_clock::time_point bucket) {
 
-        if (rows.empty()) return;
-
+        // Not returning on no rows: a period with nothing written is exactly the one in which a
+        // rate that went up last period has to come back down.
         std::lock_guard lock(alertMutex());
         try {
             const auto repository = Database::RepositoryFactory::instance().emoRepository();
@@ -1301,6 +1302,7 @@ namespace Euclid::Monitoring {
 
             const auto cap = maxSeriesPerRule();
             const auto now = std::chrono::system_clock::now();
+            std::set<std::tuple<std::string, std::string, std::string>> judged;
             for (const auto &rule: rules) {
                 bool capped = false;
                 for (const auto &row: rows) {
@@ -1327,7 +1329,19 @@ namespace Euclid::Monitoring {
                     }
 
                     auto &state = found->second;
+                    state.rate = row.type == Database::Entity::Monitoring::MetricType::RATE;
+                    judged.insert(key);
                     const auto change = EvaluateAlert(rule, state, AlertFigure(rule, row), row.timestamp);
+                    if (!repository->upsertAlertState(state)) continue;
+                    if (change) announceAlert(rule, state, *change, now);
+                }
+
+                // The rate series of this rule that had no row: nothing happened, which for a count
+                // is a zero. Only those still holding something up - see NeedsZeroFill().
+                for (auto &[key, state]: states) {
+                    if (std::get<0>(key) != rule.accountId || std::get<1>(key) != rule.ruleId) continue;
+                    if (judged.contains(key) || !NeedsZeroFill(state)) continue;
+                    const auto change = EvaluateAlert(rule, state, 0.0, bucket);
                     if (!repository->upsertAlertState(state)) continue;
                     if (change) announceAlert(rule, state, *change, now);
                 }

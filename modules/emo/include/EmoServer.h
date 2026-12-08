@@ -107,9 +107,16 @@ namespace Euclid::Monitoring {
          * Safe only because EMO runs one instance (maxInstances 1): each instance flushes the
          * samples it was pushed, so with two each would judge half a period.
          *
-         * @param rows the rows just written
+         * @par
+         * A rate series a rule is still holding up - WARNING, CRITICAL, or partway into a dwell -
+         * that got no row this period is judged as a zero for the bucket: a rate's missing row is a
+         * count of nothing, and without it the state never came back down.
+         *
+         * @param rows   the rows just written
+         * @param bucket the bucket they were written for
          */
-        static void evaluateAlerts(const std::vector<Database::Entity::Monitoring::MonitoringData> &rows);
+        static void evaluateAlerts(const std::vector<Database::Entity::Monitoring::MonitoringData> &rows,
+                                   std::chrono::system_clock::time_point bucket);
 
         /**
          * @brief Moves to NO_DATA the series whose rows have stopped, for the rules that ask.

@@ -1,5 +1,42 @@
 # Changelog
 
+## [2.4.17](https://github.com/jensvogt/euclid/compare/2.4.16...v2.4.17) (2026-12-06)
+
+
+### Bug Fixes
+
+* alerting when an EAP instance dies ([adecd7c](https://github.com/jensvogt/euclid/commit/adecd7c4e86d205d54a689f2795158f564c2326c))
+
+## [2.4.16](https://github.com/jensvogt/euclid/compare/2.4.15...v2.4.16) (2026-12-06)
+
+
+### Bug Fixes
+
+* alerting when an EAP instance dies ([fa964e1](https://github.com/jensvogt/euclid/commit/fa964e12b83ab2eae7d35b804e41f373fbdaa75d))
+
+## [2.4.15](https://github.com/jensvogt/euclid/compare/2.4.14...v2.4.15) (2026-12-05)
+
+
+### Bug Fixes
+
+* EES claiming per target ([81f771b](https://github.com/jensvogt/euclid/commit/81f771b4ad907584b52df85b404eb39c51b27561))
+* EES claiming per target ([911d44a](https://github.com/jensvogt/euclid/commit/911d44a5a75c6aa08e80375a4ad439760c36b992))
+
+## [2.4.14](https://github.com/jensvogt/euclid/compare/2.4.13...v2.4.14) (2026-12-05)
+
+
+### Bug Fixes
+
+* EES claiming per target ([4cb0fa5](https://github.com/jensvogt/euclid/commit/4cb0fa54d6e82fe7d13b8a1f7d3ee0d624ed0306))
+* EES claiming per target ([102d529](https://github.com/jensvogt/euclid/commit/102d5295a77ae0801d16ddbcfebeefc890b5b92a))
+
+## [2.4.13](https://github.com/jensvogt/euclid/compare/2.4.12...v2.4.13) (2026-12-01)
+
+
+### Bug Fixes
+
+* EAM regex filtering to users, groups and roles ([9e13de3](https://github.com/jensvogt/euclid/commit/9e13de328bd0945b2f7a27026e8fc901a219be2b))
+
 ## [2.4.12](https://github.com/jensvogt/euclid/compare/2.4.11...v2.4.12) (2026-11-30)
 
 

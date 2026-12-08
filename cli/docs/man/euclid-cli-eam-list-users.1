@@ -5,7 +5,7 @@ euclid-cli-eam-list-users \- list Euclid user accounts
 .B euclid-cli
 [\fB\-\-endpoint\fR \fIURL\fR]
 .B eam list-users
-[\fB\-\-prefix\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-page\-size\fR \fIN\fR]
 [\fB\-\-page\-index\fR \fIN\fR]
 [\fB\-\-sort\-column\fR \fICOLUMN\fR]
@@ -27,6 +27,16 @@ count, is printed to standard output.
 .BR \-p ", " \-\-prefix " " \fIPREFIX\fR
 Only return users whose user ID starts with \fIPREFIX\fR. If omitted, all
 users match.
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only return users whose user ID matches this regular expression (PCRE, as MongoDB
+matches it). It matches anywhere unless anchored with
+.B ^
+or
+.BR $ ;
+an expression that does not compile is refused. Not together with
+.BR \-\-prefix :
+anchor the expression instead.
 .TP
 .BR \-s ", " \-\-page\-size " " \fIN\fR
 Maximum number of users to return. \fI0\fR or less (the default,
@@ -65,6 +75,13 @@ List up to 20 users whose ID starts with "jd", sorted by email:
 .nf
 euclid-cli --endpoint http://localhost:5566 eam list-users \e
     --prefix jd --page-size 20 --page-index 0 --sort-column email
+.fi
+.RE
+.PP
+The service accounts, whose IDs end in "-svc":
+.RS
+.nf
+euclid-cli eam list-users --regex '\-svc$'
 .fi
 .RE
 .SH SEE ALSO

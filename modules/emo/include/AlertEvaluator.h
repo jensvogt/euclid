@@ -158,6 +158,28 @@ namespace Euclid::Monitoring {
     }
 
     /**
+     * @brief Whether a series that got no row this period is to be judged as a zero.
+     *
+     * @par
+     * Only a rate: a rate writes no row for a period without an occurrence, so its silence is a
+     * count of nothing - whereas a gauge's silence is the absence of a reading, which is what
+     * NODATA is for. And only a rate that still has something to undo: one in WARNING or CRITICAL,
+     * or partway into a dwell. A series already at OK with clean streaks is left alone, so that
+     * the hundreds of quiet rate series cost no write per period.
+     *
+     * @par
+     * Never from NODATA: that state was entered on a rule's own say-so (noDataAfterPeriods), and
+     * the first real row is what leaves it.
+     *
+     * @param state the series' state
+     * @return true if the caller should evaluate it with 0 for this period
+     */
+    inline bool NeedsZeroFill(const AlertState &state) {
+        if (!state.rate || state.level == AlertLevel::NODATA) return false;
+        return state.level != AlertLevel::OK || state.breachStreak > 0 || state.criticalStreak > 0;
+    }
+
+    /**
      * @brief Moves a series to NODATA if its rule asks for that and its rows have stopped.
      *
      * @par

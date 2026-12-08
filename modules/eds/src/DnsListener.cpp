@@ -351,7 +351,7 @@ namespace Euclid::EDS {
         response.questions = parsed->questions;
         response.answers = answer->answers;
         response.authority = answer->authority;
-        if (parsed->ednsUdpSize.has_value()) response.ednsUdpSize = Dns::EdnsUdpLimit;
+        if (parsed->ednsUdpSize.has_value()) response.ednsUdpSize = static_cast<std::uint16_t>(Dns::EdnsUdpLimit);
 
         count(rcodeName(answer->rcode));
         return Dns::Serialize(response, limit);

@@ -572,7 +572,7 @@ namespace Euclid::EDS::Dns {
         response.recursionDesired = request.recursionDesired;
         response.rcode = rcode;
         response.questions = request.questions;
-        if (request.ednsUdpSize.has_value()) response.ednsUdpSize = EdnsUdpLimit;
+        if (request.ednsUdpSize.has_value()) response.ednsUdpSize = static_cast<std::uint16_t>(EdnsUdpLimit);
         return response;
     }
 

@@ -1,6 +1,7 @@
 # euclid
 
 ![Release](https://img.shields.io/github/v/release/jensvogt/euclid)
+![Downloads](https://img.shields.io/github/downloads/jensvogt/euclid/total)
 ![License](https://img.shields.io/github/license/jensvogt/euclid)
 ![Language](https://img.shields.io/github/languages/top/jensvogt/euclid)
 ![CI](https://img.shields.io/github/actions/workflow/status/jensvogt/euclid/test.yml)

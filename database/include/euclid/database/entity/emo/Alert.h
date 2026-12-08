@@ -274,6 +274,18 @@ namespace Euclid::Database::Entity::Monitoring {
         long okStreak{};
         long belowCriticalStreak{};
 
+        /**
+         * @brief Whether the series is a rate (a count of occurrences per period) rather than a
+         * gauge, as its last row said.
+         *
+         * @par
+         * A rate writes no row for a period in which nothing happened, and that absence means
+         * zero, not silence. Without this a rule on a count - instance-restarts above 0 - went
+         * WARNING on the one period with a restart and stayed there for ever, since no row ever
+         * came to clear it. See NeedsZeroFill().
+         */
+        bool rate{false};
+
         [[nodiscard]]
         bsoncxx::document::value toDocument() const;
 

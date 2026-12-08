@@ -68,6 +68,11 @@ namespace Euclid::EDS::Dns {
      */
     constexpr std::size_t EdnsUdpLimit = 1232;
 
+    // It also goes on the wire, in the 16-bit size field of the OPT record and in
+    // Message::ednsUdpSize - so it has to fit there, which a cast at those places would otherwise
+    // only assume.
+    static_assert(EdnsUdpLimit <= UINT16_MAX, "EdnsUdpLimit must fit the 16-bit EDNS size field");
+
     /**
      * @brief The question section's one entry.
      */

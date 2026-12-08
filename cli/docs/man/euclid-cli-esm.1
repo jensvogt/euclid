@@ -111,11 +111,6 @@ Creates a new storage bucket. See
 Lists buckets, optionally filtered by name prefix, paged and sorted. See
 .BR euclid-cli-esm-list-buckets (1).
 .TP
-.B get-bucket-count
-Counts buckets, optionally only those whose name has a prefix or matches
-a regular expression. See
-.BR euclid-cli-esm-get-bucket-count (1).
-.TP
 .B get-bucket
 Shows one bucket's definition, as a listing describes each of its own.
 See
@@ -198,14 +193,14 @@ sorted. See
 .BR euclid-cli-esm-list-objects (1).
 .TP
 .B get-object-count
-Returns a bucket's object count: by default the stored total, cheap but
-only as current as the last recount; with
-.BR \-\-exact ,
-.B \-\-prefix
-or
-.B \-\-include\-directories
-counted now, exact and optionally under a key prefix. See
+Returns the bucket's stored object count, without counting: cheap, the
+whole bucket, and only as current as the last recount. See
 .BR euclid-cli-esm-get-object-count (1).
+.TP
+.B count-objects
+Counts a bucket's objects, optionally under a key prefix: exact at the
+moment of asking, and what it costs to count. See
+.BR euclid-cli-esm-count-objects (1).
 .TP
 .B verify-objects
 Finds the objects whose file on disk does not match their record \-
@@ -533,7 +528,6 @@ euclid-cli --endpoint http://localhost:5566 esm unsubscribe \e
 .BR euclid-cli-eam-login (1),
 .BR euclid-cli-esm-create-bucket (1),
 .BR euclid-cli-esm-list-buckets (1),
-.BR euclid-cli-esm-get-bucket-count (1),
 .BR euclid-cli-esm-get-bucket (1),
 .BR euclid-cli-esm-set-bucket-priority (1),
 .BR euclid-cli-esm-exists-bucket (1),
@@ -551,6 +545,7 @@ euclid-cli --endpoint http://localhost:5566 esm unsubscribe \e
 .BR euclid-cli-esm-download-bucket (1),
 .BR euclid-cli-esm-list-objects (1),
 .BR euclid-cli-esm-get-object-count (1),
+.BR euclid-cli-esm-count-objects (1),
 .BR euclid-cli-esm-verify-objects (1),
 .BR euclid-cli-esm-delete-object (1),
 .BR euclid-cli-esm-copy-object (1),
