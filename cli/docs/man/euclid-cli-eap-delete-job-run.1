@@ -1,0 +1,55 @@
+.TH EUCLID-CLI-EAP-DELETE-JOB-RUN 1 "December 2026" "euclid-cli" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eap-delete-job-run \- remove one run from a job's history
+.SH SYNOPSIS
+.B euclid-cli eap delete-job-run
+.BR \-\-application\-id | \-n
+.I NAME
+.BR \-\-run\-id | \-r
+.I RUNID
+.SH DESCRIPTION
+Removes one run from what
+.BR euclid-cli-eap-list-job-runs (1)
+shows for the application. The run is named by its
+.IR runId ,
+the first field of each run there; the
+.I instanceId
+does not do, since the retries of a failed job share one.
+.PP
+A run still
+.B RUNNING
+is refused, so that its end, when the worker reports it, is recorded as
+usual. Delete it once it has ended. The application's definition and
+its schedule are untouched.
+.SH OPTIONS
+.TP
+.BR \-n ", " \-\-application\-id " " \fINAME\fR
+Name of the application. Required.
+.TP
+.BR \-r ", " \-\-run\-id " " \fIRUNID\fR
+The run's
+.IR runId .
+Required.
+.SH EXIT STATUS
+.TP
+.B 0
+The run was removed.
+.TP
+.B 1
+Missing arguments, the caller is not an authenticated administrator,
+no application of that name exists, it has no run with that
+.I runId
+(HTTP 404), or the run is still running (HTTP 409).
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli eap list-job-runs -n nightly-export | jq -r '.runs[] | [.runId, .state, .startedAt] | @tsv'
+euclid-cli eap delete-job-run -n nightly-export --run-id 675ae1f3c2a4b81e0f9d3a27
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eap (1),
+.BR euclid-cli-eap-list-job-runs (1),
+.BR euclid-cli-eap-clear-job-history (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

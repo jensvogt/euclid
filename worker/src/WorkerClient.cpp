@@ -517,6 +517,11 @@ namespace Euclid::Worker {
             return std::ranges::none_of(assigned, [&entry](const Reconciler::Assignment &a) { return a.instanceId == entry.first; });
         });
 
+        // A finished job is held until the master takes its slot away - see _completed.
+        std::erase_if(_completed, [&assigned](const auto &instanceId) {
+            return std::ranges::none_of(assigned, [&instanceId](const Reconciler::Assignment &a) { return a.instanceId == instanceId; });
+        });
+
         // A slot given up on after repeated OOM kills is tried again once the master says
         // something that could change the outcome: a new revision, or a different limit.
         std::erase_if(_crashes, [&assigned](const auto &entry) {
@@ -1217,9 +1222,9 @@ namespace Euclid::Worker {
             const auto ranFor = std::chrono::duration_cast<std::chrono::seconds>(now - it->second.startedAt);
 
             // A job that finished, which is the one exit that is not a fault. Reported COMPLETED
-            // and given no entry in _crashes, so nothing holds it off and nothing starts it again:
-            // the master sees a terminal state and takes the slot away rather than re-placing it.
-            // Only a clean exit counts - a job killed by a signal, or exiting non-zero, failed and
+            // and given no entry in _crashes, so there is no backoff; held in _completed instead,
+            // so nothing starts it again while the master, which sees the terminal state, gets
+            // round to taking the slot away. Only a clean exit counts - a job killed by a signal, or exiting non-zero, failed and
             // is handled below exactly as a process is.
             if (Core::Launch::IsJob(it->second.assignment.type) && succeeded) {
 
@@ -1228,6 +1233,7 @@ namespace Euclid::Worker {
 
                 report(it->second.assignment, -1, 0, "COMPLETED", {}, how);
                 _crashes.erase(it->first);
+                _completed.insert(it->first);
                 it = _instances.erase(it);
                 continue;
             }
@@ -1310,6 +1316,7 @@ namespace Euclid::Worker {
     std::map<std::string, std::chrono::system_clock::time_point> WorkerClient::HoldOff() const {
         std::map<std::string, std::chrono::system_clock::time_point> holdOff;
         for (const auto &[instanceId, crash]: _crashes) holdOff[instanceId] = crash.notBefore;
+        for (const auto &instanceId: _completed) holdOff[instanceId] = std::chrono::system_clock::time_point::max();
         return holdOff;
     }
 

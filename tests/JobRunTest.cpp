@@ -167,6 +167,67 @@ BOOST_AUTO_TEST_CASE(RunsAreListedPerApplicationAndPaged) {
     BOOST_TEST(repository.countJobRuns(kAccount, kNamespace, "other") == 1L);
 }
 
+BOOST_AUTO_TEST_CASE(ClearingKeepsTheRunThatIsStillRunning) {
+
+    auto repository = freshRepository();
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-1", at(0))));
+    BOOST_REQUIRE(repository.finishJobRun("export-1", "COMPLETED", "exit code 0", at(5)));
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-2", at(10))));
+    BOOST_REQUIRE(repository.finishJobRun("export-2", "CRASHED", "exit code 1", at(11)));
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-3", at(20))));
+    BOOST_REQUIRE(repository.startJobRun(runOf("other", "other-1", at(0))));
+    BOOST_REQUIRE(repository.finishJobRun("other-1", "COMPLETED", "exit code 0", at(1)));
+
+    BOOST_TEST(repository.deleteEndedJobRuns(kAccount, kNamespace, "export") == 2L);
+
+    const auto runs = repository.listJobRuns(kAccount, kNamespace, "export", 0, 0);
+    BOOST_REQUIRE(runs.size() == 1U);
+    BOOST_TEST(runs[0].instanceId == "export-3");
+    BOOST_TEST(runs[0].state == "RUNNING");
+    // Another application's history is not touched.
+    BOOST_TEST(repository.countJobRuns(kAccount, kNamespace, "other") == 1L);
+
+    // And the kept run can still be closed.
+    BOOST_TEST(repository.finishJobRun("export-3", "COMPLETED", "exit code 0", at(25)));
+    BOOST_TEST(repository.listJobRuns(kAccount, kNamespace, "export", 0, 0)[0].state == "COMPLETED");
+}
+
+BOOST_AUTO_TEST_CASE(OneEndedRunCanBeDeletedByItsId) {
+
+    auto repository = freshRepository();
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-1", at(0))));
+    BOOST_REQUIRE(repository.finishJobRun("export-1", "CRASHED", "exit code 1", at(1)));
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-1", at(5))));
+    BOOST_REQUIRE(repository.finishJobRun("export-1", "COMPLETED", "exit code 0", at(6)));
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-2", at(10))));
+
+    auto runs = repository.listJobRuns(kAccount, kNamespace, "export", 0, 0);
+    BOOST_REQUIRE(runs.size() == 3U);
+    const auto running = runs[0].oid;
+    const auto completed = runs[1].oid;
+    const auto crashed = runs[2].oid;
+    BOOST_REQUIRE(!crashed.empty());
+
+    // Found only under its own application, and a runId that is not an object id is no run.
+    BOOST_TEST(repository.findJobRun(kAccount, kNamespace, "export", crashed).has_value());
+    BOOST_TEST(!repository.findJobRun(kAccount, kNamespace, "other", crashed).has_value());
+    BOOST_TEST(!repository.findJobRun(kAccount, kNamespace, "export", "not-an-id").has_value());
+    BOOST_TEST(!repository.deleteEndedJobRun(kAccount, kNamespace, "export", "not-an-id"));
+    BOOST_TEST(!repository.deleteEndedJobRun(kAccount, kNamespace, "other", crashed));
+
+    // The retry that crashed goes; its sibling under the same instanceId stays.
+    BOOST_TEST(repository.deleteEndedJobRun(kAccount, kNamespace, "export", crashed));
+    BOOST_TEST(!repository.deleteEndedJobRun(kAccount, kNamespace, "export", crashed));
+
+    // A running one is kept.
+    BOOST_TEST(!repository.deleteEndedJobRun(kAccount, kNamespace, "export", running));
+
+    runs = repository.listJobRuns(kAccount, kNamespace, "export", 0, 0);
+    BOOST_REQUIRE(runs.size() == 2U);
+    BOOST_TEST(runs[0].oid == running);
+    BOOST_TEST(runs[1].oid == completed);
+}
+
 BOOST_AUTO_TEST_CASE(OnlyTerminalStatesEndARun) {
     BOOST_TEST(EndsJobRun("COMPLETED"));
     BOOST_TEST(EndsJobRun("CRASHED"));

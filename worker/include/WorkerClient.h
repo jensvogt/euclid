@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -352,6 +353,20 @@ namespace Euclid::Worker {
          * @brief Slots whose process exited on its own, by instance id.
          */
         std::map<std::string, Crash> _crashes;
+
+        /**
+         * @brief JOB slots whose process exited 0, by instance id.
+         *
+         * @par
+         * Held off for as long as the slot is still assigned here. The master is what ends a
+         * finished job - it sees the COMPLETED report, removes the slot and sets the application
+         * back to STOPPED - but it does that on its own pass, and the worker decides again on the
+         * same tick it reaped the process. A slot that is assigned and not running is one to
+         * start, so without this the job was started again a few milliseconds after it finished,
+         * its RUNNING report overwrote COMPLETED before the master ever read it, and it ran once
+         * per tick for ever. Forgotten once the slot is no longer assigned to this node.
+         */
+        std::set<std::string> _completed;
 
         /**
          * @brief The per-instance cgroups, or why there are none - see Core::Cgroup::Tree. Set up

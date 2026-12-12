@@ -100,16 +100,18 @@ namespace Euclid::Core {
                 "eam:user-group-add-user",
                 "eam:user-group-remove-user",
 
-                // eap - 38 actions
+                // eap - 40 actions
                 "eap:acquire-egress-permit",
                 "eap:apply-infrastructure",
                 "eap:apply-platform",
                 "eap:assign-instance",
+                "eap:clear-job-history",
                 "eap:copy-application",
                 "eap:create-application",
                 "eap:delete-application",
                 "eap:delete-egress-limit",
                 "eap:delete-egress-site",
+                "eap:delete-job-run",
                 "eap:delete-node",
                 "eap:drain-node",
                 "eap:get-application",

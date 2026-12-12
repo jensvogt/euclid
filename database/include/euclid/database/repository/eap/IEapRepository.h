@@ -413,6 +413,37 @@ namespace Euclid::Database {
          * @return how many were removed
          */
         virtual long deleteJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) = 0;
+
+        /**
+         * @brief Removes an application's runs that have ended - COMPLETED, CRASHED, OOM_KILLED,
+         *        STOPPED or LOST - and keeps any still RUNNING, for eap clear-job-history.
+         *
+         * @par
+         * A running row is kept so that its end, when the worker reports it, still has a row to
+         * close: removed, the run would vanish from the history as if it had never happened.
+         *
+         * @return how many were removed
+         */
+        virtual long deleteEndedJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) = 0;
+
+        /**
+         * @brief One run of an application, by the runId list-job-runs shows.
+         *
+         * @return the run, or nothing when there is no such run for this application - including
+         *         when runId is not an object id at all
+         */
+        [[nodiscard]]
+        virtual std::optional<Entity::EAP::JobRun> findJobRun(const std::string &accountId, const std::string &nameSpace,
+                                                              const std::string &applicationId, const std::string &runId) const = 0;
+
+        /**
+         * @brief Removes one run of an application, for eap delete-job-run - only once it has
+         *        ended, for the reason deleteEndedJobRuns() keeps a running one.
+         *
+         * @return whether a run was removed
+         */
+        virtual bool deleteEndedJobRun(const std::string &accountId, const std::string &nameSpace,
+                                       const std::string &applicationId, const std::string &runId) = 0;
     };
 
 }// namespace Euclid::Database

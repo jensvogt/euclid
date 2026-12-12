@@ -380,6 +380,14 @@ Lists when a JOB application ran - start, end, elapsed time, the node it
 ran on and how each process ended - newest first. See
 .BR euclid-cli-eap-list-job-runs (1).
 .TP
+.B clear-job-history
+Removes a JOB application's run history. See
+.BR euclid-cli-eap-clear-job-history (1).
+.TP
+.B delete-job-run
+Removes one run from a JOB application's history. See
+.BR euclid-cli-eap-delete-job-run (1).
+.TP
 .B set-egress-limit
 Sets how fast one application, all its instances together, may call an
 outside site. See
@@ -521,6 +529,8 @@ euclid-cli eap update-application --application-id inbox --artifact inbox.jar
 .BR euclid-cli-eap-delete-node (1),
 .BR euclid-cli-eap-list-egress-sites (1),
 .BR euclid-cli-eap-list-job-runs (1),
+.BR euclid-cli-eap-clear-job-history (1),
+.BR euclid-cli-eap-delete-job-run (1),
 .BR euclid-cli-eap-set-egress-limit (1),
 .BR euclid-cli-eap-delete-egress-limit (1)
 .SH AUTHOR

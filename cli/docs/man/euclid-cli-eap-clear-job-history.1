@@ -1,0 +1,52 @@
+.TH EUCLID-CLI-EAP-CLEAR-JOB-HISTORY 1 "December 2026" "euclid-cli" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eap-clear-job-history \- remove a job's ended runs from its history
+.SH SYNOPSIS
+.B euclid-cli eap clear-job-history
+.BR \-\-application\-id | \-n
+.I NAME
+.SH DESCRIPTION
+Removes the application's runs that have ended from what
+.BR euclid-cli-eap-list-job-runs (1)
+shows: those in state
+.BR COMPLETED ,
+.BR CRASHED ,
+.BR OOM_KILLED ,
+.B STOPPED
+or
+.BR LOST .
+.PP
+A run still
+.B RUNNING
+is kept, so that its end, when the worker reports it, is recorded as
+usual. The application's definition and its schedule are untouched.
+.PP
+Without this, runs are removed after
+.I euclid.modules.eap.job-history-retention-days
+(90 by default), or when the application is deleted.
+.SH OPTIONS
+.TP
+.BR \-n ", " \-\-application\-id " " \fINAME\fR
+Name of the application. Required.
+.SH EXIT STATUS
+.TP
+.B 0
+The history was cleared; the answer's
+.I removed
+counts the runs removed.
+.TP
+.B 1
+Missing arguments, the caller is not an authenticated administrator,
+or no application of that name exists.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli eap clear-job-history --application-id golden-record-full-publish-gesamt-katalog
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eap (1),
+.BR euclid-cli-eap-list-job-runs (1),
+.BR euclid-cli-eap-delete-job-run (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>
