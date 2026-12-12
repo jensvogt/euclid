@@ -581,8 +581,13 @@ namespace Euclid::Database {
 
             // Inserted once: a repeated report of the same start matches and changes nothing. The
             // two filter fields are left out of $setOnInsert, which an upsert copies in already.
+            //
+            // Bound to a local first: a range-for over toDocument().view() iterates a view of a
+            // temporary that GCC 14 destroys before the loop runs (GCC 15 extends it, so it only
+            // broke in CI) - the upsert then wrote garbage and no run was recorded.
             bsoncxx::builder::basic::document onInsert;
-            for (const auto &field: run.toDocument().view()) {
+            const auto document = run.toDocument();
+            for (const auto &field: document.view()) {
                 if (field.key() == "instanceId" || field.key() == "startedAt") continue;
                 onInsert.append(kvp(field.key(), field.get_value()));
             }
@@ -638,7 +643,9 @@ namespace Euclid::Database {
                 opts.limit(pageSize);
                 opts.skip(std::max(0L, pageIndex) * pageSize);
             }
-            for (const auto &document: collection.find(jobRunFilter(accountId, nameSpace, applicationId).view(), opts)) {
+            // The filter outlives the loop - see startJobRun().
+            const auto filter = jobRunFilter(accountId, nameSpace, applicationId);
+            for (const auto &document: collection.find(filter.view(), opts)) {
                 runs.push_back(Entity::EAP::JobRun::fromDocument(document));
             }
         } catch (const std::exception &e) {
