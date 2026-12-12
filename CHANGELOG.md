@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.19](https://github.com/jensvogt/euclid/compare/2.4.18...v2.4.19) (2026-12-12)
+
+
+### Bug Fixes
+
+* job history ([b573006](https://github.com/jensvogt/euclid/commit/b5730064754686326bc9df1df360c2d7475f60ee))
+* job history ([2fa597b](https://github.com/jensvogt/euclid/commit/2fa597b9758b5ba79a81ebb2ac59d2a4ff2d3efd))
+
 ## [2.4.18](https://github.com/jensvogt/euclid/compare/2.4.17...v2.4.18) (2026-12-08)
 
 
