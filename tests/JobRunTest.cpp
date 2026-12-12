@@ -228,6 +228,35 @@ BOOST_AUTO_TEST_CASE(OneEndedRunCanBeDeletedByItsId) {
     BOOST_TEST(runs[1].oid == completed);
 }
 
+BOOST_AUTO_TEST_CASE(AWorkerStartClosesItsNodesOpenRunsAsLost) {
+
+    auto repository = freshRepository();
+    BOOST_REQUIRE(repository.startJobRun(runOf("export", "export-1", at(0))));
+    BOOST_REQUIRE(repository.startJobRun(runOf("import", "import-1", at(1))));
+    BOOST_REQUIRE(repository.startJobRun(runOf("report", "report-1", at(2))));
+    BOOST_REQUIRE(repository.finishJobRun("report-1", "COMPLETED", "exit code 0", at(3)));
+    auto elsewhere = runOf("export", "export-2", at(4));
+    elsewhere.node = "raspberrypi";
+    BOOST_REQUIRE(repository.startJobRun(elsewhere));
+
+    BOOST_TEST(repository.abandonJobRunsOnNode(kAccount, "vogje01-desktop", at(10), "the worker restarted") == 2L);
+
+    const auto exported = repository.listJobRuns(kAccount, kNamespace, "export", 0, 0);
+    BOOST_REQUIRE(exported.size() == 2U);
+    // Another node's run is still running; this node's is LOST, ended when the worker started.
+    BOOST_TEST(exported[0].node == "raspberrypi");
+    BOOST_TEST(exported[0].state == "RUNNING");
+    BOOST_TEST(exported[1].state == "LOST");
+    BOOST_TEST(exported[1].exit == "the worker restarted");
+    BOOST_REQUIRE(exported[1].endedAt.has_value());
+    BOOST_TEST((*exported[1].endedAt == at(10)));
+
+    // An ended run keeps how it ended.
+    BOOST_TEST(repository.listJobRuns(kAccount, kNamespace, "report", 0, 0)[0].state == "COMPLETED");
+    // And a second start finds nothing left to close.
+    BOOST_TEST(repository.abandonJobRunsOnNode(kAccount, "vogje01-desktop", at(20), "again") == 0L);
+}
+
 BOOST_AUTO_TEST_CASE(OnlyTerminalStatesEndARun) {
     BOOST_TEST(EndsJobRun("COMPLETED"));
     BOOST_TEST(EndsJobRun("CRASHED"));

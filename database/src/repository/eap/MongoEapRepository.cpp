@@ -736,4 +736,20 @@ namespace Euclid::Database {
         return false;
     }
 
+    long MongoEapRepository::abandonJobRunsOnNode(const std::string &accountId, const std::string &node,
+                                                  const std::chrono::system_clock::time_point endedAt, const std::string &exit) {
+
+        try {
+            // Open is "no endedAt", as in finishJobRun(), so these can no longer be closed twice.
+            const auto filter = make_document(kvp("accountId", accountId), kvp("node", node),
+                                              kvp("endedAt", make_document(kvp("$exists", false))));
+            const auto update = make_document(kvp("$set", make_document(kvp("state", "LOST"), kvp("exit", exit), kvp("endedAt", jobRunDate(endedAt)))));
+            const auto result = Database::instance().collection(JOB_RUN_COLLECTION).update_many(filter.view(), update.view());
+            return result.has_value() ? result->modified_count() : 0;
+        } catch (const std::exception &e) {
+            log_error << "Abandon job runs failed, node: " << node << ", error: " << e.what();
+        }
+        return 0;
+    }
+
 }// namespace Euclid::Database

@@ -277,7 +277,7 @@ namespace Euclid::Worker {
         };
     }
 
-    std::optional<std::chrono::seconds> WorkerClient::Register() {
+    std::optional<std::chrono::seconds> WorkerClient::Register(const bool starting) {
 
         boost::json::object labels;
         for (const auto &[key, value]: _options.labels) labels[key] = value;
@@ -322,6 +322,7 @@ namespace Euclid::Worker {
                 {"arch", Core::SystemUtils::GetArchitecture()},
         };
         addMachineMemory(body);
+        if (starting) body["starting"] = true;
 
         const auto response = post("eap", "register-node", body);
         if (response.statusCode / 100 != 2) {
@@ -500,6 +501,15 @@ namespace Euclid::Worker {
                     for (const auto &[name, value]: environment->as_object()) {
                         if (value.is_string()) assignment.environment[std::string(name)] = std::string(value.as_string());
                     }
+                }
+                // A JOB slot that has finished and is not running here: held, not started again.
+                // On a running worker _completed has it already; this is for a worker that has
+                // just started - or restarted between the job's end and the manager taking its
+                // slot away - and would otherwise run a finished job a second time.
+                if (!assignment.instanceId.empty() && Core::Launch::IsJob(assignment.type) && textField(entry, "state") == "COMPLETED"
+                    && !_instances.contains(assignment.instanceId) && _completed.insert(assignment.instanceId).second) {
+                    log_info << "Job " << assignment.instanceId << " of " << assignment.applicationId
+                             << " has already completed; not running it again";
                 }
                 if (!assignment.instanceId.empty()) assigned.push_back(std::move(assignment));
             }

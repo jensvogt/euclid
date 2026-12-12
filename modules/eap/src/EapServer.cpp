@@ -3190,6 +3190,18 @@ namespace Euclid::EAP {
         }
 
         const auto stored = repository->upsertNode(node);
+
+        // A worker that has just started runs nothing yet, so a job run still open on this node
+        // belonged to its previous process and ended with it, unseen. Only on a start: a worker
+        // re-registering because the master forgot it is still running its instances.
+        if (const auto *starting = obj.if_contains("starting"); starting != nullptr && starting->is_bool() && starting->as_bool()) {
+            if (const auto lost = repository->abandonJobRunsOnNode(auth.user->accountId, name, std::chrono::system_clock::now(),
+                                                                   "the worker on " + name + " restarted; how the run ended was not seen");
+                lost > 0) {
+                log_warning << "Job runs left open by the previous worker on node " << name << " closed as LOST: " << lost;
+            }
+        }
+
         log_info << "EAP RegisterNode, node: " << stored.name << ", address: " << stored.address << ", principal: " << stored.principal
                  << ", cpus: " << stored.cpuCount << ", memoryMb: " << stored.memoryMb << ", version: " << stored.version << ", os: " << stored.os << ", arch: " << stored.arch;
 
@@ -3450,6 +3462,10 @@ namespace Euclid::EAP {
                         // is not restarted, a PROCESS that exits has crashed. See
                         // Reconciler::Assignment::type.
                         {"type", Database::Entity::EAP::ApplicationTypeToString(application->type)},
+                        // What the slot last reported. A worker that has just started knows nothing
+                        // of its slots' past, and a JOB slot that says COMPLETED has finished and is
+                        // only waiting for the manager to take it away - not one to run again.
+                        {"state", Database::Entity::ModuleStateToString(instance.state)},
                         // The application's own command, which overrides the runtime's
                         // interpreter on a node exactly as it does on the manager.
                         {"command", application->command},
