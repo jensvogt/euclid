@@ -444,6 +444,24 @@ namespace Euclid::Database {
          */
         virtual bool deleteEndedJobRun(const std::string &accountId, const std::string &nameSpace,
                                        const std::string &applicationId, const std::string &runId) = 0;
+
+        /**
+         * @brief Closes every run still open on a node as LOST, for a worker that has just started.
+         *
+         * @par
+         * A worker that starts runs nothing: whatever its previous process ran went with it - its
+         * unit's cgroup is stopped with it - or is no longer supervised by anything. Without this a
+         * run that was in flight when the worker went down stayed RUNNING until its slot happened to
+         * report a new start, and for ever if it never did.
+         *
+         * @param accountId the node's account
+         * @param node      the node's name
+         * @param endedAt   the latest the runs can have ended: now
+         * @param exit      what to say about how they ended
+         * @return how many runs were closed
+         */
+        virtual long abandonJobRunsOnNode(const std::string &accountId, const std::string &node,
+                                          std::chrono::system_clock::time_point endedAt, const std::string &exit) = 0;
     };
 
 }// namespace Euclid::Database

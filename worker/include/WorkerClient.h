@@ -121,9 +121,12 @@ namespace Euclid::Worker {
          * @brief Announces this node. Called once at start-up, and again after a renewal that said
          * the node is not registered.
          *
+         * @param starting true at start-up, when this process runs nothing yet: the master then
+         *        closes the job runs the previous worker process left open as LOST. False on a
+         *        re-registration, whose instances are still running.
          * @return the lease period the master granted, or nothing if registration failed.
          */
-        [[nodiscard]] std::optional<std::chrono::seconds> Register();
+        [[nodiscard]] std::optional<std::chrono::seconds> Register(bool starting = false);
 
         /**
          * @brief Renews every lease and asks what this node should be running.

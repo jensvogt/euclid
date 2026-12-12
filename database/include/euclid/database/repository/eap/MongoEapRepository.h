@@ -220,6 +220,9 @@ namespace Euclid::Database {
         bool deleteEndedJobRun(const std::string &accountId, const std::string &nameSpace,
                                const std::string &applicationId, const std::string &runId) override;
 
+        long abandonJobRunsOnNode(const std::string &accountId, const std::string &node,
+                                  std::chrono::system_clock::time_point endedAt, const std::string &exit) override;
+
     private:
 
         /**

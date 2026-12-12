@@ -423,7 +423,8 @@ static int RunWorker(const CliOptions &options, const bool reportServiceStatus) 
     // is worth saying so about at a readable rate: Register() already logs each refusal itself, and
     // at one attempt a second that is two lines a second for as long as it stays down.
     constexpr auto registerBackoffMax = std::chrono::seconds{30};
-    for (auto backoff = std::chrono::seconds{1}; !worker.Register().has_value();
+    // starting: this process runs nothing yet - see WorkerClient::Register().
+    for (auto backoff = std::chrono::seconds{1}; !worker.Register(true).has_value();
          backoff = std::min(backoff * 2, registerBackoffMax)) {
 
         if (g_shutdownRequested) return 0;
