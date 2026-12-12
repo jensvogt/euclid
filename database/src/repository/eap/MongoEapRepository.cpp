@@ -6,7 +6,12 @@
 // Created by vogje01 on 9/1/26.
 //
 
+#include <algorithm>
+#include <chrono>
+#include <tuple>
+
 #include <bsoncxx/builder/basic/array.hpp>
+#include <bsoncxx/types.hpp>
 #include <euclid/database/repository/eap/MongoEapRepository.h>
 #include <euclid/database/MatchType.h>
 
@@ -54,6 +59,27 @@ namespace Euclid::Database {
 
         } catch (const std::exception &e) {
             log_error << "Ensure application indexes failed, error: " << e.what();
+        }
+
+        try {
+            const auto runs = Database::instance().collection(JOB_RUN_COLLECTION);
+
+            // A start reported twice is one run - see startJobRun().
+            mongocxx::options::index runOpts;
+            runOpts.unique(true);
+            runs.create_index(make_document(kvp("instanceId", 1), kvp("startedAt", 1)), runOpts);
+
+            // The listing: one application's runs, newest first.
+            runs.create_index(make_document(kvp("accountId", 1), kvp("namespace", 1), kvp("applicationId", 1), kvp("startedAt", -1)));
+
+            // Retention, enforced by the database: expireAfterSeconds 0 expires each row at its own
+            // expiresAt, so the period is decided when the row is written.
+            mongocxx::options::index ttlOpts;
+            ttlOpts.expire_after(std::chrono::seconds(0));
+            runs.create_index(make_document(kvp("expiresAt", 1)), ttlOpts);
+
+        } catch (const std::exception &e) {
+            log_error << "Ensure job run indexes failed, error: " << e.what();
         }
     }
 
@@ -517,6 +543,129 @@ namespace Euclid::Database {
             log_error << "Delete node failed, node: " << name << ", error: " << e.what();
         }
         return false;
+    }
+
+    // ── Job history ─────────────────────────────────────────────────────────────────────────────
+
+    namespace {
+
+        bsoncxx::types::b_date jobRunDate(const std::chrono::system_clock::time_point time) {
+            return bsoncxx::types::b_date{std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch())};
+        }
+
+        bsoncxx::document::value jobRunFilter(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) {
+            return make_document(kvp("accountId", accountId), kvp("namespace", nameSpace), kvp("applicationId", applicationId));
+        }
+
+    }// namespace
+
+    bool MongoEapRepository::startJobRun(const Entity::EAP::JobRun &run) {
+
+        try {
+            const auto collection = Database::instance().collection(JOB_RUN_COLLECTION);
+
+            // The portable half of retention, for a backend without a TTL monitor. One indexed
+            // delete per job start, which is a few a day.
+            std::ignore = collection.delete_many(make_document(kvp("expiresAt", make_document(kvp("$lt", jobRunDate(std::chrono::system_clock::now()))))));
+
+            // An earlier run of this slot still open: its end was never reported - a worker that
+            // went away mid-run, a report that was lost. The slot cannot run two processes, so it
+            // ended no later than this one started.
+            std::ignore = collection.update_many(
+                    make_document(kvp("instanceId", run.instanceId),
+                                  kvp("endedAt", make_document(kvp("$exists", false))),
+                                  kvp("startedAt", make_document(kvp("$ne", jobRunDate(run.startedAt))))),
+                    make_document(kvp("$set", make_document(kvp("state", "LOST"),
+                                                            kvp("exit", "its end was never reported"),
+                                                            kvp("endedAt", jobRunDate(run.startedAt))))));
+
+            // Inserted once: a repeated report of the same start matches and changes nothing. The
+            // two filter fields are left out of $setOnInsert, which an upsert copies in already.
+            bsoncxx::builder::basic::document onInsert;
+            for (const auto &field: run.toDocument().view()) {
+                if (field.key() == "instanceId" || field.key() == "startedAt") continue;
+                onInsert.append(kvp(field.key(), field.get_value()));
+            }
+            mongocxx::options::update opts;
+            opts.upsert(true);
+            const auto result = collection.update_one(make_document(kvp("instanceId", run.instanceId), kvp("startedAt", jobRunDate(run.startedAt))),
+                                                      make_document(kvp("$setOnInsert", onInsert.extract())), opts);
+            return result.has_value();
+
+        } catch (const std::exception &e) {
+            log_error << "Start job run failed, instanceId: " << run.instanceId << ", error: " << e.what();
+        }
+        return false;
+    }
+
+    bool MongoEapRepository::finishJobRun(const std::string &instanceId, const std::string &state, const std::string &exit,
+                                          const std::chrono::system_clock::time_point endedAt) {
+
+        try {
+            const auto collection = Database::instance().collection(JOB_RUN_COLLECTION);
+            const auto open = make_document(kvp("instanceId", instanceId), kvp("endedAt", make_document(kvp("$exists", false))));
+
+            // The newest open one, found first and then closed by its id: the startJobRun() above
+            // leaves at most one, but "at most" is a database's promise only while every writer
+            // went through it.
+            mongocxx::options::find opts;
+            opts.sort(make_document(kvp("startedAt", -1)));
+            opts.limit(1);
+            for (const auto &document: collection.find(open.view(), opts)) {
+                const auto id = document["_id"].get_oid().value;
+                const auto result = collection.update_one(
+                        make_document(kvp("_id", id), kvp("endedAt", make_document(kvp("$exists", false)))),
+                        make_document(kvp("$set", make_document(kvp("state", state), kvp("exit", exit), kvp("endedAt", jobRunDate(endedAt))))));
+                return result.has_value() && result->matched_count() > 0;
+            }
+
+        } catch (const std::exception &e) {
+            log_error << "Finish job run failed, instanceId: " << instanceId << ", error: " << e.what();
+        }
+        return false;
+    }
+
+    std::vector<Entity::EAP::JobRun> MongoEapRepository::listJobRuns(const std::string &accountId, const std::string &nameSpace,
+                                                                     const std::string &applicationId, const long pageSize,
+                                                                     const long pageIndex) const {
+
+        std::vector<Entity::EAP::JobRun> runs;
+        try {
+            const auto collection = Database::instance().collection(JOB_RUN_COLLECTION);
+            mongocxx::options::find opts;
+            opts.sort(make_document(kvp("startedAt", -1)));
+            if (pageSize > 0) {
+                opts.limit(pageSize);
+                opts.skip(std::max(0L, pageIndex) * pageSize);
+            }
+            for (const auto &document: collection.find(jobRunFilter(accountId, nameSpace, applicationId).view(), opts)) {
+                runs.push_back(Entity::EAP::JobRun::fromDocument(document));
+            }
+        } catch (const std::exception &e) {
+            log_error << "List job runs failed, applicationId: " << applicationId << ", error: " << e.what();
+        }
+        return runs;
+    }
+
+    long MongoEapRepository::countJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) const {
+
+        try {
+            return Database::instance().collection(JOB_RUN_COLLECTION).count_documents(jobRunFilter(accountId, nameSpace, applicationId).view());
+        } catch (const std::exception &e) {
+            log_error << "Count job runs failed, applicationId: " << applicationId << ", error: " << e.what();
+        }
+        return 0;
+    }
+
+    long MongoEapRepository::deleteJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) {
+
+        try {
+            const auto result = Database::instance().collection(JOB_RUN_COLLECTION).delete_many(jobRunFilter(accountId, nameSpace, applicationId).view());
+            return result.has_value() ? result->deleted_count() : 0;
+        } catch (const std::exception &e) {
+            log_error << "Delete job runs failed, applicationId: " << applicationId << ", error: " << e.what();
+        }
+        return 0;
     }
 
 }// namespace Euclid::Database

@@ -1,0 +1,102 @@
+.TH EUCLID-CLI-EAP-LIST-JOB-RUNS 1 "December 2026" "euclid-cli" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eap-list-job-runs \- list when a job ran, how long it took and how it ended
+.SH SYNOPSIS
+.B euclid-cli eap list-job-runs
+.BR \-\-application\-id | \-n
+.I NAME
+.RB [ \-\-page\-size | \-s
+.IR N ]
+.RB [ \-\-page\-index | \-i
+.IR N ]
+.SH DESCRIPTION
+Lists the runs of a
+.B JOB
+application, newest first. A run is one process: from the moment the
+worker started it to the moment it ended. Each row carries
+.IR startedAt ,
+.I endedAt
+(absent while the process is still running),
+.I elapsedMs
+(the time so far, for one that is still running), the
+.I node
+and
+.I host
+it ran on, its
+.IR pid ,
+and
+.I state
+with
+.IR exit ,
+the worker's own words for how the process ended.
+.PP
+The states are:
+.TP
+.B RUNNING
+Started, and not yet reported ended.
+.TP
+.B COMPLETED
+Exited with code 0.
+.TP
+.B CRASHED
+Exited with another code, or was killed by a signal.
+.TP
+.B OOM_KILLED
+Killed by the kernel for exceeding its memory limit.
+.TP
+.B STOPPED
+Stopped on request, for example by
+.BR euclid-cli-eap-stop-application (1).
+.TP
+.B LOST
+Its end was never reported: the same slot reported a new start first,
+for instance after the worker running it went away. Its
+.I endedAt
+is that new start, the latest it can have ended.
+.PP
+A job that fails is started again in the same slot after a backoff, and
+each attempt is a row of its own, so a run that needed three tries shows
+two failures and a success under the same
+.IR instanceId .
+.PP
+Runs are kept for
+.I euclid.modules.eap.job-history-retention-days
+(90 by default) and removed with the application. A
+.B PROCESS
+application keeps no run history; the answer's
+.I type
+says which kind the application is.
+.SH OPTIONS
+.TP
+.BR \-n ", " \-\-application\-id " " \fINAME\fR
+Name of the application. Required.
+.TP
+.BR \-s ", " \-\-page\-size " " \fIN\fR
+Runs per page; 50 by default, 0 for every run.
+.TP
+.BR \-i ", " \-\-page\-index " " \fIN\fR
+Zero-based page; 0 by default.
+.SH EXIT STATUS
+.TP
+.B 0
+The runs are printed as JSON, with
+.I total
+counting every run on record.
+.TP
+.B 1
+Missing/invalid arguments, the caller is not an authenticated
+administrator, or no application of that name exists.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli eap list-job-runs --application-id golden-record-daily-publish-gesamt-katalog
+
+# start, state and minutes of the last ten runs
+euclid-cli eap list-job-runs -n nightly-export -s 10 |
+  jq -r '.runs[] | [.startedAt, .state, (.elapsedMs/60000|floor)] | @tsv'
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eap (1),
+.BR euclid-cli-eap-create-application (1),
+.BR euclid-cli-eap-get-application (1)

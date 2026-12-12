@@ -100,7 +100,7 @@ namespace Euclid::Core {
                 "eam:user-group-add-user",
                 "eam:user-group-remove-user",
 
-                // eap - 37 actions
+                // eap - 38 actions
                 "eap:acquire-egress-permit",
                 "eap:apply-infrastructure",
                 "eap:apply-platform",
@@ -119,6 +119,7 @@ namespace Euclid::Core {
                 "eap:issue-instance-credentials",
                 "eap:list-applications",
                 "eap:list-egress-sites",
+                "eap:list-job-runs",
                 "eap:list-nodes",
                 "eap:list-platforms",
                 "eap:plan-infrastructure",

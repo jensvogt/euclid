@@ -164,6 +164,7 @@ namespace Euclid::CLI {
                 {"get-application", "Show one application's definition"},
                 {"get-node", "Show one worker node's registration"},
                 {"list-egress-sites", "List each application's outside sites, egress limits and how they stand"},
+                {"list-job-runs", "List when a job ran, how long it took and how it ended"},
                 {"list-applications", "List the defined applications and how many instances are running"},
                 {"list-nodes", "List the registered worker nodes and whether they are live"},
                 {"redeploy-application", "Deploy a new build of an application from a local file"},
@@ -211,6 +212,7 @@ namespace Euclid::CLI {
         if (action == "redeploy-application") return redeployApplication(args);
         if (action == "list-applications") return listApplications(args);
         if (action == "get-application") return getApplication(args);
+        if (action == "list-job-runs") return listJobRuns(args);
         if (action == "delete-application") return deleteApplication(args);
         if (action == "start-application") return setState(args, true);
         if (action == "stop-application") return setState(args, false);
@@ -1090,6 +1092,50 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("eap", "get-application", boost::json::object{{"applicationId", vm["application-id"].as<std::string>()}});
             if (!response.IsSuccess()) {
                 std::cerr << "error: get-application failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EapCli::listJobRuns(const std::vector<std::string> &args) const {
+        po::options_description desc("list a job's runs");
+        desc.add_options()
+                ("application-id,n", po::value<std::string>()->required(), "name of the JOB application")
+                ("page-size,s", po::value<long>()->default_value(50), "runs per page; 0 lists every run")
+                ("page-index,i", po::value<long>()->default_value(0), "zero-based page");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eap", "list-job-runs", "--application-id <name> [--page-size <n>] [--page-index <n>]",
+                                   "Lists the runs of a JOB application, newest first: when each process started and ended, "
+                                   "elapsedMs, the node it ran on, and how it ended - COMPLETED, CRASHED, OOM_KILLED, STOPPED, "
+                                   "LOST (its end was never reported), or RUNNING with the time so far. A run that failed and was "
+                                   "retried shows one row per attempt. Runs are kept for euclid.modules.eap.job-history-retention-days "
+                                   "(90 by default); a PROCESS application keeps none.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eap", "list-job-runs",
+                                                      boost::json::object{{"applicationId", vm["application-id"].as<std::string>()},
+                                                                          {"pageSize", vm["page-size"].as<long>()},
+                                                                          {"pageIndex", vm["page-index"].as<long>()}});
+            if (!response.IsSuccess()) {
+                std::cerr << "error: list-job-runs failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);

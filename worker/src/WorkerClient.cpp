@@ -1056,12 +1056,13 @@ namespace Euclid::Worker {
         std::ignore = releaseCgroup(found->second, false).said;
 
         log_info << "Stopped instance " << running.instanceId;
-        report(found->second.assignment, -1, 0, "STOPPED");
+        report(found->second.assignment, -1, 0, "STOPPED", {}, "stopped on request");
         _instances.erase(found);
     }
 
     void WorkerClient::report(const Reconciler::Assignment &assignment, const int pid, const int httpPort,
-                              const std::string &state, const std::chrono::system_clock::time_point startedAt) const {
+                              const std::string &state, const std::chrono::system_clock::time_point startedAt,
+                              const std::string &exit) const {
 
         boost::json::object body{{"node", _options.nodeName},
                                  {"instanceId", assignment.instanceId},
@@ -1079,6 +1080,10 @@ namespace Euclid::Worker {
         // restart, a crash - and reading uptime off it showed a pool restarted three hours ago as
         // up for eleven. Sent only with a start; any other report means there is no process.
         if (startedAt.time_since_epoch().count() != 0) body["startedAt"] = Core::DateTimeUtils::ToISO8601(startedAt);
+
+        // How it ended, for a job's run history. Left out rather than sent empty, so a master
+        // that predates it sees the report it always did.
+        if (!exit.empty()) body["exit"] = exit;
 
         const auto response = post("eap", "report-node-instance", body);
 
@@ -1221,7 +1226,7 @@ namespace Euclid::Worker {
                 log_info << "Job " << it->first << " finished, application: " << it->second.assignment.applicationId
                          << ", " << how << ", ran for " << ranFor.count() << "s";
 
-                report(it->second.assignment, -1, 0, "COMPLETED");
+                report(it->second.assignment, -1, 0, "COMPLETED", {}, how);
                 _crashes.erase(it->first);
                 it = _instances.erase(it);
                 continue;
@@ -1256,7 +1261,7 @@ namespace Euclid::Worker {
             }
             _crashes[it->first] = crash;
 
-            report(it->second.assignment, -1, 0, oomKilled ? "OOM_KILLED" : "CRASHED");
+            report(it->second.assignment, -1, 0, oomKilled ? "OOM_KILLED" : "CRASHED", {}, how);
             it = _instances.erase(it);
         }
 

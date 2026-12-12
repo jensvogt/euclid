@@ -195,7 +195,32 @@ namespace Euclid::Database {
 
         bool deleteNode(const std::string &accountId, const std::string &name) override;
 
+        // ── Job history ─────────────────────────────────────────────────────────────────────────
+
+        bool startJobRun(const Entity::EAP::JobRun &run) override;
+
+        bool finishJobRun(const std::string &instanceId, const std::string &state, const std::string &exit,
+                          std::chrono::system_clock::time_point endedAt) override;
+
+        [[nodiscard]]
+        std::vector<Entity::EAP::JobRun> listJobRuns(const std::string &accountId, const std::string &nameSpace,
+                                                     const std::string &applicationId, long pageSize, long pageIndex) const override;
+
+        [[nodiscard]]
+        long countJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) const override;
+
+        long deleteJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) override;
+
     private:
+
+        /**
+         * @brief Collection name for job runs.
+         *
+         * @par
+         * Its own collection, expired by a TTL index on expiresAt: a nightly job adds a row a day
+         * for ever, which on the application document would grow it without bound.
+         */
+        static constexpr auto JOB_RUN_COLLECTION = "eap_job_run";
 
         /**
          * @brief The filter that picks exactly one node.

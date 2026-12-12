@@ -16,6 +16,7 @@
 
 // Euclid includes
 #include <euclid/database/entity/eap/Application.h>
+#include <euclid/database/entity/eap/JobRun.h>
 #include <euclid/database/entity/eap/Node.h>
 #include <euclid/database/MatchType.h>
 
@@ -212,6 +213,15 @@ namespace Euclid::Database {
                                           const std::string &applicationId, long memoryLimitMb, double cpuLimit) = 0;
 
         /**
+         * @brief Rewrites the ERNs applications refer to, for a resource that changed its ERN - a renamed
+         * bucket. Only the fields that hold ERNs are written; "modified" is not, since an application whose modification date moves is restarted, and an ERN that names the same bucket under a new name is not a reason to restart anything.
+         *
+         * @param rewrite given one ERN, returns what it becomes, or std::nullopt to leave it.
+         * @return how many applications were changed.
+         */
+        virtual long repointApplicationResources(const std::function<std::optional<std::string>(const std::string &)> &rewrite) = 0;
+
+        /**
          * @brief Records the resources an application's declaration created.
          *
          * @par
@@ -227,15 +237,6 @@ namespace Euclid::Database {
          * @param infrastructure ERNs of what it now owns
          * @return true if an application of that name was changed
          */
-        /**
-         * @brief Rewrites the ERNs applications refer to, for a resource that changed its ERN - a renamed
-         * bucket. Only the fields that hold ERNs are written; "modified" is not, since an application whose modification date moves is restarted, and an ERN that names the same bucket under a new name is not a reason to restart anything.
-         *
-         * @param rewrite given one ERN, returns what it becomes, or std::nullopt to leave it.
-         * @return how many applications were changed.
-         */
-        virtual long repointApplicationResources(const std::function<std::optional<std::string>(const std::string &)> &rewrite) = 0;
-
         virtual bool setApplicationInfrastructure(const std::string &accountId, const std::string &nameSpace,
                                                   const std::string &applicationId,
                                                   const std::vector<std::string> &infrastructure) = 0;
@@ -362,6 +363,56 @@ namespace Euclid::Database {
          * running. See worker-nodes.md §5.
          */
         virtual bool deleteNode(const std::string &accountId, const std::string &name) = 0;
+
+        // ── Job history ─────────────────────────────────────────────────────────────────────────
+
+        /**
+         * @brief Records the start of one job process.
+         *
+         * @par
+         * Idempotent on (instanceId, startedAt): a start reported twice is one run. A run of the
+         * same slot that is still open is closed as LOST first, at this start - the slot cannot
+         * have two processes, so its end was never reported and this is the latest it can have been.
+         *
+         * @param run the run, with startedAt, instanceId and the application set
+         * @return true if it was written
+         */
+        virtual bool startJobRun(const Entity::EAP::JobRun &run) = 0;
+
+        /**
+         * @brief Closes the open run of a slot: the newest one without an end.
+         *
+         * @param instanceId the slot
+         * @param state      how it ended - see Entity::EAP::JobRun::state
+         * @param exit       the worker's words for it, possibly empty
+         * @param endedAt    when
+         * @return false if the slot had no open run (one that started before history was kept)
+         */
+        virtual bool finishJobRun(const std::string &instanceId, const std::string &state, const std::string &exit,
+                                  std::chrono::system_clock::time_point endedAt) = 0;
+
+        /**
+         * @brief One page of an application's runs, newest first.
+         *
+         * @param pageSize  rows per page; 0 or less is every row
+         * @param pageIndex zero-based page
+         */
+        [[nodiscard]]
+        virtual std::vector<Entity::EAP::JobRun> listJobRuns(const std::string &accountId, const std::string &nameSpace,
+                                                             const std::string &applicationId, long pageSize, long pageIndex) const = 0;
+
+        /**
+         * @brief How many runs an application has on record.
+         */
+        [[nodiscard]]
+        virtual long countJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) const = 0;
+
+        /**
+         * @brief Removes an application's runs, for when the application itself is deleted.
+         *
+         * @return how many were removed
+         */
+        virtual long deleteJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) = 0;
     };
 
 }// namespace Euclid::Database

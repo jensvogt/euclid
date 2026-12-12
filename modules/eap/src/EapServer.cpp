@@ -2551,6 +2551,70 @@ namespace Euclid::EAP {
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(toJson(stored)));
     }
 
+    // How long a job's run history is kept. Ninety days by default: long enough to compare
+    // this month's nightly runtime with last month's, short enough that a job every minute
+    // stays at some hundred thousand rows.
+    static std::chrono::hours jobHistoryRetention() {
+        return std::chrono::hours{24 * std::max(1L, Core::Configuration::instance().getOr<long>("euclid.modules.eap.job-history-retention-days", 90))};
+    }
+
+    static boost::json::object jobRunToJson(const Database::Entity::EAP::JobRun &run, const std::chrono::system_clock::time_point now) {
+        boost::json::object out{{"instanceId", run.instanceId},
+                                {"node", run.node},
+                                {"host", run.host},
+                                {"pid", run.pid},
+                                {"state", run.state},
+                                {"startedAt", Core::DateTimeUtils::ToISO8601(run.startedAt)},
+                                {"elapsedMs", run.elapsedMs(now)}};
+        // Absent while it runs, rather than an empty string a client would have to know means
+        // "not yet"; elapsedMs is then the time it has been running so far.
+        if (run.endedAt.has_value()) out["endedAt"] = Core::DateTimeUtils::ToISO8601(*run.endedAt);
+        if (!run.exit.empty()) out["exit"] = run.exit;
+        return out;
+    }
+
+    // When a job ran, how long it took and how it ended - one row per process, newest first. See
+    // Database::Entity::EAP::JobRun.
+    static response<string_body> handleListJobRuns(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "list-job-runs");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EapServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EapServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto applicationId = stringField(obj, "applicationId");
+        if (applicationId.empty()) return EapServer::ErrorResponse(req, status::bad_request, "applicationId is required");
+        const auto ns = std::string(req["x-euclid-namespace"]);
+
+        const auto repo = Database::RepositoryFactory::instance().eapRepository();
+        const auto application = repo->findApplicationByApplicationId(auth.user->accountId, ns, applicationId);
+        if (!application.has_value()) {
+            return EapServer::ErrorResponse(req, status::not_found, "Application not found: " + applicationId);
+        }
+
+        const auto pageSize = obj.contains("pageSize") && obj.at("pageSize").is_number() ? obj.at("pageSize").to_number<long>() : 50L;
+        const auto pageIndex = obj.contains("pageIndex") && obj.at("pageIndex").is_number() ? obj.at("pageIndex").to_number<long>() : 0L;
+
+        const auto now = std::chrono::system_clock::now();
+        boost::json::array runs;
+        for (const auto &run: repo->listJobRuns(auth.user->accountId, ns, applicationId, pageSize, pageIndex)) {
+            runs.push_back(jobRunToJson(run, now));
+        }
+
+        // The type is said, so that an empty history for a PROCESS reads as "not kept for this
+        // kind of application" rather than "never ran".
+        return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
+                                                                {"applicationId", applicationId},
+                                                                {"type", Database::Entity::EAP::ApplicationTypeToString(application->type)},
+                                                                {"runs", runs},
+                                                                {"total", repo->countJobRuns(auth.user->accountId, ns, applicationId)}}));
+    }
+
     static response<string_body> handleListApplications(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "list-applications");
@@ -2627,6 +2691,12 @@ namespace Euclid::EAP {
         const auto application = repo->findApplicationByApplicationId(auth.user->accountId, ns, applicationId);
         repo->deleteApplication(auth.user->accountId, ns, applicationId);
         log_info << "EAP deleted application, applicationId: " << applicationId;
+
+        // Its run history with it: an application created again under the same id is a new one,
+        // and should not inherit the runs of the one before.
+        if (const auto removed = repo->deleteJobRuns(auth.user->accountId, ns, applicationId); removed > 0) {
+            log_info << "EAP deleted job runs, applicationId: " << applicationId << ", runs: " << removed;
+        }
 
         // The principal goes with the application it was made for - a credential outliving the
         // thing it was issued to is exactly the orphan this arrangement exists to avoid. A user
@@ -2850,6 +2920,7 @@ namespace Euclid::EAP {
         std::chrono::seconds leasePeriod() {
             return std::chrono::seconds{std::max(1L, Core::Configuration::instance().getOr<long>("euclid.modules.eap.node-lease-seconds", 45))};
         }
+
 
         // The node a worker is calling about, checked against who is calling.
         //
@@ -3285,7 +3356,7 @@ namespace Euclid::EAP {
                         // What an exit means on the far end: a JOB that exits 0 has finished and
                         // is not restarted, a PROCESS that exits has crashed. See
                         // Reconciler::Assignment::type.
-                        {"type", ApplicationTypeToString(application->type)},
+                        {"type", Database::Entity::EAP::ApplicationTypeToString(application->type)},
                         // The application's own command, which overrides the runtime's
                         // interpreter on a node exactly as it does on the manager.
                         {"command", application->command},
@@ -3354,10 +3425,10 @@ namespace Euclid::EAP {
         // A worker too old to send it reports a start just the same, so now - the report follows
         // the spawn by moments - is closer to the truth than leaving the previous process's start
         // standing, or none at all.
-        std::chrono::system_clock::time_point started{};
+        std::chrono::system_clock::time_point startedAt{};
         if (state == Database::Entity::ModuleState::RUNNING) {
             const auto reported = stringField(obj, "startedAt");
-            started = reported.empty() ? std::chrono::system_clock::now() : Core::DateTimeUtils::FromISO8601(reported);
+            startedAt = reported.empty() ? std::chrono::system_clock::now() : Core::DateTimeUtils::FromISO8601(reported);
         }
 
         const auto modules = Database::RepositoryFactory::instance().emmRepository();
@@ -3365,7 +3436,7 @@ namespace Euclid::EAP {
                                              stringField(obj, "host"),
                                              obj.contains("pid") ? static_cast<int>(obj.at("pid").to_number<long>()) : -1,
                                              obj.contains("httpPort") ? static_cast<int>(obj.at("httpPort").to_number<long>()) : 0,
-                                             state, started)) {
+                                             state, startedAt)) {
             // Refused rather than silently dropped: a worker reporting on a slot that is not its
             // own is a worker whose lease lapsed and whose work was re-placed, and it needs to
             // learn that from the answer rather than carry on.
@@ -3380,10 +3451,49 @@ namespace Euclid::EAP {
         //
         // An OOM kill the worker has given up on is counted too, although it is not started again:
         // it is the case somebody most needs to hear about.
-        if (state == Database::Entity::ModuleState::CRASHED || state == Database::Entity::ModuleState::OOM_KILLED) {
-            const auto application = Database::RepositoryFactory::instance().eapRepository()->findApplicationByRuntimeName(runtimeName);
+        const auto stateName = stringField(obj, "state", "RUNNING");
+        const bool crashed = state == Database::Entity::ModuleState::CRASHED || state == Database::Entity::ModuleState::OOM_KILLED;
+        const bool started = state == Database::Entity::ModuleState::RUNNING;
+        const bool ended = Database::Entity::EAP::EndsJobRun(stateName);
+        if (!crashed && !started && !ended) return EapServer::JsonResponse(req, status::ok);
+
+        // Looked up once for both uses below, and only for a report that needs it: a start or an
+        // end, a handful a minute, never the heartbeat.
+        const auto eap = Database::RepositoryFactory::instance().eapRepository();
+        const auto application = eap->findApplicationByRuntimeName(runtimeName);
+
+        if (crashed) {
             Core::Monitoring::MetricEventBus::instance().sigMetricRate("instance-restarts", "application",
                                                                        application.has_value() ? application->applicationId : runtimeName);
+        }
+
+        // A job's run history: the start opens a row, the end closes it. Only for a JOB - a
+        // service's starts and stops are its uptime, which the instance record already says, and
+        // a row per restart of every pool would be a log nobody asked for.
+        //
+        // Never a reason to refuse the report: the slot's state is written above, and a history
+        // row that could not be is said in the log and lost.
+        if (application.has_value() && application->type == Database::Entity::EAP::ApplicationType::JOB) {
+            if (started) {
+                Database::Entity::EAP::JobRun run;
+                run.accountId = application->accountId;
+                run.nameSpace = application->nameSpace;
+                run.applicationId = application->applicationId;
+                run.runtimeName = runtimeName;
+                run.instanceId = instanceId;
+                run.node = claim.node->name;
+                run.host = stringField(obj, "host");
+                run.pid = obj.contains("pid") ? obj.at("pid").to_number<long>() : -1;
+                run.startedAt = startedAt;
+                run.expiresAt = startedAt + jobHistoryRetention();
+                if (!eap->startJobRun(run)) {
+                    log_warning << "EAP could not record a job run, applicationId: " << application->applicationId << ", instanceId: " << instanceId;
+                }
+            } else if (ended) {
+                // No open row is ordinary for a run that started before history was kept, and
+                // for the STOPPED a worker sends when it lets go of a slot whose job had finished.
+                std::ignore = eap->finishJobRun(instanceId, stateName, stringField(obj, "exit"), std::chrono::system_clock::now());
+            }
         }
 
         return EapServer::JsonResponse(req, status::ok);
@@ -4170,6 +4280,7 @@ namespace Euclid::EAP {
         if (action == "redeploy-application") return handleRedeployApplication(req);
         if (action == "list-applications") return handleListApplications(req);
         if (action == "get-application") return handleGetApplication(req);
+        if (action == "list-job-runs") return handleListJobRuns(req);
         if (action == "delete-application") return handleDeleteApplication(req);
         if (action == "start-application") return handleSetState(req, ApplicationState::RUNNING);
         if (action == "stop-application") return handleSetState(req, ApplicationState::STOPPED);
