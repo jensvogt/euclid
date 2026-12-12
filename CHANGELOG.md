@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.21](https://github.com/jensvogt/euclid/compare/2.4.20...v2.4.21) (2026-12-12)
+
+
+### Bug Fixes
+
+* synchronize job state during worker startup ([83e8c26](https://github.com/jensvogt/euclid/commit/83e8c26c20df42097b3251a593607388f8f045c2))
+
 ## [2.4.20](https://github.com/jensvogt/euclid/compare/v2.4.19...v2.4.20) (2026-12-12)
 
 
