@@ -7,10 +7,13 @@
 //
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <optional>
 #include <tuple>
 
 #include <bsoncxx/builder/basic/array.hpp>
+#include <bsoncxx/oid.hpp>
 #include <bsoncxx/types.hpp>
 #include <euclid/database/repository/eap/MongoEapRepository.h>
 #include <euclid/database/MatchType.h>
@@ -557,6 +560,15 @@ namespace Euclid::Database {
             return make_document(kvp("accountId", accountId), kvp("namespace", nameSpace), kvp("applicationId", applicationId));
         }
 
+        // A runId as an object id, or nothing when it is not one: bsoncxx::oid throws on anything
+        // but 24 hex digits, and a typo is "no such run", not a server error.
+        std::optional<bsoncxx::oid> jobRunId(const std::string &runId) {
+            if (runId.size() != 24 || !std::ranges::all_of(runId, [](const unsigned char c) { return std::isxdigit(c) != 0; })) {
+                return std::nullopt;
+            }
+            return bsoncxx::oid{runId};
+        }
+
     }// namespace
 
     bool MongoEapRepository::startJobRun(const Entity::EAP::JobRun &run) {
@@ -673,6 +685,55 @@ namespace Euclid::Database {
             log_error << "Delete job runs failed, applicationId: " << applicationId << ", error: " << e.what();
         }
         return 0;
+    }
+
+    long MongoEapRepository::deleteEndedJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) {
+
+        try {
+            // Ended is "has an endedAt", the same test finishJobRun() uses for open, so a row is
+            // either kept here or closable there - never neither.
+            const auto filter = make_document(kvp("accountId", accountId), kvp("namespace", nameSpace), kvp("applicationId", applicationId),
+                                              kvp("endedAt", make_document(kvp("$exists", true))));
+            const auto result = Database::instance().collection(JOB_RUN_COLLECTION).delete_many(filter.view());
+            return result.has_value() ? result->deleted_count() : 0;
+        } catch (const std::exception &e) {
+            log_error << "Delete ended job runs failed, applicationId: " << applicationId << ", error: " << e.what();
+        }
+        return 0;
+    }
+
+    std::optional<Entity::EAP::JobRun> MongoEapRepository::findJobRun(const std::string &accountId, const std::string &nameSpace,
+                                                                      const std::string &applicationId, const std::string &runId) const {
+
+        const auto id = jobRunId(runId);
+        if (!id.has_value()) return std::nullopt;
+
+        try {
+            const auto filter = make_document(kvp("_id", *id), kvp("accountId", accountId), kvp("namespace", nameSpace), kvp("applicationId", applicationId));
+            if (const auto document = Database::instance().collection(JOB_RUN_COLLECTION).find_one(filter.view()); document.has_value()) {
+                return Entity::EAP::JobRun::fromDocument(document->view());
+            }
+        } catch (const std::exception &e) {
+            log_error << "Find job run failed, applicationId: " << applicationId << ", runId: " << runId << ", error: " << e.what();
+        }
+        return std::nullopt;
+    }
+
+    bool MongoEapRepository::deleteEndedJobRun(const std::string &accountId, const std::string &nameSpace,
+                                               const std::string &applicationId, const std::string &runId) {
+
+        const auto id = jobRunId(runId);
+        if (!id.has_value()) return false;
+
+        try {
+            const auto filter = make_document(kvp("_id", *id), kvp("accountId", accountId), kvp("namespace", nameSpace), kvp("applicationId", applicationId),
+                                              kvp("endedAt", make_document(kvp("$exists", true))));
+            const auto result = Database::instance().collection(JOB_RUN_COLLECTION).delete_one(filter.view());
+            return result.has_value() && result->deleted_count() > 0;
+        } catch (const std::exception &e) {
+            log_error << "Delete job run failed, applicationId: " << applicationId << ", runId: " << runId << ", error: " << e.what();
+        }
+        return false;
     }
 
 }// namespace Euclid::Database

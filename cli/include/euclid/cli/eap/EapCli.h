@@ -160,6 +160,24 @@ namespace Euclid::CLI {
         int listJobRuns(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Removes a JOB application's run history.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int clearJobHistory(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Removes one run from a JOB application's history.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int deleteJobRun(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Deletes an application, stopping it if it is running.
          *
          * @param args command line arguments

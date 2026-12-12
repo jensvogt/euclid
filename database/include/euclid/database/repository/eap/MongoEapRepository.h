@@ -211,6 +211,15 @@ namespace Euclid::Database {
 
         long deleteJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) override;
 
+        long deleteEndedJobRuns(const std::string &accountId, const std::string &nameSpace, const std::string &applicationId) override;
+
+        [[nodiscard]]
+        std::optional<Entity::EAP::JobRun> findJobRun(const std::string &accountId, const std::string &nameSpace,
+                                                      const std::string &applicationId, const std::string &runId) const override;
+
+        bool deleteEndedJobRun(const std::string &accountId, const std::string &nameSpace,
+                               const std::string &applicationId, const std::string &runId) override;
+
     private:
 
         /**

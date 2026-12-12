@@ -4,6 +4,7 @@ euclid-cli-eap-list-applications \- list the defined applications and their stat
 .SH SYNOPSIS
 .B euclid-cli eap list-applications
 [\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
+[\fB\-\-type\fR|\fB\-t\fR \fBJOB\fR|\fBPROCESS\fR]
 .SH DESCRIPTION
 Lists the defined applications: runtime, artifact, autoscaler bounds, the
 identity each runs as, the state it
@@ -27,6 +28,11 @@ instances is one to look for in the Euclid log.
 .TP
 .BR \-p ", " \-\-prefix " " \fIPREFIX\fR
 Only list applications whose ID starts with this.
+.TP
+.BR \-t ", " \-\-type " " \fBJOB\fR|\fBPROCESS\fR
+Only list applications of this type: JOBs, which run to completion by hand
+or on a schedule, or PROCESSes, which are kept running. Case does not
+matter. Any other value is refused. Without it, both are listed.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -40,6 +46,7 @@ not be sent.
 .nf
 euclid-cli eap list-applications
 euclid-cli eap list-applications --prefix inbox
+euclid-cli eap list-applications --type JOB
 .fi
 .RE
 .SH SEE ALSO

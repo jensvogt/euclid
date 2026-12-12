@@ -2559,7 +2559,10 @@ namespace Euclid::EAP {
     }
 
     static boost::json::object jobRunToJson(const Database::Entity::EAP::JobRun &run, const std::chrono::system_clock::time_point now) {
-        boost::json::object out{{"instanceId", run.instanceId},
+        // runId first: it is what delete-job-run takes, and the only field that names one row -
+        // a failed job's retries share their instanceId.
+        boost::json::object out{{"runId", run.oid},
+                                {"instanceId", run.instanceId},
                                 {"node", run.node},
                                 {"host", run.host},
                                 {"pid", run.pid},
@@ -2615,6 +2618,82 @@ namespace Euclid::EAP {
                                                                 {"total", repo->countJobRuns(auth.user->accountId, ns, applicationId)}}));
     }
 
+    // Removes an application's run history: every run that has ended. A run still RUNNING is
+    // kept, so its end, when the worker reports it, still has a row to close. The definition is
+    // untouched.
+    static response<string_body> handleClearJobHistory(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "clear-job-history");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EapServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EapServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+
+        const auto applicationId = stringField(jv.as_object(), "applicationId");
+        if (applicationId.empty()) return EapServer::ErrorResponse(req, status::bad_request, "applicationId is required");
+        const auto ns = std::string(req["x-euclid-namespace"]);
+
+        const auto repo = Database::RepositoryFactory::instance().eapRepository();
+        if (!repo->findApplicationByApplicationId(auth.user->accountId, ns, applicationId).has_value()) {
+            return EapServer::ErrorResponse(req, status::not_found, "Application not found: " + applicationId);
+        }
+
+        const auto removed = repo->deleteEndedJobRuns(auth.user->accountId, ns, applicationId);
+        log_info << "Job history cleared, application: " << applicationId << ", runs: " << removed;
+
+        return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
+                                                                {"applicationId", applicationId},
+                                                                {"removed", removed}}));
+    }
+
+    // Removes one run from an application's history, by the runId list-job-runs shows. A run
+    // still RUNNING is refused, as clear-job-history keeps one: its end would have no row to close.
+    static response<string_body> handleDeleteJobRun(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "delete-job-run");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EapServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EapServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+
+        const auto applicationId = stringField(jv.as_object(), "applicationId");
+        const auto runId = stringField(jv.as_object(), "runId");
+        if (applicationId.empty()) return EapServer::ErrorResponse(req, status::bad_request, "applicationId is required");
+        if (runId.empty()) return EapServer::ErrorResponse(req, status::bad_request, "runId is required");
+        const auto ns = std::string(req["x-euclid-namespace"]);
+
+        const auto repo = Database::RepositoryFactory::instance().eapRepository();
+        if (!repo->findApplicationByApplicationId(auth.user->accountId, ns, applicationId).has_value()) {
+            return EapServer::ErrorResponse(req, status::not_found, "Application not found: " + applicationId);
+        }
+
+        const auto run = repo->findJobRun(auth.user->accountId, ns, applicationId, runId);
+        if (!run.has_value()) {
+            return EapServer::ErrorResponse(req, status::not_found, "Job run not found: " + runId + " of " + applicationId);
+        }
+        if (!run->endedAt.has_value()) {
+            return EapServer::ErrorResponse(req, status::conflict, "Job run " + runId + " is still running; it can be deleted once it has ended");
+        }
+
+        // The run can end between the look and the delete only in the direction that makes it
+        // deletable; one that is gone by now was deleted by somebody else, which is the same 404.
+        if (!repo->deleteEndedJobRun(auth.user->accountId, ns, applicationId, runId)) {
+            return EapServer::ErrorResponse(req, status::not_found, "Job run not found: " + runId + " of " + applicationId);
+        }
+        log_info << "Job run deleted, application: " << applicationId << ", runId: " << runId << ", state: " << run->state;
+
+        return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
+                                                                {"applicationId", applicationId},
+                                                                {"runId", runId},
+                                                                {"deleted", true}}));
+    }
+
     static response<string_body> handleListApplications(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "list-applications");
@@ -2625,14 +2704,27 @@ namespace Euclid::EAP {
         boost::json::value jv;
         if (const auto err = EapServer::ParseJsonBody(req, jv)) return *err;
 
-        std::string prefix, matchTypeName;
+        std::string prefix, matchTypeName, typeName;
         if (jv.is_object()) {
             prefix = stringField(jv.as_object(), "prefix");
             matchTypeName = stringField(jv.as_object(), "matchType");
+            typeName = stringField(jv.as_object(), "type");
         }
         Database::MatchType matchType{};
         if (const auto error = Database::ParseMatch(prefix, matchTypeName, matchType)) {
             return EapServer::ErrorResponse(req, status::bad_request, *error);
+        }
+
+        // Optional: only JOBs, or only PROCESSes. Refused when it is neither, as create-application
+        // does, so a typo is an error rather than an empty list. Compared through IsJob() so that an
+        // UNKNOWN definition lists as the PROCESS it behaves as.
+        std::optional<bool> wantJobs;
+        if (!typeName.empty()) {
+            const auto type = Database::Entity::EAP::ApplicationTypeFromString(typeName);
+            if (type == Database::Entity::EAP::ApplicationType::UNKNOWN) {
+                return EapServer::ErrorResponse(req, status::bad_request, "type must be PROCESS or JOB, not '" + typeName + "'");
+            }
+            wantJobs = Database::Entity::EAP::IsJob(type);
         }
 
         // The caller's own namespace, not the installation: every other action here resolves an
@@ -2641,6 +2733,7 @@ namespace Euclid::EAP {
         const auto ns = std::string(req["x-euclid-namespace"]);
         boost::json::array applications;
         for (const auto &application: Database::RepositoryFactory::instance().eapRepository()->listApplications(auth.user->accountId, ns, prefix, matchType)) {
+            if (wantJobs.has_value() && Database::Entity::EAP::IsJob(application.type) != *wantJobs) continue;
             applications.push_back(toJson(application));
         }
 
@@ -4281,6 +4374,8 @@ namespace Euclid::EAP {
         if (action == "list-applications") return handleListApplications(req);
         if (action == "get-application") return handleGetApplication(req);
         if (action == "list-job-runs") return handleListJobRuns(req);
+        if (action == "clear-job-history") return handleClearJobHistory(req);
+        if (action == "delete-job-run") return handleDeleteJobRun(req);
         if (action == "delete-application") return handleDeleteApplication(req);
         if (action == "start-application") return handleSetState(req, ApplicationState::RUNNING);
         if (action == "stop-application") return handleSetState(req, ApplicationState::STOPPED);

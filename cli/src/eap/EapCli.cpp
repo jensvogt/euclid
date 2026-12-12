@@ -152,20 +152,22 @@ namespace Euclid::CLI {
     const std::vector<std::pair<std::string, std::string> > &EapCli::Actions() {
         static const std::vector<std::pair<std::string, std::string> > kActions = {
                 {"apply", "Make the installation match an application's euclid/ folder: objects, settings and access"},
+                {"clear-job-history", "Remove a job's run history"},
                 {"copy-application", "Define the same application again in another namespace"},
                 {"create-application", "Define a new application from an artifact in an ESM bucket"},
                 {"delete-application", "Delete an application definition"},
                 {"delete-egress-limit", "Remove an application's egress limit for an outside site"},
                 {"delete-egress-site", "Forget an outside site of an application: its limit, bucket and slots"},
+                {"delete-job-run", "Remove one run from a job's history"},
                 {"delete-node", "Remove a worker node's registration, freeing its name"},
                 {"deploy-infrastructure", "The same as apply, under its older name"},
                 {"get-platform", "Show a platform declaration: what it owns, and the declaration last applied"},
-                {"list-platforms", "List the platform declarations of the namespace"},
                 {"get-application", "Show one application's definition"},
                 {"get-node", "Show one worker node's registration"},
                 {"list-egress-sites", "List each application's outside sites, egress limits and how they stand"},
                 {"list-job-runs", "List when a job ran, how long it took and how it ended"},
                 {"list-applications", "List the defined applications and how many instances are running"},
+                {"list-platforms", "List the platform declarations of the namespace"},
                 {"list-nodes", "List the registered worker nodes and whether they are live"},
                 {"redeploy-application", "Deploy a new build of an application from a local file"},
                 {"restart-application", "Ask the manager to start an application's instances again"},
@@ -213,6 +215,8 @@ namespace Euclid::CLI {
         if (action == "list-applications") return listApplications(args);
         if (action == "get-application") return getApplication(args);
         if (action == "list-job-runs") return listJobRuns(args);
+        if (action == "clear-job-history") return clearJobHistory(args);
+        if (action == "delete-job-run") return deleteJobRun(args);
         if (action == "delete-application") return deleteApplication(args);
         if (action == "start-application") return setState(args, true);
         if (action == "stop-application") return setState(args, false);
@@ -778,9 +782,11 @@ namespace Euclid::CLI {
         }
         const auto platform = vm.contains("platform") ? vm["platform"].as<std::string>() : std::string{};
         const auto applicationId = platform.empty() ? vm["application-id"].as<std::string>() : std::string{};
-        const auto directory = vm.contains("directory") ? vm["directory"].as<std::string>()
-                               : vm.contains("dir")     ? vm["dir"].as<std::string>()
-                                                        : std::string("euclid");
+        const auto directory = vm.contains("directory")
+                                   ? vm["directory"].as<std::string>()
+                                   : vm.contains("dir")
+                                   ? vm["dir"].as<std::string>()
+                                   : std::string("euclid");
         const auto dryRun = vm["dry-run"].as<bool>();
         const auto prune = !vm["no-prune"].as<bool>();
         const auto json = vm["json"].as<bool>();
@@ -865,8 +871,9 @@ namespace Euclid::CLI {
 
             // A dry run is an action of its own: an EAP that predates it refuses it as unknown,
             // where a flag on apply-infrastructure would be ignored and the apply done for real.
-            const auto action = !platform.empty() ? (dryRun ? "plan-platform" : "apply-platform")
-                                                  : (dryRun ? "plan-infrastructure" : "apply-infrastructure");
+            const auto action = !platform.empty()
+                                    ? (dryRun ? "plan-platform" : "apply-platform")
+                                    : (dryRun ? "plan-infrastructure" : "apply-infrastructure");
             const HttpResponse applied = client.Post("eap", action, request);
             if (!applied.IsSuccess()) {
                 std::cerr << "error: " << (dryRun ? "the folder cannot be applied" : "apply failed")
@@ -881,7 +888,7 @@ namespace Euclid::CLI {
 
             const auto nameSpace = _authentication.nameSpace.empty() ? std::string("the session's namespace") : "namespace " + _authentication.nameSpace;
             std::cout << (platform.empty() ? "Application '" + applicationId + "'" : "Platform '" + platform + "'")
-                      << " in " << nameSpace << (dryRun ? ", dry run" : "") << ":\n";
+                    << " in " << nameSpace << (dryRun ? ", dry run" : "") << ":\n";
             const auto steps = PrintPlan(applied.body);
             if (steps == 0) std::cout << "  nothing to change\n";
             if (dryRun) std::cout << "\n--dry-run: nothing was changed.\n";
@@ -1031,12 +1038,14 @@ namespace Euclid::CLI {
     int EapCli::listApplications(const std::vector<std::string> &args) const {
         po::options_description desc("list applications");
         desc.add_options()
-                ("prefix,p", po::value<std::string>(), "only list applications whose ID starts with this");
+                ("prefix,p", po::value<std::string>(), "only list applications whose ID starts with this")
+                ("type,t", po::value<std::string>(), "only list applications of this type: JOB or PROCESS");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eap", "list-applications", "[--prefix <prefix>]",
+            return PrintActionHelp("eap", "list-applications", "[--prefix <prefix>] [--type JOB|PROCESS]",
                                    "Lists the defined applications: their runtime, artifact, autoscaler bounds, the state they should "
-                                   "be in, and how many instances the manager currently has running.",
+                                   "be in, and how many instances the manager currently has running. --type narrows the list to "
+                                   "JOBs (run to completion, by hand or on a schedule) or PROCESSes (kept running).",
                                    desc);
         }
 
@@ -1051,6 +1060,12 @@ namespace Euclid::CLI {
 
         boost::json::object request;
         if (vm.contains("prefix")) request["prefix"] = vm["prefix"].as<std::string>();
+        if (vm.contains("type")) {
+            // Case-insensitive here, so "--type job" works; the server checks the value.
+            auto type = vm["type"].as<std::string>();
+            std::ranges::transform(type, type.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            request["type"] = type;
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -1136,6 +1151,83 @@ namespace Euclid::CLI {
                                                                           {"pageIndex", vm["page-index"].as<long>()}});
             if (!response.IsSuccess()) {
                 std::cerr << "error: list-job-runs failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EapCli::clearJobHistory(const std::vector<std::string> &args) const {
+        po::options_description desc("clear a job's run history");
+        desc.add_options()
+                ("application-id,n", po::value<std::string>()->required(), "name of the application");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eap", "clear-job-history", "--application-id <name>",
+                                   "Removes the application's ended runs - COMPLETED, CRASHED, OOM_KILLED, STOPPED and LOST - "
+                                   "from what list-job-runs shows. A run still RUNNING is kept, and so are the definition and "
+                                   "its schedule. Prints how many runs were removed.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eap", "clear-job-history",
+                                                      boost::json::object{{"applicationId", vm["application-id"].as<std::string>()}});
+            if (!response.IsSuccess()) {
+                std::cerr << "error: clear-job-history failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EapCli::deleteJobRun(const std::vector<std::string> &args) const {
+        po::options_description desc("delete one job run");
+        desc.add_options()
+                ("application-id,n", po::value<std::string>()->required(), "name of the application")
+                ("run-id,r", po::value<std::string>()->required(), "the run's runId, as list-job-runs shows it");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eap", "delete-job-run", "--application-id <name> --run-id <runId>",
+                                   "Removes one run from the application's history. The runId is the first field of each run "
+                                   "list-job-runs prints. A run still RUNNING is refused; delete it once it has ended.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eap", "delete-job-run",
+                                                      boost::json::object{{"applicationId", vm["application-id"].as<std::string>()},
+                                                                          {"runId", vm["run-id"].as<std::string>()}});
+            if (!response.IsSuccess()) {
+                std::cerr << "error: delete-job-run failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);
@@ -1645,9 +1737,9 @@ namespace Euclid::CLI {
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eap", action, action == "get-platform" ? "[--name <name>]" : "",
                                    action == "get-platform"
-                                           ? "Shows a platform declaration: the objects it owns and the declaration last applied with "
-                                             "\"eap apply --platform\"."
-                                           : "Lists the platform declarations of the namespace, with what each owns.",
+                                       ? "Shows a platform declaration: the objects it owns and the declaration last applied with "
+                                       "\"eap apply --platform\"."
+                                       : "Lists the platform declarations of the namespace, with what each owns.",
                                    desc);
         }
 
