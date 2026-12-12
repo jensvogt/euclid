@@ -151,6 +151,15 @@ namespace Euclid::CLI {
         int getApplication(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Lists a JOB application's runs: start, end, elapsed time and how each ended.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int listJobRuns(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Deletes an application, stopping it if it is running.
          *
          * @param args command line arguments

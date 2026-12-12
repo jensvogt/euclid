@@ -1129,6 +1129,15 @@ target_link_libraries(${USER_COPY_BINARY} PRIVATE eucliddb Boost::unit_test_fram
 
 add_test(NAME ${USER_COPY_BINARY} COMMAND ${USER_COPY_BINARY})
 
+set(JOB_RUN_BINARY euclid-eap-job-run-tests)
+
+add_executable(${JOB_RUN_BINARY} JobRunTest.cpp)
+set_target_properties(${JOB_RUN_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${JOB_RUN_BINARY} PRIVATE eucliddb Boost::unit_test_framework)
+
+add_test(NAME ${JOB_RUN_BINARY} COMMAND ${JOB_RUN_BINARY})
+
 set(ROLE_REPOSITORY_BINARY euclid-role-repository-tests)
 
 add_executable(${ROLE_REPOSITORY_BINARY} RoleRepositoryTest.cpp)

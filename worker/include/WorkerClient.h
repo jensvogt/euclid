@@ -312,9 +312,11 @@ namespace Euclid::Worker {
         /**
          * @brief Tells the master where one of its slots stands here. @p startedAt only with a
          * start: the moment the process was spawned, which is what its uptime is counted from.
+         * @p exit only with an end: how the process ended, in the words the worker logs - the
+         * master keeps it in a job's run history.
          */
         void report(const Reconciler::Assignment &assignment, int pid, int httpPort, const std::string &state,
-                    std::chrono::system_clock::time_point startedAt = {}) const;
+                    std::chrono::system_clock::time_point startedAt = {}, const std::string &exit = {}) const;
 
         /**
          * @brief Asks the master for one instance's credentials and writes them where the process
