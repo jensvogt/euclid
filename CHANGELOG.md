@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.20](https://github.com/jensvogt/euclid/compare/v2.4.19...v2.4.20) (2026-12-12)
+
+
+### Bug Fixes
+
+* single job history delete, clear job history ([54a5a66](https://github.com/jensvogt/euclid/commit/54a5a6699fc6b4d2e5d839943e0a3b3ce3ffd1f4))
+
 ## [2.4.19](https://github.com/jensvogt/euclid/compare/2.4.18...v2.4.19) (2026-12-12)
 
 
