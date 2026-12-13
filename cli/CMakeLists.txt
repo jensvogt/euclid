@@ -11,7 +11,7 @@
 # worker has no use for.
 set(CLIENT_LIBRARY euclidclient)
 
-add_library(${CLIENT_LIBRARY} STATIC src/http/HttpClient.cpp src/credentials/Credentials.cpp)
+add_library(${CLIENT_LIBRARY} STATIC src/http/HttpClient.cpp src/http/WsClient.cpp src/credentials/Credentials.cpp)
 set_target_properties(${CLIENT_LIBRARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 
 target_include_directories(${CLIENT_LIBRARY} PUBLIC include)

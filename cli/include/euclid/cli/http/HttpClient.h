@@ -233,6 +233,31 @@ namespace Euclid::CLI {
         [[nodiscard]]
         BinaryHttpResponse PostBinaryForBinary(const std::string &target, const std::string &action, const std::vector<std::pair<std::string, std::string> > &extraHeaders, const std::string &data) const;
 
+        /**
+         * @brief An endpoint URL taken apart - scheme ("http"/"https"), host, port.
+         */
+        struct EndpointParts {
+            std::string scheme;
+            std::string host;
+            std::string port;
+        };
+
+        [[nodiscard]]
+        static EndpointParts ParseEndpointParts(const std::string &endpoint);
+
+        /**
+         * @brief A bodiless GET carrying exactly the headers and the signature (or bearer token)
+         * this client puts on a request for @p target / @p action.
+         *
+         * @par
+         * What WsClient copies onto its upgrade request, so a websocket is authenticated by the
+         * gateway with the same credential, the same scheme and the same code path as every HTTP
+         * call this process makes - not by a second, websocket-only variant of either.
+         */
+        [[nodiscard]]
+        static boost::beast::http::request<boost::beast::http::string_body>
+        BuildSignedRequest(const std::string &endpoint, const std::string &target, const std::string &action, const Credentials::Entry &authentication);
+
     private:
 
         /**

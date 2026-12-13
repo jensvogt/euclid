@@ -5,13 +5,18 @@
 #pragma once
 
 // C++ includes
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Boost includes
 #include <boost/beast/http.hpp>
 #include <boost/json.hpp>
+
+// Euclid includes
+#include <euclid/core/ApplicationLogTail.h>
 
 namespace Euclid::Core {
 
@@ -106,6 +111,10 @@ namespace Euclid::Core {
          * @brief Builds a protocol-level "error" frame - malformed frame, unknown target,
          * unavailable backend, etc. - as opposed to an application-level error, which arrives as
          * a non-2xx "response" frame instead.
+         *
+         * @par
+         * {"type":"error","id","status","error","message"}: the text under both names - "error" is
+         * what existing clients read, "message" what the log viewer's contract names it.
          *
          * @param id echoed client-supplied correlation id, or empty if the frame that caused the
          * error couldn't even be parsed far enough to have one.
@@ -208,6 +217,154 @@ namespace Euclid::Core {
          */
         [[nodiscard]]
         static std::string BuildSubscriptionAckFrame(const std::string &id, const std::string &ackType, const std::string &name = {});
+
+        // ── Live application logs ────────────────────────────────────────────
+        //
+        // Two conversations share these frames. A client (euclid-cli, the RUI) asks the gateway for
+        // an application's output with "logs-subscribe" and receives "log" frames until it sends
+        // "logs-unsubscribe" or closes the socket. For an instance on a worker node, the gateway in
+        // turn asks that node - over the one websocket every worker keeps open to it, introduced by
+        // "node-hello" - with "log-watch", receives "log-lines" back, and ends it with
+        // "log-unwatch" once no client is left watching. See GatewayLogHub for the bookkeeping
+        // between the two and Worker::LogStreamer for the node's end.
+
+        /**
+         * @brief Backlog lines a logs-subscribe gets when it asks for none, and the most it may ask.
+         */
+        static constexpr std::size_t kDefaultLogLines = 200;
+        static constexpr std::size_t kMaxLogLines = 2000;
+
+        /**
+         * @brief {"type":"logs-subscribe","id","applicationId","instanceId"?,"lines"?} - instanceId
+         * empty (or absent) for every instance of the application; lines clamped to kMaxLogLines.
+         */
+        struct LogsSubscribe {
+            std::string id;
+            std::string applicationId;
+            std::string instanceId;
+            std::size_t lines = kDefaultLogLines;
+        };
+
+        [[nodiscard]]
+        static std::optional<LogsSubscribe> ParseLogsSubscribe(const std::string &text, std::string &error);
+
+        /**
+         * @brief {"type":"logs-unsubscribe","id"?,"subscription"}.
+         */
+        struct LogsUnsubscribe {
+            std::string id;
+            std::string subscription;
+        };
+
+        [[nodiscard]]
+        static std::optional<LogsUnsubscribe> ParseLogsUnsubscribe(const std::string &text, std::string &error);
+
+        /**
+         * @brief One instance a subscription covers, as its ack lists it.
+         *
+         * @par
+         * node is empty for an instance the manager runs itself, and names the worker node
+         * otherwise. available says whether its output can be streamed right now: always for the
+         * manager's own instances, and for a node's only while that node's worker is connected to
+         * the gateway - a client should not wait for a backlog from a node that cannot send one.
+         */
+        struct LogTargetInfo {
+            std::string instanceId;
+            std::string node;
+            std::string host;
+            bool available = true;
+        };
+
+        [[nodiscard]]
+        static std::string BuildLogsAckFrame(const std::string &id, const std::string &subscription, const std::string &applicationId,
+                                             const std::vector<LogTargetInfo> &targets);
+
+        [[nodiscard]]
+        static std::string BuildLogsUnsubscribedFrame(const std::string &id, const std::string &subscription);
+
+        /**
+         * @brief Where a "log" frame's lines came from - the same for every frame of one instance
+         * of one subscription.
+         */
+        struct LogFrameSource {
+            std::string subscription;
+            std::string applicationId;
+            std::string instanceId;
+            std::string node;
+            std::string host;
+        };
+
+        /**
+         * @brief {"type":"log","subscription","applicationId","instanceId","node","host","backlog",
+         * "backlogEnd","entries":[...]}.
+         *
+         * @par
+         * A backlog may take several frames (see ChunkLines()); backlogEnd marks the last of them,
+         * and is sent even when the backlog is empty, so a client printing "the last N lines and
+         * exit" knows when it has them. Always false on a live frame.
+         */
+        [[nodiscard]]
+        static std::string BuildLogFrame(const LogFrameSource &source, bool backlog, bool backlogEnd, const std::vector<LogLine> &lines);
+
+        /**
+         * @brief {"type":"node-hello","node"} - the first frame of a worker's connection, saying which
+         * node it is. Believed only if the session authenticated as the principal that registered
+         * that node.
+         */
+        [[nodiscard]]
+        static std::optional<std::string> ParseNodeHello(const std::string &text, std::string &error);
+
+        [[nodiscard]]
+        static std::string BuildNodeHelloFrame(const std::string &node);
+
+        [[nodiscard]]
+        static std::string BuildNodeHelloAckFrame(const std::string &node);
+
+        /**
+         * @brief {"type":"log-watch","watch","applicationId","runtimeName","instanceId","lines"} -
+         * gateway to node: start sending one instance's output. runtimeName alongside the
+         * applicationId because that is what a node knows its instances by.
+         */
+        struct LogWatch {
+            std::string watch;
+            std::string applicationId;
+            std::string runtimeName;
+            std::string instanceId;
+            std::size_t lines = 0;
+        };
+
+        [[nodiscard]]
+        static std::optional<LogWatch> ParseLogWatch(const std::string &text, std::string &error);
+
+        [[nodiscard]]
+        static std::string BuildLogWatchFrame(const LogWatch &watch);
+
+        /**
+         * @brief {"type":"log-unwatch","watch"} - gateway to node: nobody is watching any more.
+         */
+        [[nodiscard]]
+        static std::optional<std::string> ParseLogUnwatch(const std::string &text, std::string &error);
+
+        [[nodiscard]]
+        static std::string BuildLogUnwatchFrame(const std::string &watch);
+
+        /**
+         * @brief {"type":"log-lines","watch","instanceId","backlog","backlogEnd","entries"} - node to
+         * gateway, one batch of a watched instance's output.
+         */
+        struct LogLines {
+            std::string watch;
+            std::string instanceId;
+            bool backlog = false;
+            bool backlogEnd = false;
+            std::vector<LogLine> entries;
+        };
+
+        [[nodiscard]]
+        static std::optional<LogLines> ParseLogLines(const std::string &text, std::string &error);
+
+        [[nodiscard]]
+        static std::string BuildLogLinesFrame(const LogLines &lines);
     };
 
 }// namespace Euclid::Core

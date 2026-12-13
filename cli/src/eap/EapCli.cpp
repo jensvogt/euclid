@@ -15,6 +15,9 @@
 #include <fstream>
 #include <algorithm>
 #include <euclid/cli/eap/EapCli.h>
+#include <euclid/cli/http/WsClient.h>
+#include <euclid/core/WsFrame.h>
+#include <set>
 #include <euclid/cli/esm/EsmCli.h>
 #include <euclid/core/CryptoUtils.h>
 #include <euclid/database/entity/eap/Application.h>
@@ -169,6 +172,7 @@ namespace Euclid::CLI {
                 {"list-applications", "List the defined applications and how many instances are running"},
                 {"list-platforms", "List the platform declarations of the namespace"},
                 {"list-nodes", "List the registered worker nodes and whether they are live"},
+                {"logs", "Show an application's output, and with --follow what it writes next"},
                 {"redeploy-application", "Deploy a new build of an application from a local file"},
                 {"restart-application", "Ask the manager to start an application's instances again"},
                 {"rebalance-application", "Ask the manager to spread an application's instances over the nodes again"},
@@ -214,6 +218,7 @@ namespace Euclid::CLI {
         if (action == "redeploy-application") return redeployApplication(args);
         if (action == "list-applications") return listApplications(args);
         if (action == "get-application") return getApplication(args);
+        if (action == "logs") return logs(args);
         if (action == "list-job-runs") return listJobRuns(args);
         if (action == "clear-job-history") return clearJobHistory(args);
         if (action == "delete-job-run") return deleteJobRun(args);
@@ -1111,6 +1116,124 @@ namespace Euclid::CLI {
             }
             Core::WriteJson(std::cout, response.body, _pretty);
             return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EapCli::logs(const std::vector<std::string> &args) const {
+        po::options_description desc("show an application's output");
+        desc.add_options()
+                ("application-id,n", po::value<std::string>(), "name of the application")
+                ("application", po::value<std::string>(), "the same as --application-id")
+                ("instance", po::value<std::string>()->default_value(""), "only this instance; all of them when omitted")
+                ("lines", po::value<long>()->default_value(static_cast<long>(Core::WsFrame::kDefaultLogLines)), "lines of backlog per instance, at most 2000")
+                ("follow,f", po::bool_switch(), "keep printing what the instances write until interrupted");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eap", "logs", "--application-id <name> [--instance <id>] [--lines <n>] [--follow]",
+                                   "Prints the last lines each instance of an application wrote - at every level, whatever "
+                                   "the application's log channel lets through to the log files - and with --follow keeps "
+                                   "printing what it writes next. Instances on worker nodes are included; one whose node is "
+                                   "not connected to the gateway is reported and skipped.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+        const auto applicationId = vm.contains("application-id") ? vm["application-id"].as<std::string>()
+                                   : vm.contains("application")  ? vm["application"].as<std::string>()
+                                                                 : std::string{};
+        if (applicationId.empty()) {
+            std::cerr << "error: --application-id is required" << std::endl;
+            return 1;
+        }
+        const bool follow = vm["follow"].as<bool>();
+
+        try {
+            CLI::WsClient client(_endpoint, _authentication, _caCertPath);
+            client.Connect(HttpClient::Timeout());
+            client.Send(boost::json::serialize(boost::json::object{
+                    {"type", "logs-subscribe"},
+                    {"id", "logs-1"},
+                    {"applicationId", applicationId},
+                    {"instanceId", vm["instance"].as<std::string>()},
+                    {"lines", std::max(0L, vm["lines"].as<long>())},
+            }));
+
+            // Without --follow, done once every instance that can send a backlog has ended it.
+            std::set<std::string> awaiting;
+            bool acked = false;
+            const bool many = vm["instance"].as<std::string>().empty();
+            while (true) {
+                bool timedOut = false;
+                // Without --follow nothing should wait for ever: a node that stops answering
+                // mid-backlog ends the command after the usual timeout rather than hanging it.
+                const auto text = client.Read(follow ? std::nullopt : std::optional<std::chrono::milliseconds>(HttpClient::Timeout()), &timedOut);
+                if (!text) {
+                    if (timedOut) {
+                        std::cerr << "error: timed out waiting for the backlog" << std::endl;
+                        return 1;
+                    }
+                    if (!acked || follow) std::cerr << "error: connection closed: " << client.LastError() << std::endl;
+                    return acked && !follow ? 0 : 1;
+                }
+
+                boost::system::error_code ec;
+                const auto frame = boost::json::parse(*text, ec);
+                if (ec || !frame.is_object()) continue;
+                const auto &object = frame.as_object();
+                const auto type = object.contains("type") && object.at("type").is_string() ? std::string(object.at("type").as_string()) : std::string{};
+
+                if (type == "error") {
+                    std::cerr << "error: " << boost::json::value_to<std::string>(object.contains("message") ? object.at("message") : object.at("error")) << std::endl;
+                    return 1;
+                }
+                if (type == "logs-ack") {
+                    acked = true;
+                    for (const auto &target: object.at("targets").as_array()) {
+                        const auto &t = target.as_object();
+                        const auto instanceId = std::string(t.at("instanceId").as_string());
+                        if (t.contains("available") && t.at("available").is_bool() && !t.at("available").as_bool()) {
+                            std::cerr << "warning: instance " << instanceId << " is on node " << std::string(t.at("node").as_string())
+                                      << ", which is not connected to the gateway; skipped" << std::endl;
+                            continue;
+                        }
+                        awaiting.insert(instanceId);
+                    }
+                    if (awaiting.empty() && !follow) {
+                        if (object.at("targets").as_array().empty()) std::cerr << "no instances" << std::endl;
+                        return 0;
+                    }
+                    continue;
+                }
+                if (type == "lag") {
+                    std::cerr << "warning: " << object.at("dropped").to_number<long>() << " batches of output were dropped" << std::endl;
+                    continue;
+                }
+                if (type != "log") continue;
+
+                const auto instanceId = std::string(object.at("instanceId").as_string());
+                for (const auto &entry: object.at("entries").as_array()) {
+                    const auto &e = entry.as_object();
+                    std::cout << std::string(e.at("timestamp").as_string()) << ' ';
+                    if (many) std::cout << '[' << instanceId << "] ";
+                    std::cout << std::string(e.at("message").as_string()) << '\n';
+                }
+                std::cout.flush();
+
+                if (object.contains("backlogEnd") && object.at("backlogEnd").is_bool() && object.at("backlogEnd").as_bool()) {
+                    awaiting.erase(instanceId);
+                    if (awaiting.empty() && !follow) return 0;
+                }
+            }
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;
             return 1;

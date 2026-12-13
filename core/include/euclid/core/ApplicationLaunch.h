@@ -437,6 +437,29 @@ namespace Euclid::Core {
                         std::optional<boost::log::trivial::severity_level> &previous);
 
         /**
+         * @brief Which instance a line of output came from - what ApplicationLogTap keys its rings
+         * and its watches by.
+         *
+         * @par
+         * The channel and fields say which application wrote a line, which is what the main log
+         * needs; a live viewer watches one instance of it, and only the code draining that
+         * instance's pipe knows which one that is.
+         */
+        struct OutputOrigin {
+            std::string runtimeName;
+            std::string instanceId;
+        };
+
+        /**
+         * @brief The same, and also recorded in ApplicationLogTap under @p origin - at the line's
+         * own level, whatever the channel's level lets through to the log files. What the manager
+         * and a worker call for an application instance's output; a euclid module's output has no
+         * viewer and goes through the overload above.
+         */
+        void EmitOutput(const std::string &channel, const std::string &line, bool fromStderr, const std::string &fields,
+                        std::optional<boost::log::trivial::severity_level> &previous, const OutputOrigin &origin);
+
+        /**
          * @brief What the credentials file is called in an application's directory.
          *
          * @par

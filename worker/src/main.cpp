@@ -34,6 +34,7 @@
 
 // Euclid includes
 #include <WorkerClient.h>
+#include <WorkerLogStream.h>
 #include <WorkerReconciler.h>
 #include <euclid/cli/credentials/Credentials.h>
 #include <euclid/core/Configuration.h>
@@ -459,6 +460,11 @@ static int RunWorker(const CliOptions &options, const bool reportServiceStatus) 
     // reach the master could never learn that it must stop.
     Euclid::Worker::Reconciler::State state;
 
+    // Live application logs, on a connection and a thread of their own - see LogStreamer. After
+    // Register(), so the gateway already knows this node when it says who it is.
+    Euclid::Worker::LogStreamer logStreamer(workerOptions.endpoint, *credentials, workerOptions.caCertPath, workerOptions.nodeName);
+    logStreamer.Start();
+
     while (!g_shutdownRequested) {
 
         state.renewed = worker.Renew(state.assigned, state.leaseExpiresAt);
@@ -503,6 +509,7 @@ static int RunWorker(const CliOptions &options, const bool reportServiceStatus) 
     // this work, so the instances are stopped and reported rather than abandoned. An operator
     // draining a node first is what avoids the gap this leaves.
     log_info << "euclid-wrk stopping, node: " << workerOptions.nodeName;
+    logStreamer.Stop();
     worker.StopAll();
     return 0;
 }

@@ -285,10 +285,13 @@ namespace Euclid::main {
     // ── GatewayWsSession ─────────────────────────────────────────────────────
 
     GatewayWsSession::GatewayWsSession(beast::tcp_stream stream, asio::io_context &ioc, ServiceController &ctrl,
-                                       std::string authorization, std::string accountId, std::string region, std::string ns)
+                                       std::string authorization, std::string accountId, std::string region, std::string ns,
+                                           std::string subject)
         : _ws(std::move(stream)), _ioc(ioc), _ctrl(ctrl), _authorization(std::move(authorization)), _accountId(std::move(accountId)),
           _region(std::move(region)), _namespace(std::move(ns)), _strand(asio::make_strand(ioc)),
-          _outbox(MaxOutboxFrames(), MaxOutboxBytes()) {}
+          _outbox(MaxOutboxFrames(), MaxOutboxBytes()),
+          _logInfo{.sessionId = Core::UuidUtils::CreateRandomUuid(), .subject = std::move(subject), .accountId = _accountId,
+                   .region = _region, .ns = _namespace} {}
 
     void GatewayWsSession::run(http::request<http::string_body> req) {
         ConfigureWs(_ws);
@@ -322,6 +325,10 @@ namespace Euclid::main {
             handleSubscriptionFrame(text);
             return;
         }
+        if (IsLogFrameType(type)) {
+            HandleLogFrame(shared_from_this(), _ioc, _logInfo, *type, text);
+            return;
+        }
         handleRequestFrame(text);
     }
 
@@ -336,6 +343,7 @@ namespace Euclid::main {
 
     GatewayWsSession::~GatewayWsSession() {
         RemoveEphemeralSubscription(_ioc, _ctrl, _authorization, _accountId, _region, _namespace, _ephemeralName);
+        CloseLogSession(_ioc, _logInfo.sessionId);
     }
 
     bool GatewayWsSession::IsAttachedTo(const std::string &name) const {
@@ -384,10 +392,13 @@ namespace Euclid::main {
     // ── GatewayWsTlsSession ──────────────────────────────────────────────────
 
     GatewayWsTlsSession::GatewayWsTlsSession(beast::ssl_stream<beast::tcp_stream> stream, asio::io_context &ioc, ServiceController &ctrl,
-                                             std::string authorization, std::string accountId, std::string region, std::string ns)
+                                             std::string authorization, std::string accountId, std::string region, std::string ns,
+                                                 std::string subject)
         : _ws(std::move(stream)), _ioc(ioc), _ctrl(ctrl), _authorization(std::move(authorization)), _accountId(std::move(accountId)),
           _region(std::move(region)), _namespace(std::move(ns)), _strand(asio::make_strand(ioc)),
-          _outbox(MaxOutboxFrames(), MaxOutboxBytes()) {}
+          _outbox(MaxOutboxFrames(), MaxOutboxBytes()),
+          _logInfo{.sessionId = Core::UuidUtils::CreateRandomUuid(), .subject = std::move(subject), .accountId = _accountId,
+                   .region = _region, .ns = _namespace} {}
 
     void GatewayWsTlsSession::run(http::request<http::string_body> req) {
         ConfigureWs(_ws);
@@ -421,6 +432,10 @@ namespace Euclid::main {
             handleSubscriptionFrame(text);
             return;
         }
+        if (IsLogFrameType(type)) {
+            HandleLogFrame(shared_from_this(), _ioc, _logInfo, *type, text);
+            return;
+        }
         handleRequestFrame(text);
     }
 
@@ -435,6 +450,7 @@ namespace Euclid::main {
 
     GatewayWsTlsSession::~GatewayWsTlsSession() {
         RemoveEphemeralSubscription(_ioc, _ctrl, _authorization, _accountId, _region, _namespace, _ephemeralName);
+        CloseLogSession(_ioc, _logInfo.sessionId);
     }
 
     bool GatewayWsTlsSession::IsAttachedTo(const std::string &name) const {
