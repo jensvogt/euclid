@@ -1195,7 +1195,19 @@ namespace Euclid::main {
         if (!wantRunning) {
             if (!existing.has_value()) return;
             for (const auto &instance: existing->instances) {
-                if (instance.assignedTo.empty()) continue;
+
+                // What the withdrawal below left on an earlier pass, dropped now. Kept, it was the
+                // record of a process that is gone: the worker's last report on it is refused once
+                // the slot is no longer its own, so the record still said RUNNING, with the old pid,
+                // and get-application showed a stopped application - a finished job, typically -
+                // as running one instance until somebody started it again.
+                if (instance.assignedTo.empty()) {
+                    log_info << "Dropping a withdrawn slot, application: " << runtimeName
+                             << ", instance: " << instance.instanceId
+                             << ", state: " << Database::Entity::ModuleStateToString(instance.state);
+                    emm->removeInstance(runtimeName, instance.instanceId);
+                    continue;
+                }
                 log_info << "Withdrawing a node slot, application: " << runtimeName
                          << ", instance: " << instance.instanceId << ", node: " << instance.assignedTo;
                 std::ignore = emm->assignInstance(runtimeName, instance.instanceId, {}, {});
