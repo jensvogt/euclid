@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.5.0](https://github.com/jensvogt/euclid/compare/2.4.21...v2.5.0) (2026-12-13)
+
+
+### Features
+
+* application logs relay ([08f94ee](https://github.com/jensvogt/euclid/commit/08f94ee58b2ec57b5a41551e42321754297c57c8))
+* application logs relay ([6ea8267](https://github.com/jensvogt/euclid/commit/6ea82670973dfcb0ea3e0ce781e4874f63346f41))
+
+
+### Bug Fixes
+
+* job tracking ([40940c4](https://github.com/jensvogt/euclid/commit/40940c45be32e569b762dfed22568370cf688191))
+
 ## [2.4.21](https://github.com/jensvogt/euclid/compare/2.4.20...v2.4.21) (2026-12-12)
 
 
