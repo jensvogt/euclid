@@ -151,6 +151,13 @@ namespace Euclid::CLI {
         int getApplication(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Prints an application's output - the last lines, and with --follow what it writes
+         * next - over the gateway's websocket (logs-subscribe), not over HTTP: there is no HTTP
+         * action for it, since a stream is what is being asked for.
+         */
+        int logs(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Lists a JOB application's runs: start, end, elapsed time and how each ended.
          *
          * @param args command line arguments

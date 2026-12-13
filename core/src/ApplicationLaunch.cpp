@@ -32,6 +32,7 @@
 
 // Euclid includes
 #include <euclid/core/ApplicationLaunch.h>
+#include <euclid/core/ApplicationLogTail.h>
 #include <euclid/core/Configuration.h>
 #include <euclid/core/CryptoUtils.h>
 #include <euclid/core/DateTimeUtils.h>
@@ -617,6 +618,22 @@ namespace Euclid::Core::Launch {
         return fallback;
     }
 
+    // One line into the instance's ring and to whoever is watching it - see ApplicationLogTap. At
+    // the level the line was given here, before any channel decides whether the log files see it:
+    // a viewer showing only what survived the "app" channel's warning would show nothing of an
+    // application's ordinary output, which is most of what anybody opens a viewer to read.
+    static void tapLine(const OutputOrigin &origin, const boost::log::trivial::severity_level severity, const bool fromStderr,
+                        const std::string &message, const std::string &timestamp) {
+        ApplicationLogTap::instance().Append(origin.runtimeName, origin.instanceId,
+                                             LogLine{.timestamp = timestamp.empty() ? LogTimestamp(std::chrono::system_clock::now()) : timestamp,
+                                                     .level = LevelName(severity),
+                                                     .stream = fromStderr ? "stderr" : "stdout",
+                                                     .message = message});
+    }
+
+    static void emitOutput(const std::string &channel, const std::string &line, bool fromStderr, const std::string &fields,
+                           std::optional<boost::log::trivial::severity_level> &previous, const OutputOrigin *origin);
+
     void EmitOutput(const std::string &channel, const std::string &line, const bool fromStderr, const std::string &fields) {
         std::optional<boost::log::trivial::severity_level> previous;
         EmitOutput(channel, line, fromStderr, fields, previous);
@@ -624,6 +641,16 @@ namespace Euclid::Core::Launch {
 
     void EmitOutput(const std::string &channel, const std::string &line, const bool fromStderr, const std::string &fields,
                     std::optional<boost::log::trivial::severity_level> &previous) {
+        emitOutput(channel, line, fromStderr, fields, previous, nullptr);
+    }
+
+    void EmitOutput(const std::string &channel, const std::string &line, const bool fromStderr, const std::string &fields,
+                    std::optional<boost::log::trivial::severity_level> &previous, const OutputOrigin &origin) {
+        emitOutput(channel, line, fromStderr, fields, previous, &origin);
+    }
+
+    static void emitOutput(const std::string &channel, const std::string &line, const bool fromStderr, const std::string &fields,
+                           std::optional<boost::log::trivial::severity_level> &previous, const OutputOrigin *origin) {
 
         // The application's own file, opened the first time it is heard from when
         // euclid.logging.application-files asks for one. Before the record, so it lands there too.
@@ -648,12 +675,22 @@ namespace Euclid::Core::Launch {
                     for (const auto &field: own.as_object()) merged[field.key()] = field.value();
                 }
             }
+            if (origin != nullptr) {
+                // The trace with it: in the main log it is a field of the record, but a viewer
+                // shows lines, and an ERROR without the trace that explains it is half a line.
+                auto shown = record->message;
+                if (const auto *trace = merged.if_contains("error.stack_trace"); trace != nullptr && trace->is_string() && !trace->as_string().empty()) {
+                    shown += "\n" + std::string(trace->as_string());
+                }
+                tapLine(*origin, severity, fromStderr, shown, record->timestamp);
+            }
             LogStream::LogVerbatim(channel, severity, record->message, boost::json::serialize(merged), record->timestamp);
             return;
         }
 
         const auto severity = OutputSeverity(sanitized, fromStderr, previous);
         previous = severity;
+        if (origin != nullptr) tapLine(*origin, severity, fromStderr, sanitized, {});
         LogStream::LogVerbatim(channel, severity, sanitized, fields);
     }
 

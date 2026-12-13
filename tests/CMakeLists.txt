@@ -1261,3 +1261,34 @@ set_target_properties(${DESCRIBED_JSON_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES O
 target_link_libraries(${DESCRIBED_JSON_BINARY} PRIVATE eucliddto euclidcore Boost::unit_test_framework)
 
 add_test(NAME ${DESCRIBED_JSON_BINARY} COMMAND ${DESCRIBED_JSON_BINARY})
+
+set(LOG_TAIL_BINARY euclid-application-log-tail-tests)
+
+add_executable(${LOG_TAIL_BINARY} ApplicationLogTailTest.cpp)
+set_target_properties(${LOG_TAIL_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${LOG_TAIL_BINARY} PRIVATE euclidcore Boost::unit_test_framework)
+
+add_test(NAME ${LOG_TAIL_BINARY} COMMAND ${LOG_TAIL_BINARY})
+
+# The gateway's log hub and the worker's log streamer, compiled in from main/ and worker/ - both
+# executables' own sources - and exercised against each other without sockets.
+set(LOG_HUB_BINARY euclid-gateway-log-hub-tests)
+
+add_executable(${LOG_HUB_BINARY} GatewayLogHubTest.cpp ${CMAKE_SOURCE_DIR}/main/src/GatewayLogHub.cpp
+        ${CMAKE_SOURCE_DIR}/worker/src/WorkerLogStream.cpp)
+set_target_properties(${LOG_HUB_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${LOG_HUB_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/main/include ${CMAKE_SOURCE_DIR}/worker/include)
+target_link_libraries(${LOG_HUB_BINARY} PRIVATE euclidclient euclidcore Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
+
+add_test(NAME ${LOG_HUB_BINARY} COMMAND ${LOG_HUB_BINARY})
+
+set(WS_CLIENT_BINARY euclid-ws-client-tests)
+
+add_executable(${WS_CLIENT_BINARY} WsClientTest.cpp)
+set_target_properties(${WS_CLIENT_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${WS_CLIENT_BINARY} PRIVATE euclidclient euclidcore Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
+
+add_test(NAME ${WS_CLIENT_BINARY} COMMAND ${WS_CLIENT_BINARY})

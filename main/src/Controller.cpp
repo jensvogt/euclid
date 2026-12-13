@@ -85,6 +85,15 @@ namespace Euclid::main {
         return Core::Launch::OutputFields(config.name, config.nameSpace, config.accountId);
     }
 
+    // Which instance an application's output belongs to, for the live log viewer - see drainPipe().
+    // config.name is the application's runtime name; instanceId is the slot, stable across
+    // restarts, and what emm_module.instances[] - and so the gateway resolving a viewer's request -
+    // knows it by.
+    static Core::Launch::OutputOrigin outputOrigin(const Dto::ModuleProcess &svc) {
+        if (!svc.config.application) return {};
+        return {.runtimeName = svc.config.name, .instanceId = svc.instanceId};
+    }
+
     // Reads lines from fd until EOF, re-emitting each on the channel of the process it came from -
     // "app.<name>" for an application, "module.<name>" for a euclid module. That channel is what
     // makes this output something an operator can turn down or off on its own
@@ -94,13 +103,21 @@ namespace Euclid::main {
     // channel left at "error" still shows what went wrong.
     //
     // Runs on a detached background thread; closes fd when done.
-    static void drainPipe(const int fd, const bool isError, const std::string channel, const std::string fields) {
+    //
+    // An application's lines also go to Core::ApplicationLogTap under origin - the instance they
+    // came from - which is what the gateway's live log viewer reads for the instances this manager
+    // runs itself. Empty origin for a euclid module: nobody views those there.
+    static void drainPipe(const int fd, const bool isError, const std::string channel, const std::string fields,
+                          const Core::Launch::OutputOrigin origin) {
         std::string line;
         // Sanitised, and recorded at the severity the program itself wrote where it said one - see
         // Core::Launch::EmitOutput, which a worker records its instances' output with too.
         // The level of the line before, which a stack frame or "Caused by:" carries on.
         std::optional<boost::log::trivial::severity_level> previous;
-        auto emit = [&](const std::string &raw) { Core::Launch::EmitOutput(channel, raw, isError, fields, previous); };
+        auto emit = [&](const std::string &raw) {
+            if (origin.instanceId.empty()) Core::Launch::EmitOutput(channel, raw, isError, fields, previous);
+            else Core::Launch::EmitOutput(channel, raw, isError, fields, previous, origin);
+        };
 
         // A buffer at a time, not a byte: this was one read() per byte, so every instance that logs
         // a lot cost the manager a system call per character it wrote - over ten minutes of CPU
@@ -392,8 +409,9 @@ namespace Euclid::main {
 
         const auto channel = outputChannel(svc->config);
         const auto fields = outputFields(svc->config);
-        std::thread(drainPipe, outFd, false, channel, fields).detach();
-        std::thread(drainPipe, errFd, true, channel, fields).detach();
+        const auto origin = outputOrigin(*svc);
+        std::thread(drainPipe, outFd, false, channel, fields, origin).detach();
+        std::thread(drainPipe, errFd, true, channel, fields, origin).detach();
 
         const bool liveness = svc->config.readiness == Dto::ModuleConfig::ReadinessCheck::Liveness;
         if (liveness
@@ -548,8 +566,9 @@ namespace Euclid::main {
 
         const auto channel = outputChannel(svc->config);
         const auto fields = outputFields(svc->config);
-        std::thread(drainPipe, outPipe[0], false, channel, fields).detach();
-        std::thread(drainPipe, errPipe[0], true, channel, fields).detach();
+        const auto origin = outputOrigin(*svc);
+        std::thread(drainPipe, outPipe[0], false, channel, fields, origin).detach();
+        std::thread(drainPipe, errPipe[0], true, channel, fields, origin).detach();
 
         // An application is judged by whether it is still running, a module by whether it has
         // created its socket - see ModuleConfig::ReadinessCheck for why the two differ.

@@ -24,6 +24,8 @@
 
 // Euclid includes
 #include <euclid/core/WsFrame.h>
+#include <euclid/manager/GatewayLogFrames.h>
+#include <euclid/manager/GatewayLogHub.h>
 #include <euclid/manager/Outbox.h>
 #include <euclid/manager/Controller.h>
 
@@ -35,23 +37,18 @@ namespace Euclid::main {
      *
      * @author jensvogt47\@gmail.com
      */
-    class IWsSession {
+    class IWsSession : public ILogPeer {
     public:
-        virtual ~IWsSession() = default;
+        ~IWsSession() override = default;
 
-        /**
-         * @brief Queues a frame the client is waiting for - a response, an ack, an error -
-         * serialized with every other write on this connection, and safe to call from any thread.
-         *
-         * These are never dropped: something on the other side is blocked until one arrives.
-         */
-        virtual void PostFrame(std::string frame) = 0;
-
-        /**
-         * @brief Queues a pushed event, which unlike a response may be dropped when the client
-         * is not reading fast enough - see the outbox bounds in GatewayWsSession.
-         */
-        virtual void PostEvent(std::string frame) = 0;
+        // PostFrame() (ILogPeer): queues a frame the client is waiting for - a response, an ack,
+        // an error - serialized with every other write on this connection, and safe to call from
+        // any thread. These are never dropped: something on the other side is blocked until one
+        // arrives.
+        //
+        // PostEvent() (ILogPeer): queues a pushed event or live log batch, which unlike a response
+        // may be dropped when the client is not reading fast enough - see the outbox bounds in
+        // GatewayWsSession.
 
         /**
          * @brief Account this session authenticated for at handshake time - events are only
@@ -111,11 +108,13 @@ namespace Euclid::main {
     class GatewayWsSession final : public IWsSession, public std::enable_shared_from_this<GatewayWsSession> {
     public:
         GatewayWsSession(boost::beast::tcp_stream stream, boost::asio::io_context &ioc, ServiceController &ctrl,
-                          std::string authorization, std::string accountId, std::string region, std::string ns);
+                          std::string authorization, std::string accountId, std::string region, std::string ns,
+                          std::string subject = {});
 
         /**
          * @brief Removes the subscription this connection created for itself, if it made one -
-         * see the ephemeral subscriptions in Database::EventBus.
+         * see the ephemeral subscriptions in Database::EventBus - and its live-log subscriptions
+         * and node registration (GatewayLogHub).
          */
         ~GatewayWsSession() override;
 
@@ -168,6 +167,8 @@ namespace Euclid::main {
         // Name of the subscription this connection created because the client named none. Empty
         // until a subscribe frame arrives without a name, and what the destructor removes.
         std::string _ephemeralName;
+        // This connection's identity for the live-log frames - see GatewayLogFrames.h.
+        LogSessionInfo _logInfo;
     };
 
     /**
@@ -179,7 +180,8 @@ namespace Euclid::main {
     class GatewayWsTlsSession final : public IWsSession, public std::enable_shared_from_this<GatewayWsTlsSession> {
     public:
         GatewayWsTlsSession(boost::beast::ssl_stream<boost::beast::tcp_stream> stream, boost::asio::io_context &ioc, ServiceController &ctrl,
-                             std::string authorization, std::string accountId, std::string region, std::string ns);
+                             std::string authorization, std::string accountId, std::string region, std::string ns,
+                             std::string subject = {});
 
         /**
          * @brief Same as GatewayWsSession's - removes this connection's own subscription.
@@ -226,6 +228,8 @@ namespace Euclid::main {
         // Name of the subscription this connection created because the client named none. Empty
         // until a subscribe frame arrives without a name, and what the destructor removes.
         std::string _ephemeralName;
+        // This connection's identity for the live-log frames - see GatewayLogFrames.h.
+        LogSessionInfo _logInfo;
     };
 
 }// namespace Euclid::main

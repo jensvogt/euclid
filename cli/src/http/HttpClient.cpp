@@ -117,11 +117,7 @@ namespace Euclid::CLI {
             return request;
         }
 
-        struct EndpointParts {
-            std::string scheme;
-            std::string host;
-            std::string port;
-        };
+        using EndpointParts = HttpClient::EndpointParts;
 
         EndpointParts ParseEndpoint(const std::string &endpoint) {
             const boost::system::result<boost::urls::url_view> parsed = boost::urls::parse_uri(endpoint);
@@ -275,6 +271,16 @@ namespace Euclid::CLI {
             return response;
         }
 
+    }
+
+    HttpClient::EndpointParts HttpClient::ParseEndpointParts(const std::string &endpoint) {
+        return ParseEndpoint(endpoint);
+    }
+
+    http::request<http::string_body> HttpClient::BuildSignedRequest(const std::string &endpoint, const std::string &target, const std::string &action,
+                                                                    const Credentials::Entry &authentication) {
+        const auto parts = ParseEndpoint(endpoint);
+        return BuildRequest(HttpMethod::GET, parts.host, target, action, nullptr, {}, authentication);
     }
 
     bool HttpResponse::IsSuccess() const {

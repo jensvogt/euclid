@@ -81,7 +81,11 @@ namespace Euclid::Worker {
         // as the manager records its own instances' - see Core::Launch::EmitOutput. Closes fd. A
         // CRT descriptor on Windows too (Core::WindowsProcess wraps the pipe handle in one), so the
         // only difference is the name of the call.
-        void drainOutput(const int fd, const bool fromStderr, const std::string channel, const std::string fields) {
+        //
+        // Each line also goes to Core::ApplicationLogTap under origin, which is what this node's
+        // log stream (see Worker::LogStreamer) serves a viewer from.
+        void drainOutput(const int fd, const bool fromStderr, const std::string channel, const std::string fields,
+                         const Core::Launch::OutputOrigin origin) {
             std::string line;
             // The level of the line before, which a stack frame or "Caused by:" carries on.
             std::optional<boost::log::trivial::severity_level> previous;
@@ -96,14 +100,14 @@ namespace Euclid::Worker {
                 for (decltype(got) i = 0; i < got; ++i) {
                     if (buffer[i] == '\n') {
                         if (!line.empty() && line.back() == '\r') line.pop_back();
-                        Core::Launch::EmitOutput(channel, line, fromStderr, fields, previous);
+                        Core::Launch::EmitOutput(channel, line, fromStderr, fields, previous, origin);
                         line.clear();
                     } else {
                         line += buffer[i];
                     }
                 }
             }
-            if (!line.empty()) Core::Launch::EmitOutput(channel, line, fromStderr, fields, previous);
+            if (!line.empty()) Core::Launch::EmitOutput(channel, line, fromStderr, fields, previous, origin);
 #ifdef _WIN32
             _close(fd);
 #else
@@ -885,6 +889,7 @@ namespace Euclid::Worker {
 
         const auto channel = Core::Launch::OutputChannel(assignment.runtimeName);
         const auto fields = Core::Launch::OutputFields(assignment.runtimeName, assignment.nameSpace, assignment.accountId);
+        const Core::Launch::OutputOrigin origin{.runtimeName = assignment.runtimeName, .instanceId = assignment.instanceId};
 
         Instance instance{.assignment = assignment, .httpPort = httpPort,
                           .executable = commandLine.front(), .credentialsRefreshAt = *credentialsRefreshAt};
@@ -904,8 +909,8 @@ namespace Euclid::Worker {
         instance.pid = static_cast<int>(spawned->pid);
         instance.processHandle = spawned->process;
         instance.stopEvent = spawned->stopEvent;
-        std::thread(drainOutput, spawned->stdoutFd, false, channel, fields).detach();
-        std::thread(drainOutput, spawned->stderrFd, true, channel, fields).detach();
+        std::thread(drainOutput, spawned->stdoutFd, false, channel, fields, origin).detach();
+        std::thread(drainOutput, spawned->stderrFd, true, channel, fields, origin).detach();
 #else
         // Inherited, then overridden, as the manager's spawn does - but assembled here, before the
         // fork, so the child has nothing to allocate: setenv() in a child of a multi-threaded
@@ -1003,8 +1008,8 @@ namespace Euclid::Worker {
         close(outPipe[1]);
         close(errPipe[1]);
         if (cgroupProcs >= 0) close(cgroupProcs);
-        std::thread(drainOutput, outPipe[0], false, channel, fields).detach();
-        std::thread(drainOutput, errPipe[0], true, channel, fields).detach();
+        std::thread(drainOutput, outPipe[0], false, channel, fields, origin).detach();
+        std::thread(drainOutput, errPipe[0], true, channel, fields, origin).detach();
 
         instance.pid = static_cast<int>(pid);
         instance.cgroup = std::move(cgroup);

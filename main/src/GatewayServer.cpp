@@ -599,7 +599,8 @@ namespace Euclid::main {
                 // Authenticated exactly once, here, at handshake time - reuses the same SigV4/Bearer
                 // verification the HTTP path runs per-request. On failure the connection is closed
                 // without ever completing the WebSocket handshake.
-                if (const auto auth = Core::HttpActionServer::Authenticate(req); !auth.subject.has_value()) {
+                const auto auth = Core::HttpActionServer::Authenticate(req);
+                if (!auth.subject.has_value()) {
                     auto res = Core::HttpActionServer::Unauthorized(req, auth);
                     const auto sp = std::make_shared<http::response<http::string_body> >(std::move(res));
                     http::async_write(_stream, *sp, [self = shared_from_this(), sp](const beast::error_code &, std::size_t) {
@@ -613,7 +614,8 @@ namespace Euclid::main {
                 const auto accountId = std::string(req["x-euclid-account-id"]);
                 const auto region = std::string(req["x-euclid-region"]);
                 const auto ns = std::string(req["x-euclid-namespace"]);
-                const auto session = std::make_shared<GatewayWsSession>(std::move(_stream), _ioc, _ctrl, authorization, accountId, region, ns);
+                const auto session = std::make_shared<GatewayWsSession>(std::move(_stream), _ioc, _ctrl, authorization, accountId, region, ns,
+                                                                        *auth.subject);
                 session->run(std::move(req));
             }
 
@@ -727,7 +729,8 @@ namespace Euclid::main {
                 const auto accountId = std::string(req["x-euclid-account-id"]);
                 const auto region = std::string(req["x-euclid-region"]);
                 const auto ns = std::string(req["x-euclid-namespace"]);
-                const auto session = std::make_shared<GatewayWsTlsSession>(std::move(_stream), _ioc, _ctrl, authorization, accountId, region, ns);
+                const auto session = std::make_shared<GatewayWsTlsSession>(std::move(_stream), _ioc, _ctrl, authorization, accountId, region, ns,
+                                                                           *auth.subject);
                 session->run(std::move(req));
             }
 
