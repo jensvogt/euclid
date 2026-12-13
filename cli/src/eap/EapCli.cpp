@@ -5,6 +5,7 @@
 // C++ includes
 #include <cctype>
 #include <filesystem>
+#include <iomanip>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -1224,6 +1225,10 @@ namespace Euclid::CLI {
                 for (const auto &entry: object.at("entries").as_array()) {
                     const auto &e = entry.as_object();
                     std::cout << std::string(e.at("timestamp").as_string()) << ' ';
+                    // Upper case and padded to the longest name (WARNING), so messages line up.
+                    std::string level = e.contains("level") && e.at("level").is_string() ? std::string(e.at("level").as_string()) : std::string{};
+                    std::ranges::transform(level, level.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
+                    std::cout << std::left << std::setw(7) << level << std::right << ' ';
                     if (many) std::cout << '[' << instanceId << "] ";
                     std::cout << std::string(e.at("message").as_string()) << '\n';
                 }
