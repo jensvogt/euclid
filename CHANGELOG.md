@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.0](https://github.com/jensvogt/euclid/compare/2.5.0...v2.6.0) (2026-12-13)
+
+
+### Features
+
+* add log level to application logs ([80c6122](https://github.com/jensvogt/euclid/commit/80c612261e14d129a14e2782c48f0a9918840910))
+
 ## [2.5.0](https://github.com/jensvogt/euclid/compare/2.4.21...v2.5.0) (2026-12-13)
 
 
