@@ -40,6 +40,27 @@ namespace Euclid::Core {
     class WsFrame {
     public:
 
+        // ── Credentials on the upgrade ───────────────────────────────────────
+        //
+        // What a browser sends in place of the headers it cannot set. The WebSocket API takes a
+        // URL and a list of subprotocols and nothing else, so euclid-web has no way to send
+        // Authorization, x-euclid-account-id, -region or -namespace the way the RUI and the CLI
+        // do; it offers "euclid.bearer.<jwt>" beside the plain "euclid" as its subprotocols, and
+        // names the three non-secret fields in the query string. The gateway copies whichever of
+        // those it finds into the headers it already reads, so the authenticated path stays one
+        // path - see GatewayServer's AdoptBrowserCredentials().
+        //
+        // A JWT is base64url text and dots, every character of which an RFC 7230 token allows, so
+        // it travels as it stands. It deliberately does not travel in the URL: a query string is
+        // written to access logs, proxy logs and browser history, and a bearer token in any of
+        // those is a session somebody else can replay.
+
+        /** The prefix naming the bearer token among the offered subprotocols. */
+        static constexpr std::string_view kBearerSubprotocol = "euclid.bearer.";
+
+        /** The subprotocol the gateway agrees to, which a browser offers beside its token. */
+        static constexpr std::string_view kSubprotocol = "euclid";
+
         /**
          * @brief A parsed inbound "request" frame - see ParseRequest().
          */
