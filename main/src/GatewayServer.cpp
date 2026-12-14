@@ -16,6 +16,7 @@
 // Euclid includes
 #include <euclid/core/Configuration.h>
 #include <euclid/core/HttpActionServer.h>
+#include <euclid/core/HttpUtils.h>
 #include <euclid/core/UnixSocketServer.h>
 #include <euclid/core/SigV4.h>
 #include <euclid/core/monitoring/MonitoringTimer.h>
@@ -36,6 +37,51 @@ namespace Euclid::main {
     // Configuration::getOr() call elsewhere in this file.
     static bool WebSocketEnabled() {
         return Core::Configuration::instance().getOr<bool>("euclid.gateway.websocket.enabled", true);
+    }
+
+    // Lets a browser authenticate an upgrade, by moving what it can send into the headers the
+    // gateway already reads - see WsFrame's kBearerSubprotocol for the convention and why the
+    // token is not in the URL.
+    //
+    // A request that carries the Authorization header is left exactly as it is: that is the RUI,
+    // the CLI and every worker node, and none of them has anything to adopt. Only a request
+    // without one is looked at this way, so this adds a way to present the same credential rather
+    // than a second kind of credential - Authenticate() below verifies the token it finds here
+    // exactly as it verifies one that arrived in the header, and refuses the connection otherwise.
+    static void AdoptBrowserCredentials(http::request<http::string_body> &req) {
+
+        if (!std::string(req[http::field::authorization]).empty()) return;
+
+        // Comma-separated, each possibly space-padded: "euclid.bearer.eyJ...", "euclid".
+        const auto offered = std::string(req[http::field::sec_websocket_protocol]);
+        for (std::size_t start = 0; start <= offered.size();) {
+            const auto comma = offered.find(',', start);
+            const auto end = comma == std::string::npos ? offered.size() : comma;
+            auto entry = std::string_view(offered).substr(start, end - start);
+            while (!entry.empty() && (entry.front() == ' ' || entry.front() == '\t')) entry.remove_prefix(1);
+            while (!entry.empty() && (entry.back() == ' ' || entry.back() == '\t')) entry.remove_suffix(1);
+            if (entry.starts_with(Core::WsFrame::kBearerSubprotocol)) {
+                if (const auto token = entry.substr(Core::WsFrame::kBearerSubprotocol.size()); !token.empty()) {
+                    req.set(http::field::authorization, "Bearer " + std::string(token));
+                }
+                break;
+            }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+
+        // Which account, region and namespace this session is for. Not secrets - they name what
+        // the token is already allowed to reach, and the scope check behind Authenticate() is what
+        // decides whether it may - so the query string is the right place for them.
+        const auto parameters = Core::ParseQueryParameters(req.target());
+        for (const auto &[parameter, header]: {std::pair{"accountId", "x-euclid-account-id"},
+                                               std::pair{"region", "x-euclid-region"},
+                                               std::pair{"namespace", "x-euclid-namespace"}}) {
+            const auto found = parameters.find(parameter);
+            if (found != parameters.end() && std::string(req[header]).empty()) {
+                req.set(header, found->second);
+            }
+        }
     }
 
     // Boost.Beast's parser defaults to a 1MB body limit when none is set explicitly, which is
@@ -596,6 +642,9 @@ namespace Euclid::main {
             void handleUpgrade() {
                 auto &req = _parser->get();
 
+                // What a browser could not send as a header, read from where it could put it.
+                AdoptBrowserCredentials(req);
+
                 // Authenticated exactly once, here, at handshake time - reuses the same SigV4/Bearer
                 // verification the HTTP path runs per-request. On failure the connection is closed
                 // without ever completing the WebSocket handshake.
@@ -714,6 +763,8 @@ namespace Euclid::main {
 
             void handleUpgrade() {
                 auto &req = _parser->get();
+
+                AdoptBrowserCredentials(req);
 
                 const auto auth = Core::HttpActionServer::Authenticate(req);
                 if (!auth.subject.has_value()) {

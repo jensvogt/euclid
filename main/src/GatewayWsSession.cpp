@@ -93,6 +93,25 @@ namespace Euclid::main {
             ws.read_message_max(MaxMessageSize());
         }
 
+        // Agrees to the subprotocol a browser offered, when it offered one.
+        //
+        // A client that names subprotocols is asking which of them the server will speak, and the
+        // answer belongs in the handshake: a response naming none is legal and browsers accept it,
+        // but then WebSocket.protocol is empty and nothing on the wire says the two ends agreed on
+        // anything. What is never named is something that was not offered, which a client must
+        // refuse - so this answers only the plain name, and never the entry carrying the token,
+        // which would put the credential into the response headers and from there into whatever
+        // logs them. See WsFrame's kBearerSubprotocol.
+        template<class Stream>
+        void AcceptSubprotocol(websocket::stream<Stream> &ws, const http::request<http::string_body> &req) {
+
+            if (std::string(req[http::field::sec_websocket_protocol]).find(Core::WsFrame::kSubprotocol) == std::string::npos) return;
+
+            ws.set_option(websocket::stream_base::decorator([](websocket::response_type &res) {
+                res.set(http::field::sec_websocket_protocol, Core::WsFrame::kSubprotocol);
+            }));
+        }
+
         // Shared by GatewayWsSession::handleRequestFrame() and GatewayWsTlsSession's - parses one
         // inbound frame and, if it's a well-formed request, dispatches the backend UDS round-trip
         // onto ioc so it runs independently of the read loop and of any other in-flight request
@@ -302,6 +321,7 @@ namespace Euclid::main {
 
     void GatewayWsSession::run(http::request<http::string_body> req) {
         ConfigureWs(_ws);
+        AcceptSubprotocol(_ws, req);
         _ws.async_accept(req, [self = shared_from_this()](const beast::error_code &ec) { self->onAccept(ec); });
     }
 
@@ -409,6 +429,7 @@ namespace Euclid::main {
 
     void GatewayWsTlsSession::run(http::request<http::string_body> req) {
         ConfigureWs(_ws);
+        AcceptSubprotocol(_ws, req);
         _ws.async_accept(req, [self = shared_from_this()](const beast::error_code &ec) { self->onAccept(ec); });
     }
 
