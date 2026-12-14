@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/jensvogt/euclid/compare/2.6.0...v2.6.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* EAP logs command socket closed after timeout ([3d90411](https://github.com/jensvogt/euclid/commit/3d90411d4dce83d7370f34203fd7a9445e376abf))
+
 ## [2.6.0](https://github.com/jensvogt/euclid/compare/2.5.0...v2.6.0) (2026-12-13)
 
 
