@@ -80,6 +80,13 @@ namespace Euclid::main {
 
         template<class Stream>
         void ConfigureWs(websocket::stream<Stream> &ws) {
+            // The stream arrives from the HTTP session with its keep-alive deadline still armed - a
+            // point in time, not a duration, which every later read or write on the tcp_stream is
+            // held to. Left alone, it closes the socket under the websocket once it passes (75 s
+            // after the upgrade request started arriving, by default), without a TLS close_notify:
+            // a client following logs or events sees "stream truncated". The websocket has its own
+            // timeouts, set below, and the two must not race.
+            beast::get_lowest_layer(ws).expires_never();
             auto opt = websocket::stream_base::timeout::suggested(beast::role_type::server);
             opt.idle_timeout = IdleTimeout();
             ws.set_option(opt);
