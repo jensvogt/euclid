@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.2](https://github.com/jensvogt/euclid/compare/2.6.1...v2.6.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* applicaiton logging using websockets and browser app integration ([33cede8](https://github.com/jensvogt/euclid/commit/33cede87679b9ced36a9c5bc5b9dd81be0d604bc))
+* job tracking ([ff34414](https://github.com/jensvogt/euclid/commit/ff34414ca19bb4aa5343270c8338cb1a86d564b2))
+
 ## [2.6.1](https://github.com/jensvogt/euclid/compare/2.6.0...v2.6.1) (2026-12-14)
 
 
