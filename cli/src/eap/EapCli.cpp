@@ -165,21 +165,21 @@ namespace Euclid::CLI {
                 {"delete-job-run", "Remove one run from a job's history"},
                 {"delete-node", "Remove a worker node's registration, freeing its name"},
                 {"deploy-infrastructure", "The same as apply, under its older name"},
-                {"get-platform", "Show a platform declaration: what it owns, and the declaration last applied"},
                 {"get-application", "Show one application's definition"},
                 {"get-node", "Show one worker node's registration"},
+                {"get-platform", "Show a platform declaration: what it owns, and the declaration last applied"},
+                {"list-applications", "List the defined applications and how many instances are running"},
                 {"list-egress-sites", "List each application's outside sites, egress limits and how they stand"},
                 {"list-job-runs", "List when a job ran, how long it took and how it ended"},
-                {"list-applications", "List the defined applications and how many instances are running"},
-                {"list-platforms", "List the platform declarations of the namespace"},
                 {"list-nodes", "List the registered worker nodes and whether they are live"},
+                {"list-platforms", "List the platform declarations of the namespace"},
                 {"logs", "Show an application's output, and with --follow what it writes next"},
+                {"rebalance-application", "Ask the manager to spread an application's instances over the nodes again"},
                 {"redeploy-application", "Deploy a new build of an application from a local file"},
                 {"restart-application", "Ask the manager to start an application's instances again"},
-                {"rebalance-application", "Ask the manager to spread an application's instances over the nodes again"},
+                {"scale-application", "Change how many instances an application runs, without restarting it"},
                 {"set-egress-limit", "Set how fast one application may call an outside site"},
                 {"set-log-level", "Turn an application's own logging up, down or off"},
-                {"scale-application", "Change how many instances an application runs, without restarting it"},
                 {"set-application-limits", "Set how much memory and CPU each of an application's instances may use"},
                 {"start-application", "Ask the manager to start an application"},
                 {"stop-application", "Ask the manager to stop an application"},
@@ -1149,9 +1149,11 @@ namespace Euclid::CLI {
             std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
             return 1;
         }
-        const auto applicationId = vm.contains("application-id") ? vm["application-id"].as<std::string>()
-                                   : vm.contains("application")  ? vm["application"].as<std::string>()
-                                                                 : std::string{};
+        const auto applicationId = vm.contains("application-id")
+                                       ? vm["application-id"].as<std::string>()
+                                       : vm.contains("application")
+                                       ? vm["application"].as<std::string>()
+                                       : std::string{};
         if (applicationId.empty()) {
             std::cerr << "error: --application-id is required" << std::endl;
             return 1;
@@ -1204,7 +1206,7 @@ namespace Euclid::CLI {
                         const auto instanceId = std::string(t.at("instanceId").as_string());
                         if (t.contains("available") && t.at("available").is_bool() && !t.at("available").as_bool()) {
                             std::cerr << "warning: instance " << instanceId << " is on node " << std::string(t.at("node").as_string())
-                                      << ", which is not connected to the gateway; skipped" << std::endl;
+                                    << ", which is not connected to the gateway; skipped" << std::endl;
                             continue;
                         }
                         awaiting.insert(instanceId);
