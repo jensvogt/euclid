@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.3](https://github.com/jensvogt/euclid/compare/2.6.2...v2.6.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* eap cli commands ([d5e34f6](https://github.com/jensvogt/euclid/commit/d5e34f6a4578a1f5c4c9050445af72fd9e691268))
+
 ## [2.6.2](https://github.com/jensvogt/euclid/compare/2.6.1...v2.6.2) (2026-12-14)
 
 
