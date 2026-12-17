@@ -1034,14 +1034,14 @@ namespace Euclid::EAG {
         beast::get_lowest_layer(exchange->backend).expires_after(timeout);
 
         const tcp::endpoint endpoint{asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(port)};
-        beast::get_lowest_layer(exchange->backend).async_connect(endpoint, [this, exchange, stream, request, forwarded, port, routeId, timeout](const beast::error_code &ec) {
+        beast::get_lowest_layer(exchange->backend).async_connect(endpoint, [exchange, stream, request, forwarded, port, routeId, timeout](const beast::error_code &ec) {
             if (ec) {
                 log_warning << "Could not reach the euclid gateway on port " << port << ", route: " << routeId << ", error: " << ec.message();
                 respond(stream, std::make_shared<http::response<http::string_body> >(
                                         errorResponse(*request, http::status::bad_gateway, ec.message())));
                 return;
             }
-            exchange->backend.async_handshake(asio::ssl::stream_base::client, [this, exchange, stream, request, forwarded, port, routeId, timeout](const beast::error_code &shakeEc) {
+            exchange->backend.async_handshake(asio::ssl::stream_base::client, [exchange, stream, request, forwarded, port, routeId, timeout](const beast::error_code &shakeEc) {
                 if (shakeEc) {
                     // Almost always the certificate: euclid.gateway.tls.cert-file could not be
                     // read, or the gateway was given one this process does not trust.
@@ -1051,14 +1051,14 @@ namespace Euclid::EAG {
                                                           "TLS handshake with the euclid gateway failed: " + shakeEc.message())));
                     return;
                 }
-                http::async_write(exchange->backend, *forwarded, [this, exchange, stream, request, forwarded, port, routeId, timeout](const beast::error_code &writeEc, std::size_t) {
+                http::async_write(exchange->backend, *forwarded, [exchange, stream, request, forwarded, port, routeId, timeout](const beast::error_code &writeEc, std::size_t) {
                     if (writeEc) {
                         respond(stream, std::make_shared<http::response<http::string_body> >(
                                                 errorResponse(*request, http::status::bad_gateway, writeEc.message())));
                         return;
                     }
                     http::async_read(exchange->backend, exchange->buffer, exchange->response,
-                                     [this, exchange, stream, request, port, routeId, timeout](const beast::error_code &readEc, std::size_t) {
+                                     [exchange, stream, request, port, routeId, timeout](const beast::error_code &readEc, std::size_t) {
                                          if (readEc) {
                                              log_warning << "The euclid gateway on port " << port << " did not answer, route: " << routeId << ", error: " << readEc.message();
                                              respond(stream, std::make_shared<http::response<http::string_body> >(
@@ -1111,21 +1111,21 @@ namespace Euclid::EAG {
         // proxied request would cost every request, and the answer changes on the timescale the
         // manager starts and stops instances on rather than the one requests arrive on.
         const tcp::endpoint endpoint{backend.address, static_cast<unsigned short>(backend.port)};
-        exchange->backend.async_connect(endpoint, [this, exchange, stream, request, forwarded, where, routeId, timeout](const beast::error_code &ec) {
+        exchange->backend.async_connect(endpoint, [exchange, stream, request, forwarded, where, routeId, timeout](const beast::error_code &ec) {
             if (ec) {
                 log_warning << "Could not reach backend " << where << ", route: " << routeId << ", error: " << ec.message();
                 respond(stream, std::make_shared<http::response<http::string_body> >(
                                         errorResponse(*request, http::status::bad_gateway, ec.message())));
                 return;
             }
-            http::async_write(exchange->backend, *forwarded, [this, exchange, stream, request, forwarded, where, routeId, timeout](const beast::error_code &writeEc, std::size_t) {
+            http::async_write(exchange->backend, *forwarded, [exchange, stream, request, forwarded, where, routeId, timeout](const beast::error_code &writeEc, std::size_t) {
                 if (writeEc) {
                     respond(stream, std::make_shared<http::response<http::string_body> >(
                                             errorResponse(*request, http::status::bad_gateway, writeEc.message())));
                     return;
                 }
                 http::async_read(exchange->backend, exchange->buffer, exchange->response,
-                                 [this, exchange, stream, request, where, routeId, timeout](const beast::error_code &readEc, std::size_t) {
+                                 [exchange, stream, request, where, routeId, timeout](const beast::error_code &readEc, std::size_t) {
                                      if (readEc) {
                                          log_warning << "Backend " << where << " did not answer, route: " << routeId << ", error: " << readEc.message();
                                          respond(stream, std::make_shared<http::response<http::string_body> >(

@@ -538,7 +538,7 @@ BOOST_AUTO_TEST_CASE(AnswersOverUdpAndTcp) {
 
         std::array<std::uint8_t, 2> length{};
         asio::read(tcp, asio::buffer(length));
-        std::vector<std::uint8_t> body((length[0] << 8) | length[1]);
+        std::vector<std::uint8_t> body(static_cast<std::size_t>((length[0] << 8) | length[1]));
         asio::read(tcp, asio::buffer(body));
         const auto tcpAnswer = Dns::Parse(body);
         BOOST_TEST_REQUIRE(tcpAnswer.has_value());

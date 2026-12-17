@@ -595,7 +595,7 @@ namespace Euclid::Core {
 #endif
     }
 
-    std::map<int, SystemUtils::ProcessUsage> SystemUtils::ReadProcessGroupUsage(const std::vector<int> &groups) {
+    std::map<int, SystemUtils::ProcessUsage> SystemUtils::ReadProcessGroupUsage([[maybe_unused]] const std::vector<int> &groups) {
 
         std::map<int, ProcessUsage> usage;
 #ifdef __linux__

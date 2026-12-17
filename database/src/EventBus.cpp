@@ -942,7 +942,7 @@ namespace Euclid::Database {
         auto &scheduler = Core::Scheduler::instance();
         scheduler.Start();
         scheduler.SchedulePeriodic("eventbus-poll-" + moduleType, [this, moduleType] { pollOnce(moduleType); }, pollInterval);
-        scheduler.SchedulePeriodic("eventbus-reap", [this] { reap(); }, std::chrono::seconds(10));
+        scheduler.SchedulePeriodic("eventbus-reap", [] { reap(); }, std::chrono::seconds(10));
 
         // The change stream is a latency shortcut over the poll above, not the delivery mechanism:
         // it carries no payload and does nothing but call pollOnce() sooner than the timer would.

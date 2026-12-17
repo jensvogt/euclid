@@ -58,7 +58,8 @@ namespace Euclid::Monitoring {
         };
 
         constexpr auto kPrunePeriod = std::chrono::hours(24);
-        constexpr auto kCpuUsagePeriod = std::chrono::seconds(60);
+        // Read only where host CPU and memory are collected - see the #if around its use.
+        [[maybe_unused]] constexpr auto kCpuUsagePeriod = std::chrono::seconds(60);
 
         // Slower than the rest: these move at the pace a database grows, and dbStats is a
         // round trip per tick that tells you nothing new a second later.
