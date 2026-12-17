@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.7](https://github.com/jensvogt/euclid/compare/2.6.6...v2.6.7) (2026-12-17)
+
+
+### Bug Fixes
+
+* macOS build, cleanup of code ([0e83d7c](https://github.com/jensvogt/euclid/commit/0e83d7c309850899d55b9eb5b3d145b536675b3e))
+
 ## [2.6.6](https://github.com/jensvogt/euclid/compare/2.6.5...v2.6.6) (2026-12-17)
 
 
