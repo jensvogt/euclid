@@ -65,6 +65,17 @@ namespace Euclid::Database::Entity::ESM {
         std::string prefix;
 
         /**
+         * @brief How prefix is matched, by its wire name: empty (or "prefix") for a key prefix,
+         * "regex" for a regular expression over the key - see Database::MatchType.
+         *
+         * @par
+         * On the job rather than decided by whoever resumes it, for the same reason notify is: the
+         * instance that picks up an async removal after a restart has only the document to go by,
+         * and a pattern read back as a literal prefix would remove something else entirely.
+         */
+        std::string matchType;
+
+        /**
          * @brief Whether the bucket itself goes once its objects have.
          */
         bool deleteBucket{false};

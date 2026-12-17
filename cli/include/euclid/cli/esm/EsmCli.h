@@ -747,10 +747,13 @@ namespace Euclid::CLI {
          *
          * @param bucketErn ERN of the bucket to list
          * @param prefix only objects whose key starts with this are returned; empty matches all
+         * @param matchType how prefix is matched, as list-objects takes it: empty for a prefix,
+         *                  "regex" for a regular expression over the key
          * @return every matching object, or empty if the request failed (error already printed to stderr)
          */
         [[nodiscard]]
-        std::optional<std::vector<Dto::ESM::Object> > listAllObjects(const std::string &bucketErn, const std::string &prefix) const;
+        std::optional<std::vector<Dto::ESM::Object> > listAllObjects(const std::string &bucketErn, const std::string &prefix,
+                                                                     const std::string &matchType = {}) const;
 
         /**
          * @brief Euclid endpoint

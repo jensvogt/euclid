@@ -8,13 +8,18 @@ euclid-cli-esm-delete-objects \- delete several objects from a bucket
 .RB [ \-\-keys | \-k
 .IR LIST ]
 .RB [ \-\-prefix | \-p
-.IR KEY-PREFIX ]
+.IR KEY-PREFIX
+|
+.BR \-\-regex | \-r
+.IR PATTERN ]
 .RB [ \-\-async ]
 .SH DESCRIPTION
 Deletes objects from one bucket: the ones named by
 .BR \-\-keys ,
-or everything under
-.BR \-\-prefix .
+everything under
+.BR \-\-prefix ,
+or everything whose key matches
+.BR \-\-regex .
 .PP
 Each object's file, its row and one
 .I esm.object.deleted
@@ -26,18 +31,19 @@ see the same thing whichever way the object was removed.
 One object, addressed by its ERN. What an SDK calls, once per object.
 .TP
 .B delete-objects
-Several objects of one bucket, named or by prefix. The case a caller
+Several objects of one bucket, named, by prefix or by pattern. The case a caller
 holding a list of keys used to have to loop over, one request each.
 .TP
 .BR euclid-cli-esm-purge-bucket (1)
 Emptying a bucket, usually so it can be deleted. About the bucket rather
 than about the objects.
-.SH KEYS OR PREFIX, NOT BOTH
-The two ask different questions \- "these" and "everything under there"
-\- and answering both would delete more than either. Naming both is
-refused rather than guessed at, because the mistake is not recoverable.
+.SH KEYS, PREFIX OR PATTERN \- ONE OF THEM
+They ask different questions \- "these", "everything under there" and
+"everything that looks like this" \- and answering two would delete more
+than either. Naming two is refused rather than guessed at, because the
+mistake is not recoverable.
 .PP
-Naming neither deletes every object in the bucket. That is the same as
+Naming none deletes every object in the bucket. That is the same as
 .BR euclid-cli-esm-purge-bucket (1)
 and worth being sure about before pressing return.
 .SH A MISSING KEY IS NOT AN ERROR
@@ -104,7 +110,34 @@ Comma-separated object keys. Cannot be combined with
 .BR \-p ", " \-\-prefix " " \fIKEY-PREFIX\fR
 Delete everything whose key starts with this. Matched as a literal, not
 a pattern. Cannot be combined with
-.BR \-\-keys .
+.B \-\-keys
+or
+.BR \-\-regex .
+.TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Delete everything whose key matches this regular expression, matched by
+MongoDB (PCRE). It matches anywhere in the key unless anchored with
+.B ^
+or
+.BR $ :
+.B \e.tmp$
+selects every .tmp file,
+.B ^DLI417/.*_wk29_
+the week-29 files under DLI417/. An expression that starts with
+.B ^
+and a literal can be narrowed with the key index; any other looks at
+every key in the bucket, which takes a while on one of millions. An
+expression that does not compile is refused with HTTP 400, and so is an
+empty one \- it would otherwise mean the whole bucket. Not together with
+.B \-\-keys
+or
+.BR \-\-prefix :
+anchor the expression instead.
+.IP
+Run
+.B euclid-cli esm get-object-count --regex
+with the same expression first: it counts exactly the objects this
+would select.
 .TP
 .B \-\-async
 Answer at once and delete in the background.
@@ -117,11 +150,13 @@ accepted for deletion. Counts are printed as JSON, including when
 nothing matched.
 .TP
 .B 1
-Missing arguments, both
-.B \-\-keys
-and
+Missing arguments, more than one of
+.BR \-\-keys ,
 .B \-\-prefix
-given, no session, the bucket does not exist, it belongs to another
+and
+.B \-\-regex
+given, an empty or invalid
+.BR \-\-regex , no session, the bucket does not exist, it belongs to another
 account, the caller has no grant for it, or the server rejected the
 request.
 .SH EXAMPLES
@@ -140,6 +175,16 @@ Delete a directory's worth, without waiting:
 .nf
 euclid-cli esm delete-objects --bucket inbox \e
     --prefix jvo/incoming/ --async
+.fi
+.RE
+.PP
+Delete the leftovers of interrupted uploads, wherever they are \- count
+them first:
+.PP
+.RS
+.nf
+euclid-cli esm get-object-count --bucket inbox --regex '\e.part$'
+euclid-cli esm delete-objects --bucket inbox --regex '\e.part$'
 .fi
 .RE
 .SH SEE ALSO

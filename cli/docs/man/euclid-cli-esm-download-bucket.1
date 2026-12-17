@@ -7,8 +7,7 @@ euclid-cli-esm-download-bucket \- download a bucket's objects to a local directo
 .I NAME|ERN
 .BR \-\-dir | \-d
 .I PATH
-[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
-[\fB\-\-recursive\fR|\fB\-r\fR]
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR [\fB\-\-recursive\fR|\fB\-r\fR] | \fB\-\-regex\fR \fIPATTERN\fR]
 [\fB\-\-part\-size\fR|\fB\-s\fR \fIBYTES\fR]
 [\fB\-\-concurrency\fR|\fB\-j\fR \fIN\fR]
 [\fB\-\-zip\fR|\fB\-z\fR \fIPATH\fR]
@@ -64,6 +63,23 @@ walk back out of
 .B \-\-dir
 entirely.
 .PP
+With
+.B \-\-regex
+instead of
+.BR \-\-prefix ,
+every key the expression matches is downloaded, however deeply nested,
+and each file's local path is
+.B \-\-dir
+followed by the
+.I whole
+key: there is no prefix to strip, and two matches in different
+directories must not land on the same file. An object keyed
+.I DLI417/2026/orders_wk29_01.xml
+is written to
+.IR <dir>/DLI417/2026/orders_wk29_01.xml .
+.B \-\-recursive
+changes nothing then.
+.PP
 The full matching object list is fetched (paging through list-objects
 as needed) before any download starts. Objects are then downloaded one
 at a time, in a deterministic order (sorted by key); within a single
@@ -99,9 +115,32 @@ Only download objects whose key starts with this prefix, and strip it
 from the front of each key to form the local file path. Optional;
 empty by default, which matches every object in the bucket.
 .TP
+.BR \-\-regex " " \fIPATTERN\fR
+Only download objects whose key matches this regular expression,
+matched by MongoDB (PCRE), each to its full key under
+.BR \-\-dir .
+It matches anywhere in the key unless anchored with
+.B ^
+or
+.BR $ .
+An expression that starts with
+.B ^
+and a literal, such as
+.BR ^DLI417/ ,
+can be narrowed with the key index; any other looks at every key in the
+bucket, which takes a while on one of millions. An expression that does
+not compile is refused with HTTP 400. Not together with
+.BR \-\-prefix :
+anchor the expression instead. There is no short form:
+.B \-r
+is
+.BR \-\-recursive .
+.TP
 .BR \-r ", " \-\-recursive
 Download every key matching \fB\-\-prefix\fR, however deeply nested,
-instead of only its direct descendants.
+instead of only its direct descendants. No effect with
+.BR \-\-regex ,
+which always downloads every match.
 .TP
 .BR \-s ", " \-\-part\-size " " \fIBYTES\fR
 Size threshold, in bytes, at or above which an object is fetched as
@@ -136,7 +175,7 @@ in
 .SH EXIT STATUS
 .TP
 .B 0
-Every matching object was downloaded (a bucket/prefix combination with
+Every matching object was downloaded (a prefix or expression with
 no matching objects is not an error - a warning is printed to standard
 error, and an empty JSON array is printed) and, if \fB\-\-zip\fR was
 given, the archive was written successfully.
@@ -184,6 +223,23 @@ euclid-cli --endpoint http://localhost:5566 esm download-bucket \e
     --bucket reports \e
     --dir ./archive --prefix archive/ --recursive \e
     --part-size 8388608 --concurrency 8
+.fi
+.RE
+.PP
+Download one supplier's week-29 files, wherever they are under its
+directory:
+.RS
+.nf
+euclid-cli esm download-bucket --bucket file-delivery \e
+    --dir ./wk29 --regex '^DLI417/.*_wk29_'
+.fi
+.RE
+.PP
+Download every .xml file in the bucket:
+.RS
+.nf
+euclid-cli esm download-bucket --bucket transfer-server \e
+    --dir ./xml --regex '\e.xml$'
 .fi
 .RE
 .PP

@@ -240,3 +240,39 @@ BOOST_AUTO_TEST_CASE(SilenceIsPerJobAndDoesNotLeakToTheNextOne) {
         if (job.jobId == "job-quiet") BOOST_TEST(!job.notify);
     }
 }
+
+// ── A pattern is still a pattern when another worker picks the job up ───────
+
+BOOST_AUTO_TEST_CASE(AJobWithoutAMatchTypeIsAPrefix) {
+
+    // What every job stored before the field existed was, and what it has to read back as.
+    auto repo = freshRepository();
+    const auto stored = jobOf(repo, "job-prefix", "incoming/");
+
+    BOOST_TEST(stored.matchType.empty());
+    BOOST_TEST(stored.prefix == "incoming/");
+}
+
+BOOST_AUTO_TEST_CASE(ARegexJobIsStillARegexWhenAnotherWorkerPicksItUp) {
+
+    // The same reason notify lives on the job. Read back without its match type, the pattern
+    // "\.tmp$" would be taken as a literal prefix - matching nothing here, but "^DLI" would be a
+    // prefix of its own, and a removal must never be resumed as something other than what was asked.
+    auto repo = freshRepository();
+
+    PurgeJob job;
+    job.jobId = "job-regex";
+    job.bucketErn = kBucket;
+    job.prefix = R"(\.tmp$)";
+    job.matchType = "regex";
+    job.userId = "jvo";
+    std::ignore = repo.upsertPurgeJob(job);
+
+    abandon(repo, "job-regex");
+    const auto taken = repo.claimPurgeJob("another-instance", kStale);
+
+    BOOST_REQUIRE(taken.has_value());
+    BOOST_TEST(taken->jobId == "job-regex");
+    BOOST_TEST(taken->prefix == R"(\.tmp$)");
+    BOOST_TEST(taken->matchType == "regex");
+}

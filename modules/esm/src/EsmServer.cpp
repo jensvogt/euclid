@@ -900,6 +900,22 @@ namespace Euclid::ESM {
         bus.PublishBatch(eventType, events, "esm");
     }
 
+    // Database::ParseMatch() for the actions that change many objects at once - delete-objects,
+    // purge-bucket and touch-object - with one rule more.
+    //
+    // An empty text is no filter to ParseMatch(), and for a listing that is right: everything. For
+    // these it is too, as long as nobody asked for a pattern - no prefix has always meant the whole
+    // bucket. But a match type with no text is a pattern that went missing on the way, an unset
+    // shell variable say, and answering it with the whole bucket would delete or re-announce what
+    // nobody named. Refused instead.
+    static std::optional<std::string> ParseBulkMatch(const std::string &text, const std::string &name, Database::MatchType &type) {
+        if (auto error = Database::ParseMatch(text, name, type)) return error;
+        if (type != Database::MatchType::Prefix && text.empty()) {
+            return "matchType '" + name + "' needs a non-empty prefix to match; leave matchType out to mean the whole bucket";
+        }
+        return std::nullopt;
+    }
+
     // What removeBucketObjects() actually removed, so a caller that keeps the bucket can adjust
     // its counters by that rather than zeroing them - a prefix-scoped purge leaves everything
     // outside the prefix in place, and those objects still have to be reflected.
@@ -929,10 +945,11 @@ namespace Euclid::ESM {
     // --async exists for one that is not - see removeBucketObjectsPaged().
     static RemovedObjects removeBucketObjects(const std::string &bucketErn, const std::string &prefix,
                                               const std::optional<Database::Entity::ESM::Bucket> &bucket,
-                                              const std::string &userId, const bool notify = true) {
+                                              const std::string &userId, const bool notify = true,
+                                              const Database::MatchType matchType = Database::MatchType::Prefix) {
 
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
-        const auto objects = repo->listObjects(bucketErn, prefix, -1, -1, "", "asc", true);
+        const auto objects = repo->listObjects(bucketErn, prefix, -1, -1, "", "asc", true, matchType);
         return removeObjects(objects, bucket, userId, notify);
     }
 
@@ -968,14 +985,17 @@ namespace Euclid::ESM {
                                                    const std::string &userId,
                                                    const std::function<void(const RemovedObjects &)> &onProgress,
                                                    const std::function<bool()> &shouldStop = [] { return false; },
-                                                   const bool notify = true) {
+                                                   const bool notify = true,
+                                                   const Database::MatchType matchType = Database::MatchType::Prefix) {
 
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
         const auto pageSize = PurgePageSize();
 
         RemovedObjects total;
         while (true) {
-            const auto objects = repo->listObjects(bucketErn, prefix, pageSize, 0, "", "asc", true);
+            // Page zero every time works for a pattern as it does for a prefix: whatever matched
+            // and was removed no longer matches, because it is no longer there.
+            const auto objects = repo->listObjects(bucketErn, prefix, pageSize, 0, "", "asc", true, matchType);
             if (objects.empty()) break;
 
             const auto removed = removeObjects(objects, bucket, userId, notify);
@@ -1097,10 +1117,20 @@ namespace Euclid::ESM {
             const auto &worker = Database::InstanceName();
             try {
                 log_info << "ESM background removal started, jobId: " << job.jobId << ", ern: " << job.bucketErn
-                         << ", prefix: " << job.prefix << (job.deleteBucket ? ", deleting the bucket afterwards" : "")
-                         << ", worker: " << worker;
+                         << ", prefix: " << job.prefix << (job.matchType.empty() ? "" : ", matchType: " + job.matchType)
+                         << (job.deleteBucket ? ", deleting the bucket afterwards" : "") << ", worker: " << worker;
 
                 const auto repo = Database::RepositoryFactory::instance().esmRepository();
+
+                // Checked when the job was asked for, so this fails only for a job written by a
+                // euclid that knows a match type this one does not. Removing by a guess at what
+                // it meant is the one thing not to do; the job stays for an instance that knows.
+                const auto matchType = Database::ParseMatchType(job.matchType);
+                if (!matchType.has_value()) {
+                    log_error << "ESM background removal: unknown matchType, job left alone, jobId: " << job.jobId
+                              << ", matchType: " << job.matchType;
+                    return;
+                }
                 const auto bucket = repo->findBucketByErn(job.bucketErn);
 
                 // A job for a bucket that is no longer there has nothing to do and nothing to
@@ -1123,7 +1153,7 @@ namespace Euclid::ESM {
                 };
 
                 const auto removed = removeBucketObjectsPaged(job.bucketErn, job.prefix, bucket, job.userId, onProgress,
-                                                              [&lostClaim] { return lostClaim; }, job.notify);
+                                                              [&lostClaim] { return lostClaim; }, job.notify, *matchType);
 
                 // Somebody else took this job while this worker was stalled. Stopping here rather
                 // than finishing is the point: two workers removing and counting the same objects
@@ -1167,12 +1197,13 @@ namespace Euclid::ESM {
     // took the removal with it and left nothing to say it had been asked for.
     static std::string removeBucketObjectsInBackground(const std::string &bucketErn, const std::string &prefix,
                                                        const std::string &userId, const bool deleteBucket,
-                                                       const bool notify = true) {
+                                                       const bool notify = true, const std::string &matchType = {}) {
 
         Database::Entity::ESM::PurgeJob job;
         job.jobId = Core::UuidUtils::CreateRandomUuid();
         job.bucketErn = bucketErn;
         job.prefix = prefix;
+        job.matchType = matchType;
         job.deleteBucket = deleteBucket;
         job.notify = notify;
         job.userId = userId;
@@ -1477,13 +1508,14 @@ namespace Euclid::ESM {
     // the synchronous and background paths of touch-object so both do exactly the same thing.
     static long touchBucketObjects(const std::string &bucketErn, const std::string &prefix,
                                    const std::optional<Database::Entity::ESM::Bucket> &bucket,
-                                   const std::string &userId) {
+                                   const std::string &userId,
+                                   const Database::MatchType matchType = Database::MatchType::Prefix) {
 
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
 
         // Directories excluded: they are zero-byte markers an upload never announces either, so
         // including them would send subscribers events they have never seen for these keys.
-        const auto objects = repo->listObjects(bucketErn, prefix, -1, -1, "", "asc", false);
+        const auto objects = repo->listObjects(bucketErn, prefix, -1, -1, "", "asc", false, matchType);
 
         long announced = 0;
         for (const auto &object: objects) {
@@ -1520,13 +1552,15 @@ namespace Euclid::ESM {
     // its consumers have to be idempotent whether it runs to completion or not.
     static void touchBucketObjectsInBackground(const std::string &bucketErn, const std::string &prefix,
                                                const std::optional<Database::Entity::ESM::Bucket> &bucket,
-                                               const std::string &userId) {
+                                               const std::string &userId,
+                                               const Database::MatchType matchType = Database::MatchType::Prefix) {
 
         const auto work = Database::BackgroundWork::Begin("esm");
-        std::thread([bucketErn, prefix, bucket, userId, work] {
+        std::thread([bucketErn, prefix, bucket, userId, matchType, work] {
             try {
-                log_info << "ESM background touch started, ern: " << bucketErn << ", prefix: " << prefix;
-                const auto touched = touchBucketObjects(bucketErn, prefix, bucket, userId);
+                log_info << "ESM background touch started, ern: " << bucketErn << ", prefix: " << prefix
+                         << (matchType == Database::MatchType::Regex ? " (regex)" : "");
+                const auto touched = touchBucketObjects(bucketErn, prefix, bucket, userId, matchType);
                 log_info << "ESM background touch finished, ern: " << bucketErn << ", objects: " << touched;
 
             } catch (const std::exception &e) {
@@ -2071,7 +2105,13 @@ namespace Euclid::ESM {
 
         const auto bucketErn = Core::GetStringValue(jv, "ern");
         const auto prefix = Core::GetStringValue(jv, "prefix");
+        const auto matchTypeName = Core::GetStringValue(jv, "matchType");
         if (bucketErn.empty()) return ErrorResponse(req, status::bad_request, "ern is required");
+
+        Database::MatchType matchType{};
+        if (const auto error = ParseBulkMatch(prefix, matchTypeName, matchType)) {
+            return ErrorResponse(req, status::bad_request, *error);
+        }
 
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
         const auto bucket = repo->findBucketByErn(bucketErn);
@@ -2087,24 +2127,27 @@ namespace Euclid::ESM {
 
             // Counted rather than listed, so the answer can say how much was started without
             // paying for the listing twice - the thread does its own.
-            const auto pending = repo->countObjects(bucketErn, prefix, false);
-            touchBucketObjectsInBackground(bucketErn, prefix, bucket, auth.user->userId);
+            const auto pending = repo->countObjects(bucketErn, prefix, false, matchType);
+            touchBucketObjectsInBackground(bucketErn, prefix, bucket, auth.user->userId, matchType);
 
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
                                         {"ern", bucketErn},
                                         {"bucketName", bucket->name},
                                         {"prefix", prefix},
+                                        {"matchType", matchTypeName},
                                         {"async", true},
                                         {"objects", pending}}));
         }
 
-        const auto touched = touchBucketObjects(bucketErn, prefix, bucket, auth.user->userId);
-        log_info << "ESM TouchObject, bucket: " << bucket->name << ", prefix: " << prefix << ", objects: " << touched;
+        const auto touched = touchBucketObjects(bucketErn, prefix, bucket, auth.user->userId, matchType);
+        log_info << "ESM TouchObject, bucket: " << bucket->name << ", prefix: " << prefix
+                 << (matchTypeName.empty() ? "" : ", matchType: " + matchTypeName) << ", objects: " << touched;
 
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                     {"ern", bucketErn},
                                     {"bucketName", bucket->name},
                                     {"prefix", prefix},
+                                    {"matchType", matchTypeName},
                                     {"objects", touched}}));
     }
 
@@ -4345,6 +4388,18 @@ namespace Euclid::ESM {
         if (!keys.empty() && !prefix.empty()) {
             return ErrorResponse(req, status::bad_request, "Name either keys or a prefix, not both");
         }
+        // Keys are exact names; a match type only says how the prefix is read, so it has nothing
+        // to apply to beside them - and is refused rather than ignored, for the reason above.
+        const auto matchTypeName = Core::GetStringValue(jv, "matchType");
+        if (!keys.empty() && !matchTypeName.empty()) {
+            return ErrorResponse(req, status::bad_request, "matchType applies to a prefix, not to keys");
+        }
+        Database::MatchType matchType{};
+        if (keys.empty()) {
+            if (const auto error = ParseBulkMatch(prefix, matchTypeName, matchType)) {
+                return ErrorResponse(req, status::bad_request, *error);
+            }
+        }
 
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
         auto bucket = repo->findBucketByErn(bucketErn);
@@ -4382,25 +4437,29 @@ namespace Euclid::ESM {
                                         {"objects", removed.count}}));
         }
 
-        // No keys: everything under the prefix, and everything in the bucket when there is none.
+        // No keys: everything under the prefix - or matching the pattern - and everything in the
+        // bucket when there is neither.
         if (async) {
-            const auto pending = repo->countObjects(bucketErn, prefix, false);
-            const auto jobId = removeBucketObjectsInBackground(bucketErn, prefix, auth.user->userId, false, notify);
+            const auto pending = repo->countObjects(bucketErn, prefix, false, matchType);
+            const auto jobId = removeBucketObjectsInBackground(bucketErn, prefix, auth.user->userId, false, notify, matchTypeName);
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
                                         {"ern", bucketErn},
                                         {"prefix", prefix},
+                                        {"matchType", matchTypeName},
                                         {"async", true},
                                         {"jobId", jobId},
                                         {"objects", pending}}));
         }
 
-        const auto removed = removeBucketObjects(bucketErn, prefix, bucket, auth.user->userId, notify);
+        const auto removed = removeBucketObjects(bucketErn, prefix, bucket, auth.user->userId, notify, matchType);
         repo->adjustBucketCounters(bucketErn, -removed.size, -removed.count, -removed.directories);
 
-        log_info << "ESM DeleteObjects, bucket: " << bucket->name << ", prefix: " << prefix << ", deleted: " << removed.count;
+        log_info << "ESM DeleteObjects, bucket: " << bucket->name << ", prefix: " << prefix
+                 << (matchTypeName.empty() ? "" : ", matchType: " + matchTypeName) << ", deleted: " << removed.count;
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                     {"ern", bucketErn},
                                     {"prefix", prefix},
+                                    {"matchType", matchTypeName},
                                     {"objects", removed.count}}));
     }
 
@@ -4419,7 +4478,13 @@ namespace Euclid::ESM {
         if (const auto err = ParseJsonBody(req, jv)) return *err;
 
         const auto request = boost::json::value_to<Dto::ESM::PurgeBucketRequest>(jv);
-        log_info << "ESM PurgeBucket, ern: " << request.ern;
+        log_info << "ESM PurgeBucket, ern: " << request.ern << ", prefix: " << request.prefix
+                 << (request.matchType.empty() ? "" : ", matchType: " + request.matchType);
+
+        Database::MatchType matchType{};
+        if (const auto error = ParseBulkMatch(request.prefix, request.matchType, matchType)) {
+            return ErrorResponse(req, status::bad_request, *error);
+        }
 
         // Repository connection
         const auto repo = Database::RepositoryFactory::instance().esmRepository();
@@ -4429,15 +4494,20 @@ namespace Euclid::ESM {
         }
         if (const auto denied = denyUngrantedBucket(req, auth, request.ern)) return *denied;
         if (Core::GetBoolValue(jv, "async")) {
-            const auto jobId = removeBucketObjectsInBackground(request.ern, request.prefix, auth.user->userId, false);
+            // The bucket's own total when the whole bucket goes; counted when only part of it
+            // does, or the answer would promise every object for a pattern matching three.
+            const long pending = request.prefix.empty() ? static_cast<long>(bucket->objects)
+                                                        : repo->countObjects(request.ern, request.prefix, false, matchType);
+            const auto jobId = removeBucketObjectsInBackground(request.ern, request.prefix, auth.user->userId, false, true,
+                                                               request.matchType);
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
                                         {"ern", request.ern},
                                         {"async", true},
                                         {"jobId", jobId},
-                                        {"objects", bucket->objects}}));
+                                        {"objects", pending}}));
         }
 
-        const auto removed = removeBucketObjects(request.ern, request.prefix, bucket, auth.user->userId);
+        const auto removed = removeBucketObjects(request.ern, request.prefix, bucket, auth.user->userId, true, matchType);
         const auto purgedSize = removed.size;
         const auto purgedObjects = removed.count;
         log_info << "ESM bucket purged, ern: " << request.ern << ", count: " << purgedObjects;

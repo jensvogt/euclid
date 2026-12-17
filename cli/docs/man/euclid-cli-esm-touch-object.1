@@ -6,7 +6,10 @@ euclid-cli-esm-touch-object \- re-send notifications for objects already in a bu
 .BR \-\-bucket | \-b
 .I NAME
 .RB [ \-\-prefix | \-p
-.IR KEY-PREFIX ]
+.IR KEY-PREFIX
+|
+.BR \-\-regex | \-r
+.IR PATTERN ]
 .RB [ \-\-async ]
 .SH DESCRIPTION
 Announces objects that are already in a bucket, as though each had just
@@ -69,7 +72,11 @@ so the size of what just happened is visible:
 .RE
 .PP
 The prefix is a literal, not a pattern \- a "." in it matches a "." and
-nothing else.
+nothing else. For a pattern, give
+.B \-\-regex
+instead: it selects by what a key looks like rather than where it is,
+which is often closer to what a consumer actually missed \- one
+supplier's week, one file type \- than any directory is.
 .PP
 Directory markers are left out, since an upload never announces those
 either.
@@ -150,6 +157,29 @@ ERN also works and is what reaches another namespace.
 Only objects whose key starts with this. Omit for every object in the
 bucket.
 .TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only objects whose key matches this regular expression, matched by
+MongoDB (PCRE). It matches anywhere in the key unless anchored with
+.B ^
+or
+.BR $ :
+.B \e.tmp$
+selects every .tmp file,
+.B ^DLI417/.*_wk29_
+the week-29 files under DLI417/. An expression that starts with
+.B ^
+and a literal can be narrowed with the key index; any other looks at
+every key in the bucket, which takes a while on one of millions. An
+expression that does not compile is refused with HTTP 400, and so is an
+empty one \- it would otherwise mean the whole bucket. Not together with
+.BR \-\-prefix :
+anchor the expression instead.
+.IP
+Run
+.B euclid-cli esm get-object-count --regex
+with the same expression first: it counts exactly the objects this
+would select.
+.TP
 .B \-\-async
 Answer at once and announce the objects in the background. For buckets
 large enough that doing it inline would outlast the request.
@@ -162,7 +192,9 @@ accepted for sending. The count is printed as JSON, including when
 nothing matched.
 .TP
 .B 1
-Missing arguments, no session, the bucket does not exist, it belongs to
+Missing arguments, an empty or invalid
+.BR \-\-regex ,
+no session, the bucket does not exist, it belongs to
 another account, the caller has no grant for it, or the server rejected
 the request.
 .SH EXAMPLES
@@ -183,6 +215,17 @@ Re-announce a single object:
 euclid-cli esm touch-object \e
     --bucket onix3-tmp-parsing-input \e
     --prefix jvo/incoming/pim-3056.xml
+.fi
+.RE
+.PP
+Re-announce one supplier's week-29 files, in whichever directories they
+landed:
+.PP
+.RS
+.nf
+euclid-cli esm touch-object \e
+    --bucket onix3-tmp-parsing-input \e
+    --regex '^DLI417/.*_wk29_'
 .fi
 .RE
 .PP

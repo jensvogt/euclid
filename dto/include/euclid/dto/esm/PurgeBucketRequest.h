@@ -29,6 +29,12 @@ namespace Euclid::Dto::ESM {
         std::string prefix;
 
         /**
+         * @brief How prefix is matched: empty or "prefix" for a key prefix, "regex" for a regular
+         * expression over the key - the same as list-objects.
+         */
+        std::string matchType;
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]]
@@ -45,5 +51,5 @@ namespace Euclid::Dto::ESM {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(PurgeBucketRequest, (), (ern, prefix))
+    BOOST_DESCRIBE_STRUCT(PurgeBucketRequest, (), (ern, prefix, matchType))
 }// namespace Euclid::Dto::ESM

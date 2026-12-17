@@ -25,6 +25,7 @@ namespace Euclid::Database::Entity::ESM {
                 bsoncxx::builder::basic::kvp("jobId", jobId),
                 bsoncxx::builder::basic::kvp("bucketErn", bucketErn),
                 bsoncxx::builder::basic::kvp("prefix", prefix),
+                bsoncxx::builder::basic::kvp("matchType", matchType),
                 bsoncxx::builder::basic::kvp("deleteBucket", deleteBucket),
                 bsoncxx::builder::basic::kvp("notify", notify),
                 bsoncxx::builder::basic::kvp("userId", userId),
@@ -45,6 +46,8 @@ namespace Euclid::Database::Entity::ESM {
             else if (key == "jobId") job.jobId = std::string(field.get_string().value);
             else if (key == "bucketErn") job.bucketErn = std::string(field.get_string().value);
             else if (key == "prefix") job.prefix = std::string(field.get_string().value);
+            // Absent reads as empty, a prefix: what every job stored before this field was.
+            else if (key == "matchType") job.matchType = std::string(field.get_string().value);
             else if (key == "deleteBucket") job.deleteBucket = field.get_bool().value;
             // Absent reads as true: a job stored before this field existed announced every
             // object, and reading it back as silent would drop notifications it promised.

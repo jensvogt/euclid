@@ -67,6 +67,25 @@ namespace Euclid::CLI {
 
     }
 
+    namespace {
+
+        // The --prefix/--regex rules of the commands that delete or re-announce many objects at
+        // once. One search text per request, since the server reads the pattern from the same
+        // field. And an empty --regex is refused: to the server an empty text means the whole
+        // bucket, and a pattern that arrived empty - an unset shell variable - must not turn into
+        // deleting or re-announcing everything. The server refuses it too; this says so sooner.
+        std::optional<std::string> CheckPrefixOrRegex(const po::variables_map &vm) {
+            if (vm.contains("prefix") && vm.contains("regex")) {
+                return "--prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'";
+            }
+            if (vm.contains("regex") && vm["regex"].as<std::string>().empty()) {
+                return "--regex is empty; leave it out to mean the whole bucket";
+            }
+            return std::nullopt;
+        }
+
+    }// namespace
+
     EsmCli::EsmCli(std::string endpoint, Credentials::Entry authentication, const bool pretty, std::string caCertPath) : _endpoint(std::move(endpoint)), _authentication(std::move(authentication)), _pretty(pretty), _caCertPath(std::move(caCertPath)) {}
 
     /**
@@ -105,7 +124,7 @@ namespace Euclid::CLI {
                 {"get-bucket-lifecycle", "Show a bucket's lifecycle rules"},
                 {"get-bucket-size", "Returns the bucket size in bytes"},
                 {"get-object-size", "Returns an object's size in bytes"},
-                {"get-object-count", "Return a bucket's object count: the stored total, or counted with --exact/--prefix"},
+                {"get-object-count", "Return a bucket's object count: the stored total, or counted with --exact/--prefix/--regex"},
                 {"list-buckets", "List buckets"},
                 {"list-objects", "List objects"},
                 {"list-object-attributes", "Lists the attributes of an object"},
@@ -1542,7 +1561,8 @@ namespace Euclid::CLI {
         return 0;
     }
 
-    std::optional<std::vector<Dto::ESM::Object> > EsmCli::listAllObjects(const std::string &bucketErn, const std::string &prefix) const {
+    std::optional<std::vector<Dto::ESM::Object> > EsmCli::listAllObjects(const std::string &bucketErn, const std::string &prefix,
+                                                                         const std::string &matchType) const {
         std::vector<Dto::ESM::Object> objects;
 
         for (long pageIndex = 0;; ++pageIndex) {
@@ -1550,6 +1570,7 @@ namespace Euclid::CLI {
             Dto::ESM::ListObjectsRequest request;
             request.bucketErn = bucketErn;
             request.prefix = prefix;
+            request.matchType = matchType;
             request.pageSize = kPageSize;
             request.pageIndex = pageIndex;
             request.sortColumn = "key";
@@ -1578,17 +1599,26 @@ namespace Euclid::CLI {
                 ("bucket,b", po::value<std::string>()->required(), "bucket ERN of the source bucket")
                 ("dir,d", po::value<std::string>()->required(), "local directory to download into")
                 ("prefix,p", po::value<std::string>()->default_value(""), "object key prefix filter")
+                ("regex", po::value<std::string>(), "download every key matching this regular expression (MongoDB/PCRE syntax), anywhere in "
+                                                    "the key unless anchored with ^ or $, each to its full key under --dir; not together with --prefix")
                 ("recursive,r", po::bool_switch()->default_value(false), "recurse through all matching keys, not just direct descendants")
                 ("part-size,s", po::value<long>()->default_value(DefaultPartSize()), "part size in bytes")
                 ("concurrency,j", po::value<int>()->default_value(DefaultConcurrency()), "number of parts to download in parallel, per file")
                 ("zip,z", po::value<std::string>(), "also pack --dir's contents into a ZIP archive at this path once downloaded");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "download-bucket", "--bucket <name|ern> --dir <path> [--prefix <prefix>] [--recursive] [--part-size <bytes>] [--concurrency <n>] [--zip <path>]",
+            return PrintActionHelp("esm", "download-bucket", "--bucket <name|ern> --dir <path> [--prefix <prefix> [--recursive] | --regex <pattern>] [--part-size <bytes>] [--concurrency <n>] [--zip <path>]",
                                    "Downloads objects from a bucket to a local directory, one file per object. Without --recursive, only "
                                    "an object's direct descendants are downloaded - keys matching --prefix with no further '/' after it; "
                                    "with --recursive, every key matching --prefix is downloaded, however deeply nested. Each local file's "
-                                   "path is --dir followed by the object's key with --prefix stripped off the front. Each object uses the "
+                                   "path is --dir followed by the object's key with --prefix stripped off the front.\n\n"
+                                   "With --regex instead, every key the expression matches is downloaded, however deeply nested, and "
+                                   "each file's path is --dir followed by the whole key - there is no prefix to strip, and two matches "
+                                   "in different directories must not land on the same file. --recursive changes nothing then. The "
+                                   "expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.xml$\" "
+                                   "for every .xml file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ "
+                                   "and a literal can be narrowed with the key index; any other has every key of the bucket looked at.\n\n"
+                                   "Each object uses the "
                                    "same get-object/multipart logic as download-file, chosen by its own size relative to --part-size. If "
                                    "--zip is given, --dir's contents are additionally packed into a ZIP archive at that path once every "
                                    "object has been downloaded; the files downloaded under --dir are left in place.",
@@ -1606,14 +1636,24 @@ namespace Euclid::CLI {
 
         const auto bucketErn = vm["bucket"].as<std::string>();
         const auto dirPath = vm["dir"].as<std::string>();
-        const auto prefix = vm["prefix"].as<std::string>();
-        const bool recursive = vm["recursive"].as<bool>();
+        // --prefix has a default, so it is always "contained"; only one given on the command line counts.
+        if (!vm["prefix"].defaulted() && vm.contains("regex")) {
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+        const bool byRegex = vm.contains("regex");
+        // With --regex nothing is stripped from the front of a key: the whole key is the file's
+        // path under --dir, so an empty prefix makes the code below do exactly that.
+        const auto prefix = byRegex ? std::string() : vm["prefix"].as<std::string>();
+        // A pattern can match at any depth, and "direct descendants" means nothing without a
+        // prefix to be the directory - every match is downloaded.
+        const bool recursive = byRegex || vm["recursive"].as<bool>();
         const auto partSize = vm["part-size"].as<long>();
         const auto concurrency = std::max(1, vm["concurrency"].as<int>());
         const bool wantZip = vm.contains("zip");
         const auto zipPath = wantZip ? vm["zip"].as<std::string>() : std::string();
 
-        const auto objects = listAllObjects(bucketErn, prefix);
+        const auto objects = byRegex ? listAllObjects(bucketErn, vm["regex"].as<std::string>(), "regex") : listAllObjects(bucketErn, prefix);
         if (!objects) return 1;
 
         // Direct descendants only (no --recursive): a key's remainder after stripping --prefix
@@ -1627,7 +1667,8 @@ namespace Euclid::CLI {
         }
 
         if (matched.empty()) {
-            std::cerr << "warning: no matching objects under prefix '" << prefix << "'" << (recursive ? "" : " (use --recursive to include nested keys)") << "\n";
+            if (byRegex) std::cerr << "warning: no objects match '" << vm["regex"].as<std::string>() << "'\n";
+            else std::cerr << "warning: no matching objects under prefix '" << prefix << "'" << (recursive ? "" : " (use --recursive to include nested keys)") << "\n";
         }
 
         const std::filesystem::path root(dirPath);
@@ -1683,8 +1724,7 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "object name prefix")
-                ("regex,r", po::value<std::string>(), "only keys matching this regular expression (MongoDB/PCRE syntax), anywhere in the key "
-                                                      "unless anchored with ^ or $; not together with --prefix")
+                ("regex,r", po::value<std::string>(), "only keys matching this regular expression (MongoDB/PCRE syntax), anywhere in the key unless anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "sort column")
@@ -1692,8 +1732,7 @@ namespace Euclid::CLI {
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("esm", "list-objects", "--bucket <name|ern> [--prefix <prefix> | --regex <pattern>] [--page-size <n>] [--page-index <n>] [--sort-column <column>] [--sort-direction <direction>]",
-                                   "Lists storage objects by bucket, optionally filtered by name prefix or by a regular expression over "
-                                   "the key, and paginated. Paginated: page-size defaults to 10, page-index to 0,"
+                                   "Lists storage objects by bucket, optionally filtered by name prefix or by a regular expression over the key, and paginated. Paginated: page-size defaults to 10, page-index to 0,"
                                    " sort-column to \"name\" and sort-direction to \"asc\". The expression is matched by MongoDB "
                                    "(PCRE) and finds keys that contain a match anywhere - \"\\.xml$\" for keys ending in .xml, "
                                    "\"^DLI417/.*wk29\" for wk29 files in DLI417/. One that starts with ^ and a literal can be narrowed "
@@ -1718,7 +1757,6 @@ namespace Euclid::CLI {
         request.sortColumn = vm["sort-column"].as<std::string>();
         request.sortDirection = vm["sort-direction"].as<std::string>();
         if (vm.contains("prefix") && vm.contains("regex")) {
-            // One search text per request: the server reads the pattern from the same field.
             std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
             return 1;
         }
@@ -1772,13 +1810,12 @@ namespace Euclid::CLI {
                                    "problem found; --after-key resumes a run from where the progress said it was - with --all-buckets "
                                    "together with --from-bucket, naming the bucket the progress line named. A page the server "
                                    "takes too long to answer is asked for again at half the size, so a busy moment slows a run "
-                                   "down rather than ending it. Exit status "
-                                   "2 when anything was found that is still there. What to do with an object it reports is to "
-                                   "delete it and have it sent again - the bytes are gone. --delete does that as it goes, page "
-                                   "by page, through ESM's delete-object, so the bucket's counters and the delete event are what "
-                                   "any other delete gives; by default only the objects with nothing left of them (empty, "
-                                   "missing), --kinds names others. Every version of a versioned object goes with it. Each "
-                                   "problem in the report then says whether it was deleted.",
+                                   "down rather than ending it. Exit status 2 when anything was found that is still there. What "
+                                   "to do with an object it reports is to delete it and have it sent again - the bytes are gone. "
+                                   "--delete does that as it goes, page by page, through ESM's delete-object, so the bucket's counters "
+                                   "and the delete event are what any other delete gives; by default only the objects with nothing left "
+                                   "of them (empty, missing), --kinds names others. Every version of a versioned object goes with it. "
+                                   "Each problem in the report then says whether it was deleted.",
                                    desc);
         }
 
@@ -1975,20 +2012,26 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "only count objects whose key starts with this (counts for real)")
+                ("regex,r", po::value<std::string>(), "only count keys matching this regular expression (MongoDB/PCRE syntax), anywhere in "
+                                                      "the key unless anchored with ^ or $; not together with --prefix (counts for real)")
                 ("include-directories,d", po::bool_switch(), "count the markers that stand for directories too (counts for real)")
                 ("exact,x", po::bool_switch(), "count for real rather than read the bucket's stored total");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "get-object-count", "--bucket <name|ern> [--prefix <prefix>] [--include-directories] [--exact]",
+            return PrintActionHelp("esm", "get-object-count", "--bucket <name|ern> [--prefix <prefix> | --regex <pattern>] [--include-directories] [--exact]",
                                    "Returns the number of objects in a bucket, one of two ways.\n\n"
                                    "Without options: the bucket's stored object count, a running total kept as objects come and go "
                                    "and recomputed periodically by the monitoring module. One document read whatever the bucket "
                                    "holds, always the whole bucket, and only as current as the last recount. Prints {ern, count}.\n\n"
-                                   "With --exact, --prefix or --include-directories: the objects are counted, exact at the moment of "
-                                   "asking and narrowed to the prefix if one is given - costing what counting a large bucket costs. "
-                                   "Prints {ern, prefix, includeDirectories, count}. Use this when the answer has to be right or has "
-                                   "to be about part of a bucket, and the stored total when it has to be cheap or is being polled. "
-                                   "This replaces the former \"esm count-objects\".",
+                                   "With --exact, --prefix, --regex or --include-directories: the objects are counted, exact at the "
+                                   "moment of asking and narrowed to the prefix or expression if one is given - costing what counting "
+                                   "a large bucket costs. Prints {ern, prefix, includeDirectories, count, matchType}. Use this when the "
+                                   "answer has to be right or has to be about part of a bucket, and the stored total when it has to be "
+                                   "cheap or is being polled.\n\n"
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - "
+                                   "\"\\.xml$\" for keys ending in .xml, \"^DLI417/.*wk29\" for wk29 files in DLI417/. One that starts "
+                                   "with ^ and a literal can be narrowed with the key index; any other has every key of the bucket "
+                                   "looked at, so it is slow on a large one. This replaces the former \"esm count-objects\".",
                                    desc);
         }
 
@@ -2004,7 +2047,12 @@ namespace Euclid::CLI {
         // Anything the stored total cannot answer makes this a real count: the total is a property
         // of the whole bucket, so there is no per-prefix one to read, and it never includes the
         // directory markers.
-        const bool exact = vm["exact"].as<bool>() || vm.contains("prefix") || vm["include-directories"].as<bool>();
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+        const bool exact = vm["exact"].as<bool>() || vm.contains("prefix") || vm.contains("regex") || vm["include-directories"].as<bool>();
 
         boost::json::value body;
         std::string action;
@@ -2012,6 +2060,10 @@ namespace Euclid::CLI {
             Dto::ESM::CountObjectsRequest request;
             request.ern = vm["bucket"].as<std::string>();
             request.prefix = vm.contains("prefix") ? vm["prefix"].as<std::string>() : std::string();
+            if (vm.contains("regex")) {
+                request.prefix = vm["regex"].as<std::string>();
+                request.matchType = "regex";
+            }
             request.includeDirectories = vm["include-directories"].as<bool>();
             body = boost::json::value_from(request);
             action = "count-objects";
@@ -2082,13 +2134,17 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "object key prefix")
+                ("regex,r", po::value<std::string>(), "only objects whose key matches this regular expression (MongoDB/PCRE syntax), anywhere "
+                                                      "in the key unless anchored with ^ or $; not together with --prefix")
                 ("async", po::bool_switch()->default_value(false), "return at once and remove the objects in the background; for buckets too large to empty within one request")
                 ("no-notify", po::bool_switch()->default_value(false), "remove the objects without announcing any of them to the bucket's subscribers");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "purge-bucket", "--bucket <name|ern> [--prefix <value>] [--async] [--no-notify]",
+            return PrintActionHelp("esm", "purge-bucket", "--bucket <name|ern> [--prefix <value> | --regex <pattern>] [--async] [--no-notify]",
                                    "Removes all objects from a bucket identified by its Euclid resource name (ERN), leaving the (empty) "
-                                   "bucket itself in place, optionally filtered by object key prefix. It returns the ERN and the number of remaining objects. "
+                                   "bucket itself in place, optionally filtered by object key prefix or by a regular expression over the "
+                                   "key. It returns the ERN and the number of remaining objects. "
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
                                    "Give --async for a bucket large enough that emptying it takes minutes: the request is answered at once "
                                    "with HTTP 202 and the object count at the time of asking, and the objects are removed by a background "
                                    "thread inside ESM, instead of the call sitting there until the gateway times out while the removal "
@@ -2113,10 +2169,19 @@ namespace Euclid::CLI {
             return 1;
         }
 
+        if (const auto error = CheckPrefixOrRegex(vm)) {
+            std::cerr << "error: purge-bucket failed: " << *error << std::endl;
+            return 1;
+        }
+
         Dto::ESM::PurgeBucketRequest request;
         request.ern = vm["bucket"].as<std::string>();
         if (vm.contains("prefix")) {
             request.prefix = vm["prefix"].as<std::string>();
+        }
+        if (vm.contains("regex")) {
+            request.prefix = vm["regex"].as<std::string>();
+            request.matchType = "regex";
         }
 
         // Added to the serialized request rather than carried on the DTO: "async" says how the
@@ -2333,21 +2398,25 @@ namespace Euclid::CLI {
                 ("bucket,b", po::value<std::string>()->required(), "bucket to delete from; a name is enough, a full ERN also works")
                 ("keys,k", po::value<std::string>(), "comma-separated object keys to delete")
                 ("prefix,p", po::value<std::string>(), "delete everything whose key starts with this; omit both to delete every object in the bucket")
+                ("regex,r", po::value<std::string>(), "delete everything whose key matches this regular expression (MongoDB/PCRE syntax), "
+                                                      "anywhere in the key unless anchored with ^ or $; not together with --keys or --prefix")
                 ("async", po::bool_switch()->default_value(false), "return at once and delete in the background; for lists or prefixes too large to remove within one request");
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("esm", "delete-objects",
-                                   "--bucket <name|ern> [--keys <list>] [--prefix <key-prefix>] [--async]",
-                                   "Deletes objects from one bucket: the ones named by --keys, or everything under "
-                                   "--prefix. Each object's file, its row and one delete event go, exactly as a "
-                                   "single-object delete would do it, so subscribers see the same thing either way. "
+                                   "--bucket <name|ern> [--keys <list> | --prefix <key-prefix> | --regex <pattern>] [--async]",
+                                   "Deletes objects from one bucket: the ones named by --keys, everything under "
+                                   "--prefix, or everything whose key matches --regex. Each object's file, its row and "
+                                   "one delete event go, exactly as a single-object delete would do it, so subscribers "
+                                   "see the same thing either way. "
                                    "This is the middle case between \"delete-object\", which takes one object and is "
                                    "what an SDK calls per object, and \"purge-bucket\", which is about emptying a "
                                    "bucket rather than removing things from it. "
-                                   "--keys and --prefix ask different questions and cannot be combined: naming both "
-                                   "is refused rather than guessed at, since the mistake is not recoverable. Naming "
-                                   "neither deletes every object in the bucket, which is what \"purge-bucket\" does "
+                                   "--keys, --prefix and --regex ask different questions and cannot be combined: naming "
+                                   "two is refused rather than guessed at, since the mistake is not recoverable. Naming "
+                                   "none deletes every object in the bucket, which is what \"purge-bucket\" does "
                                    "and worth being sure about. "
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
                                    "A key that names nothing is skipped rather than failing the batch - a list "
                                    "assembled earlier should not fail because one object went in the meantime, and the "
                                    "answer reports how many were asked for and how many actually went. "
@@ -2367,8 +2436,12 @@ namespace Euclid::CLI {
             return 1;
         }
 
-        if (vm.contains("keys") && vm.contains("prefix")) {
-            std::cerr << "error: delete-objects failed: name either --keys or --prefix, not both\n";
+        if (vm.contains("keys") && (vm.contains("prefix") || vm.contains("regex"))) {
+            std::cerr << "error: delete-objects failed: name either --keys or --prefix/--regex, not both\n";
+            return 1;
+        }
+        if (const auto error = CheckPrefixOrRegex(vm)) {
+            std::cerr << "error: delete-objects failed: " << *error << std::endl;
             return 1;
         }
 
@@ -2392,6 +2465,10 @@ namespace Euclid::CLI {
             request["keys"] = keys;
         }
         if (vm.contains("prefix")) request["prefix"] = vm["prefix"].as<std::string>();
+        if (vm.contains("regex")) {
+            request["prefix"] = vm["regex"].as<std::string>();
+            request["matchType"] = "regex";
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -2412,11 +2489,13 @@ namespace Euclid::CLI {
         po::options_description desc("touch object options");
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket holding the objects; a name is enough, a full ERN also works")
-                ("prefix,p", po::value<std::string>()->default_value(""), "only objects whose key starts with this; omit for every object in the bucket")
+                ("prefix,p", po::value<std::string>(), "only objects whose key starts with this; omit for every object in the bucket")
+                ("regex,r", po::value<std::string>(), "only objects whose key matches this regular expression (MongoDB/PCRE syntax), anywhere "
+                                                      "in the key unless anchored with ^ or $; not together with --prefix")
                 ("async", po::bool_switch()->default_value(false), "return at once and announce the objects in the background; for buckets too large to announce within one request");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("esm", "touch-object", "--bucket <name|ern> [--prefix <key-prefix>] [--async]",
+            return PrintActionHelp("esm", "touch-object", "--bucket <name|ern> [--prefix <key-prefix> | --regex <pattern>] [--async]",
                                    "Announces objects that are already in a bucket, as though each had just been "
                                    "uploaded: the same esm.object.created event and the same bucket subscription "
                                    "deliveries an upload would have produced. "
@@ -2440,7 +2519,9 @@ namespace Euclid::CLI {
                                    "first time. Only run it where the consumers are idempotent - one that is not "
                                    "will do its work twice, and on a whole bucket it will do it twice for "
                                    "everything. Narrowing the prefix to what was actually missed is usually safer "
-                                   "than touching the bucket. "
+                                   "than touching the bucket, and --regex narrows further than a prefix can - one "
+                                   "supplier's week, one file type. "
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
                                    "Give --async for a bucket with enough objects that announcing them takes minutes: "
                                    "the request is answered at once with HTTP 202 and the object count at the time of "
                                    "asking, and the notifications are sent by a background thread inside ESM, instead "
@@ -2459,10 +2540,19 @@ namespace Euclid::CLI {
             return 1;
         }
 
-        const boost::json::object request{
+        if (const auto error = CheckPrefixOrRegex(vm)) {
+            std::cerr << "error: touch-object failed: " << *error << std::endl;
+            return 1;
+        }
+
+        boost::json::object request{
                 {"ern", vm["bucket"].as<std::string>()},
-                {"prefix", vm["prefix"].as<std::string>()},
+                {"prefix", vm.contains("prefix") ? vm["prefix"].as<std::string>() : std::string()},
                 {"async", vm["async"].as<bool>()}};
+        if (vm.contains("regex")) {
+            request["prefix"] = vm["regex"].as<std::string>();
+            request["matchType"] = "regex";
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
