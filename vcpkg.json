@@ -13,5 +13,5 @@
     "openssl",
     "mongo-cxx-driver"
   ],
-  "builtin-baseline": "b94b6bdc326c0faea9070b4862e0e0d4e4ac5396"
+  "builtin-baseline": "e2ed80c4ecc681bdce3db921466e766f11af053a"
 }
