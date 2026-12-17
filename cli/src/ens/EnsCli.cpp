@@ -332,9 +332,6 @@ namespace Euclid::CLI {
         if (action == "set-message-attribute") {
             return setMessageAttribute(args);
         }
-        // if (action == "get-message-metadata") {
-        //     return getMessageMetadata(args);
-        // }
         if (action == "add-topic-tag") {
             return addTopicTag(args);
         }
@@ -477,8 +474,6 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("ens", "get-topic-ern", boost::json::value_from(request));
             return Exists::FromLookup("exists-topic", response.statusCode, response.IsSuccess(), response.body);
         } catch (const std::exception &ex) {
-            // Never reached the gateway at all, which is the case a script most needs not to read
-            // as "false" - see Exists.
             return Exists::Unknown("exists-topic", ex.what());
         }
     }
@@ -705,9 +700,6 @@ namespace Euclid::CLI {
         Dto::ENS::PurgeAllTopicsRequest request;
         request.region = vm["region"].as<std::string>();
         request.accountId = vm["accountId"].as<std::string>();
-        // vm is keyed by the option's own name, "namespace" - asking it for "nameSpace" inserted an
-        // empty value and threw bad_any_cast out of a spot no try block covers, so passing the
-        // option this branch exists for was the one way to make the command abort.
         if (vm.contains("namespace")) {
             request.nameSpace = vm["namespace"].as<std::string>();
         }
@@ -1016,46 +1008,6 @@ namespace Euclid::CLI {
             return 1;
         }
     }
-
-    //
-    // int EqsCli::getMessageMetadata(const std::vector<std::string> &args) const {
-    //     po::options_description desc("get message metadata options");
-    //     desc.add_options()
-    //             ("message-id,m", po::value<std::string>()->required(), "message ID");
-    //
-    //     if (IsHelpRequest(args)) {
-    //         return PrintActionHelp("eqs", "get-message-metadata", "--message-id <messageId>",
-    //                                "Shows a message's metadata: messageId, queueErn, receiptHandle, status, priority, size (bytes), receivedCount, visibilityTimeout, contentType, md5Body, md5Attributes, created, modified.",
-    //                                desc);
-    //     }
-    //
-    //     po::variables_map vm;
-    //     try {
-    //         po::store(po::command_line_parser(args).options(desc).run(), vm);
-    //         po::notify(vm);
-    //     } catch (const po::error &ex) {
-    //         std::cerr << "error: " << ex.what() << "\n\n"
-    //                 << desc << std::endl;
-    //         return 1;
-    //     }
-    //
-    //     Dto::EQS::GetMessageMetadataRequest request;
-    //     request.messageId = vm["message-id"].as<std::string>();
-    //
-    //     try {
-    //         const HttpClient client(_endpoint, _authentication, _caCertPath);
-    //         const HttpResponse response = client.Post("eqs", "get-message-metadata", boost::json::value_from(request));
-    //         if (!response.IsSuccess()) {
-    //             std::cerr << "error: get-message-metadata failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
-    //             return 1;
-    //         }
-    //         Core::WriteJson(std::cout, response.body, _pretty);
-    //         return 0;
-    //     } catch (const std::exception &ex) {
-    //         std::cerr << "error: " << ex.what() << std::endl;
-    //         return 1;
-    //     }
-    // }
 
     int EnsCli::addTopicTag(const std::vector<std::string> &args) const {
         po::options_description desc("add topic tag options");

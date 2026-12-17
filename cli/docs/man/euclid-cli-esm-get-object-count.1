@@ -1,11 +1,11 @@
 .TH EUCLID-CLI-ESM-GET-OBJECT-COUNT 1 "December 2026" "euclid-cli 2.4.3" "Euclid CLI Manual"
 .SH NAME
-euclid-cli-esm-get-object-count \- return the number of objects in a bucket, optionally under a prefix
+euclid-cli-esm-get-object-count \- return the number of objects in a bucket, optionally under a prefix or matching an expression
 .SH SYNOPSIS
 .B euclid-cli esm get-object-count
 .BR \-\-bucket | \-b
 .I NAME|ERN
-[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR]
+[\fB\-\-prefix\fR|\fB\-p\fR \fIPREFIX\fR | \fB\-\-regex\fR|\fB\-r\fR \fIPATTERN\fR]
 [\fB\-\-include\-directories\fR|\fB\-d\fR]
 [\fB\-\-exact\fR|\fB\-x\fR]
 .SH DESCRIPTION
@@ -22,11 +22,12 @@ monitoring module recomputed it \- every
 .I euclid.modules.emo.bucket\-count\-period
 seconds.
 .TP
-.B A real count \fR(\fB\-\-exact\fR, \fB\-\-prefix\fR or \fB\-\-include\-directories\fR)
+.B A real count \fR(\fB\-\-exact\fR, \fB\-\-prefix\fR, \fB\-\-regex\fR or \fB\-\-include\-directories\fR)
 The objects are counted. Exact at the moment of asking, can be narrowed
-to a key prefix, and costs what counting a bucket's objects costs \-
-which on a bucket of a million is not nothing.
-.B \-\-prefix
+to a key prefix or a regular expression, and costs what counting a
+bucket's objects costs \- which on a bucket of a million is not nothing.
+.BR \-\-prefix ,
+.B \-\-regex
 and
 .B \-\-include\-directories
 imply it, since the stored total is a property of the whole bucket and
@@ -61,6 +62,22 @@ Only count objects whose key starts with this. A prefix is matched
 literally and is not a glob; it names a "directory" only by the
 convention that keys contain slashes. Implies a real count.
 .TP
+.BR \-r ", " \-\-regex " " \fIPATTERN\fR
+Only count objects whose key matches this regular expression, matched by
+MongoDB (PCRE). It matches anywhere in the key unless anchored with
+.B ^
+or
+.BR $ .
+An expression that starts with
+.B ^
+and a literal, such as
+.BR ^DLI417/ ,
+can be narrowed with the key index; any other looks at every key in the
+bucket, which takes a while on one of millions. An expression that does
+not compile is refused with HTTP 400. Not together with
+.BR \-\-prefix :
+anchor the expression instead. Implies a real count.
+.TP
 .BR \-d ", " \-\-include\-directories
 Count the markers that stand for directories too. Implies a real count.
 .TP
@@ -80,9 +97,11 @@ in
 A summary is printed as JSON:
 .RI { "ern, count" }
 for the stored total, and
-.RI { "ern, prefix, includeDirectories, count" }
-for a real count \- the prefix is echoed back because a bare number does
-not say what it counted.
+.RI { "ern, prefix, includeDirectories, count, matchType" }
+for a real count \- the prefix or expression is echoed back, with
+.I matchType
+.B regex
+for an expression, because a bare number does not say what it counted.
 .TP
 .B 1
 Missing or invalid arguments, the server could not be reached, no bucket
@@ -101,6 +120,12 @@ euclid-cli esm get-object-count --bucket dropbox --exact
 
 # Just one supplier's inbox
 euclid-cli esm get-object-count --bucket dropbox --prefix jvo/incoming/
+
+# DLI417's week-29 files
+euclid-cli esm get-object-count --bucket file-delivery --regex '^DLI417/.*_wk29_'
+
+# Every .xml key, anywhere in the bucket
+euclid-cli esm get-object-count --bucket transfer-server --regex '\e.xml$'
 
 # What a listing with directories included would show
 euclid-cli esm get-object-count --bucket dropbox --include-directories

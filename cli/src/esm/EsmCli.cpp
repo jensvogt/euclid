@@ -394,8 +394,8 @@ namespace Euclid::CLI {
                                    "Lists storage buckets, optionally filtered by name prefix or by a regular expression over the name, and paginated. "
                                    "Paginated: page-size defaults to 10, page-index to 0,"
                                    " sort-column to \"created\" and sort-direction to \"asc\". The expression is matched by MongoDB (PCRE) and finds "
-                                   "names that contain a match anywhere - \"export$\" for names ending in export, \"^dli\\d+\" for names starting "
-                                   "with dli and a number. total in the answer counts the matching buckets.\n\n"
+                                   "names that contain a match anywhere - \"export$\" for names ending in export, \"^abc\\d+\" for names starting "
+                                   "with abc and a number. total in the answer counts the matching buckets.\n\n"
                                    "Euclid's own buckets are left out unless --include-internal is given, and that is honoured for administrators only. "
                                    "The bucket EAP deploys applications from is one of them - see \"esm set-bucket-internal\" for what the flag means.",
                                    desc);
