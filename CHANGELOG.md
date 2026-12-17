@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.6.6](https://github.com/jensvogt/euclid/compare/2.6.5...v2.6.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* bump vcpkg commit ([7f3182c](https://github.com/jensvogt/euclid/commit/7f3182cfbcb837447d711c141be56bd74dffa9d3))
+* cleanup code ([1a6a405](https://github.com/jensvogt/euclid/commit/1a6a4059601937d80a03d038fd67acab59b739b7))
+* cleanup code ([19b2df9](https://github.com/jensvogt/euclid/commit/19b2df96b3e95b6113dcfcb54b3a685a8f35db04))
+
 ## [2.6.5](https://github.com/jensvogt/euclid/compare/v2.6.4...v2.6.5) (2026-12-17)
 
 
