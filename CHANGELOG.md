@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.5](https://github.com/jensvogt/euclid/compare/v2.6.4...v2.6.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* ESM touch, delete and purge-objects with regex ([42a798c](https://github.com/jensvogt/euclid/commit/42a798c1191a92bdd009e37c007265ad87d7b6bf))
+
 ## [2.6.4](https://github.com/jensvogt/euclid/compare/2.6.3...v2.6.4) (2026-12-17)
 
 
