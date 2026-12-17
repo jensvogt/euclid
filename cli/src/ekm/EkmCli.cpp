@@ -94,7 +94,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::createKey(const std::vector<std::string> &args) const {
-        po::options_description desc("create a new key");
+        po::options_description desc("create a new key", kHelpLineLength);
         desc.add_options()
                 ("algorithm,a", po::value<std::string>()->required(), "key type, possible values are aes, aes-gcm")
                 ("length,l", po::value<long>()->default_value(128), "key length (128 or 256, default:128)")
@@ -141,7 +141,7 @@ namespace Euclid::CLI {
 
     int EkmCli::existsKey(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists key options");
+        po::options_description desc("exists key options", kHelpLineLength);
         desc.add_options()("key,k", po::value<std::string>()->required(), "key name; a full ERN also works and is what reaches another namespace");
 
         if (IsHelpRequest(args)) {
@@ -186,7 +186,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::getKey(const std::vector<std::string> &args) const {
-        po::options_description desc("ekm get-key options");
+        po::options_description desc("ekm get-key options", kHelpLineLength);
         desc.add_options()
                 ("key,k", po::value<std::string>()->required(), "key name; a full ERN also works and is what reaches another namespace");
 
@@ -236,7 +236,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::listKeys(const std::vector<std::string> &args) const {
-        po::options_description desc("lists all keys");
+        po::options_description desc("lists all keys", kHelpLineLength);
         desc.add_options()
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
                 ("page-index,i", po::value<long>()->default_value(0), "page index")
@@ -278,7 +278,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::deleteKey(const std::vector<std::string> &args) const {
-        po::options_description desc("schedule a key for deletion");
+        po::options_description desc("schedule a key for deletion", kHelpLineLength);
         desc.add_options()
                 ("key-id,k", po::value<std::string>()->required(), "ID of the key to delete (as returned by create-key)")
                 ("pending-window-days,d", po::value<long>()->default_value(7), "days to wait before the key is permanently deleted");
@@ -321,7 +321,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::revokeKey(const std::vector<std::string> &args) const {
-        po::options_description desc("revoke a key");
+        po::options_description desc("revoke a key", kHelpLineLength);
         desc.add_options()
                 ("key,k", po::value<std::string>()->required(), "ERN of the key to revoke");
 
@@ -361,7 +361,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::setKeyDescription(const std::vector<std::string> &args) const {
-        po::options_description desc("set a key's description");
+        po::options_description desc("set a key's description", kHelpLineLength);
         desc.add_options()
                 ("key,k", po::value<std::string>()->required(), "ERN of the key to describe")
                 ("description,d", po::value<std::string>()->required(), "what the key is for; an empty string clears it");
@@ -426,7 +426,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::importCertificate(const std::vector<std::string> &args) const {
-        po::options_description desc("store a certificate and its private key");
+        po::options_description desc("store a certificate and its private key", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name the certificate is stored under, and the one a listener names")
                 ("certificate,f", po::value<std::string>()->required(), "path to the PEM certificate file, leaf first, intermediates after it")
@@ -477,7 +477,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::createCertificate(const std::vector<std::string> &args) const {
-        po::options_description desc("generate and store a self-signed certificate");
+        po::options_description desc("generate and store a self-signed certificate", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name the certificate is stored under")
                 ("common-name,c", po::value<std::string>(), "subject common name, normally the host name callers use (default: the certificate name)")
@@ -531,7 +531,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::listCertificates(const std::vector<std::string> &args) const {
-        po::options_description desc("lists the stored certificates");
+        po::options_description desc("lists the stored certificates", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>()->default_value(""), "only certificates whose name starts with this")
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
@@ -577,7 +577,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::getCertificate(const std::vector<std::string> &args) const {
-        po::options_description desc("show one certificate");
+        po::options_description desc("show one certificate", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "certificate name");
 
@@ -617,7 +617,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::deleteCertificate(const std::vector<std::string> &args) const {
-        po::options_description desc("delete a certificate");
+        po::options_description desc("delete a certificate", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "certificate name");
 
@@ -668,7 +668,7 @@ namespace Euclid::CLI {
     }
 
     int EkmCli::runTransform(const std::string &action, const std::string &caption, const std::string &description, const std::vector<std::string> &args) const {
-        po::options_description desc(caption);
+        po::options_description desc(caption, kHelpLineLength);
         desc.add_options()
                 ("key-id,k", po::value<std::string>()->required(), "ID of the key to use (as returned by create-key)")
                 ("input,i", po::value<std::string>(), "input file path (default: stdin)")

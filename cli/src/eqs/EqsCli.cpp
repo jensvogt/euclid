@@ -76,7 +76,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getMessage(const std::vector<std::string> &args) const {
-        po::options_description desc("get message options");
+        po::options_description desc("get message options", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "id of the message");
 
@@ -119,7 +119,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getQueue(const std::vector<std::string> &args) const {
-        po::options_description desc("get queue options");
+        po::options_description desc("get queue options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace");
 
@@ -261,7 +261,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::createQueue(const std::vector<std::string> &args) const {
-        po::options_description desc("create queue options");
+        po::options_description desc("create queue options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name")
                 ("visibility,v", po::value<long>()->default_value(30), "visibility in seconds")
@@ -318,11 +318,11 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::listMessages(const std::vector<std::string> &args) const {
-        po::options_description desc("lists a queue's messages without receiving them");
+        po::options_description desc("lists a queue's messages without receiving them", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
                 ("regex,r", po::value<std::string>(), "only messages whose body matches this regular expression (MongoDB/PCRE syntax), anywhere "
-                                                      "in the body unless anchored with ^ or $")
+                 "in the body unless anchored with ^ or $")
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
                 ("page-index,i", po::value<long>()->default_value(0), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("created"), "sort column")
@@ -333,7 +333,7 @@ namespace Euclid::CLI {
                                    "Lists a queue's messages without receiving them, i.e. without changing their status or visibility, optionally only "
                                    "those whose body matches a regular expression. Paginated: page-size defaults to 10, page-index to 0,"
                                    " sort-column to \"created\" and sort-direction to \"asc\". The expression is matched by MongoDB (PCRE) and finds "
-                                   "bodies that contain a match anywhere - \"DLI417\" for messages mentioning DLI417, \"FAILED|ERROR\" for either word. "
+                                   "bodies that contain a match anywhere - \"USER123\" for messages mentioning USER123, \"FAILED|ERROR\" for either word. "
                                    "Every message of the queue is looked at, so it is slow on a large one. total in the answer counts the "
                                    "matching messages.",
                                    desc);
@@ -375,7 +375,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getQueueErn(const std::vector<std::string> &args) const {
-        po::options_description desc("get queue ern options");
+        po::options_description desc("get queue ern options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "name");
 
         if (IsHelpRequest(args)) {
@@ -413,7 +413,7 @@ namespace Euclid::CLI {
 
     int EqsCli::existsQueue(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists queue options");
+        po::options_description desc("exists queue options", kHelpLineLength);
         desc.add_options()("queue,q", po::value<std::string>()->required(), "queue name or ERN");
 
         if (IsHelpRequest(args)) {
@@ -451,11 +451,11 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::listQueues(const std::vector<std::string> &args) const {
-        po::options_description desc("list queues options");
+        po::options_description desc("list queues options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "queue name prefix")
                 ("regex,r", po::value<std::string>(), "only queues whose name matches this regular expression (MongoDB/PCRE syntax), anywhere in "
-                                                      "the name unless anchored with ^ or $; not together with --prefix")
+                 "the name unless anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "sort column")
@@ -513,11 +513,11 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getQueueCount(const std::vector<std::string> &args) const {
-        po::options_description desc("get queue count options");
+        po::options_description desc("get queue count options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only count queues whose name starts with this")
                 ("regex,r", po::value<std::string>(), "only count queues whose name matches this regular expression (MongoDB/PCRE syntax), "
-                                                      "anywhere in the name unless anchored with ^ or $; not together with --prefix")
+                 "anywhere in the name unless anchored with ^ or $; not together with --prefix")
                 ("include-internal", po::bool_switch(), "count euclid's internal queues too (administrators only)");
 
         if (IsHelpRequest(args)) {
@@ -593,7 +593,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::purgeQueue(const std::vector<std::string> &args) const {
-        po::options_description desc("purge queue options");
+        po::options_description desc("purge queue options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace");
 
@@ -629,7 +629,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::redriveDlq(const std::vector<std::string> &args) const {
-        po::options_description desc("redrive dead letter queue options");
+        po::options_description desc("redrive dead letter queue options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "dead letter queue to empty; a full ERN also works and is what reaches another namespace")
                 ("target-queue,t", po::value<std::string>(), "queue to move the messages into; only needed when several queues share this dead letter queue");
@@ -682,7 +682,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::purgeAllQueues(const std::vector<std::string> &args) const {
-        po::options_description desc("purge all queues options");
+        po::options_description desc("purge all queues options", kHelpLineLength);
         desc.add_options()
                 ("region,r", po::value<std::string>()->required(), "region")
                 ("accountId,a", po::value<std::string>()->required(), "account ID")
@@ -725,7 +725,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getQueueMetadata(const std::vector<std::string> &args) const {
-        po::options_description desc("returns the metadata of a queue");
+        po::options_description desc("returns the metadata of a queue", kHelpLineLength);
         desc.add_options()("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace");
 
         if (IsHelpRequest(args)) {
@@ -762,7 +762,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::deleteQueue(const std::vector<std::string> &args) const {
-        po::options_description desc("delete queue options");
+        po::options_description desc("delete queue options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
                 ("if-empty", po::bool_switch()->default_value(false), "refuse unless the queue holds no messages and none are on their way into it");
@@ -805,7 +805,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::sendMessage(const std::vector<std::string> &args) const {
-        po::options_description desc("send message options");
+        po::options_description desc("send message options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue resource name")
                 ("body,b", po::value<std::string>()->required(), "message body")
@@ -858,7 +858,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::sendMessageBatch(const std::vector<std::string> &args) const {
-        po::options_description desc("send batch options");
+        po::options_description desc("send batch options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue resource name")
                 ("messages,m", po::value<std::string>()->required(), "the messages, as a JSON array (or file://path)");
@@ -925,7 +925,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::receiveMessages(const std::vector<std::string> &args) const {
-        po::options_description desc("receive messages options");
+        po::options_description desc("receive messages options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue resource name")
                 ("maxCount,m", po::value<long>()->default_value(10), "maximal message count")
@@ -970,7 +970,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::setVisibility(const std::vector<std::string> &args) const {
-        po::options_description desc("sets the message visibility");
+        po::options_description desc("sets the message visibility", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("visibility,v", po::value<long>()->default_value(10), "visibility in seconds");
@@ -1015,7 +1015,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::setQueueVisibility(const std::vector<std::string> &args) const {
-        po::options_description desc("sets the queue visibility");
+        po::options_description desc("sets the queue visibility", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
                 ("visibility,v", po::value<long>()->required(), "visibility in seconds (0 to 43200)");
@@ -1065,7 +1065,7 @@ namespace Euclid::CLI {
     int EqsCli::setQueueStopped(const std::vector<std::string> &args, const bool stopped) const {
         const std::string action = stopped ? "stop-queue" : "start-queue";
 
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace");
 
@@ -1115,7 +1115,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::deleteMessage(const std::vector<std::string> &args) const {
-        po::options_description desc("delete message options");
+        po::options_description desc("delete message options", kHelpLineLength);
         desc.add_options()
                 ("receipt-handle,r", po::value<std::string>()->default_value(""), "receipt handle of a received message")
                 ("message-id,m", po::value<std::string>()->default_value(""), "message ID; deletes the message even if it has not been received yet");
@@ -1166,7 +1166,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getMessageCount(const std::vector<std::string> &args) const {
-        po::options_description desc("returns the message counter");
+        po::options_description desc("returns the message counter", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace");
 
@@ -1204,7 +1204,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getMessageAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("returns a message attribute by name");
+        po::options_description desc("returns a message attribute by name", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("name,n", po::value<std::string>()->required(), "attribute name");
@@ -1244,7 +1244,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::setMessageAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("set message attribute options");
+        po::options_description desc("set message attribute options", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("key,k", po::value<std::string>()->required(), "attribute key")
@@ -1289,7 +1289,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::updateMessageBody(const std::vector<std::string> &args) const {
-        po::options_description desc("update message body options");
+        po::options_description desc("update message body options", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("body,b", po::value<std::string>()->required(), "new message body");
@@ -1335,7 +1335,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::getMessageMetadata(const std::vector<std::string> &args) const {
-        po::options_description desc("get message metadata options");
+        po::options_description desc("get message metadata options", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID");
 
@@ -1373,7 +1373,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::addQueueTag(const std::vector<std::string> &args) const {
-        po::options_description desc("add queue tag options");
+        po::options_description desc("add queue tag options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key")
@@ -1413,7 +1413,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::setQueueTag(const std::vector<std::string> &args) const {
-        po::options_description desc("set queue tag options");
+        po::options_description desc("set queue tag options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key")
@@ -1453,7 +1453,7 @@ namespace Euclid::CLI {
     }
 
     int EqsCli::deleteQueueTag(const std::vector<std::string> &args) const {
-        po::options_description desc("delete queue tag options");
+        po::options_description desc("delete queue tag options", kHelpLineLength);
         desc.add_options()
                 ("queue,q", po::value<std::string>()->required(), "queue name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key");

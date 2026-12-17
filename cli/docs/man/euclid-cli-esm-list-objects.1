@@ -31,7 +31,7 @@ or
 counts the matching keys. An expression that starts with
 .B ^
 and a literal, such as
-.BR ^DLI417/ ,
+.BR ^ABC123/ ,
 can be narrowed with the key index; any other looks at every key in the
 bucket, which takes a while on one of millions. An expression that does
 not compile is refused with HTTP 400. Not together with
@@ -76,9 +76,9 @@ euclid-cli --endpoint http://localhost:5566 esm list-objects \e
     --bucket reports \e
     --prefix archive/ --page-size 20 --page-index 0
 
-# DLI417's week-29 files
+# USER123's week-29 files
 euclid-cli esm list-objects --bucket file-delivery \e
-    --regex '^DLI417/.*_wk29_' --page-size 100
+    --regex '^USER123/.*_wk29_' --page-size 100
 
 # Every .xml key, anywhere in the bucket
 euclid-cli esm list-objects --bucket transfer-server --regex '\e.xml$'

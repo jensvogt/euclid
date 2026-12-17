@@ -17,6 +17,7 @@
 // Euclid includes
 #include <euclid/cli/credentials/Credentials.h>
 #include <euclid/cli/help/CliCompletion.h>
+#include <euclid/cli/help/CliHelp.h>
 #include <euclid/cli/http/HttpClient.h>
 #include <euclid/cli/eam/EamCli.h>
 #include <euclid/cli/eag/EagCli.h>
@@ -187,7 +188,7 @@ int main(const int argc, char *argv[]) {
         return Complete(argc, argv);
     }
 
-    po::options_description desc("euclid-cli options", 160);
+    po::options_description desc("euclid-cli options", Euclid::CLI::kHelpLineLength);
     desc.add_options()
             ("help,h", "print this help message and exit")
             ("version,v", "print version information and exit")

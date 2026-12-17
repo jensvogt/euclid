@@ -74,9 +74,9 @@ followed by the
 .I whole
 key: there is no prefix to strip, and two matches in different
 directories must not land on the same file. An object keyed
-.I DLI417/2026/orders_wk29_01.xml
+.I USER123/2026/orders_wk29_01.xml
 is written to
-.IR <dir>/DLI417/2026/orders_wk29_01.xml .
+.IR <dir>/USER123/2026/orders_wk29_01.xml .
 .B \-\-recursive
 changes nothing then.
 .PP
@@ -126,7 +126,7 @@ or
 An expression that starts with
 .B ^
 and a literal, such as
-.BR ^DLI417/ ,
+.BR ^USER123/ ,
 can be narrowed with the key index; any other looks at every key in the
 bucket, which takes a while on one of millions. An expression that does
 not compile is refused with HTTP 400. Not together with
@@ -231,7 +231,7 @@ directory:
 .RS
 .nf
 euclid-cli esm download-bucket --bucket file-delivery \e
-    --dir ./wk29 --regex '^DLI417/.*_wk29_'
+    --dir ./wk29 --regex '^USER123/.*_wk29_'
 .fi
 .RE
 .PP

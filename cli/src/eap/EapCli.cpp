@@ -149,7 +149,7 @@ namespace Euclid::CLI {
      * @brief Every action this module takes, with the one-line summary each is listed by.
      *
      * @par
-     * A table rather than an initialiser inside the help branch, because two things read
+     * A table rather than an initializer inside the help branch, because two things read
      * it now: "help", and tab completion. An action listed in one and not the other is an
      * action somebody cannot find.
      */
@@ -243,7 +243,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::createApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("create a new application");
+        po::options_description desc("create a new application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name identifying the application, unique across the installation")
                 ("runtime,r", po::value<std::string>()->required(), "runtime the artifact is started with: JAVA, JAVA21, JAVA25, PYTHON, NODEJS, BINARY or RUST")
@@ -261,7 +261,7 @@ namespace Euclid::CLI {
                 ("min-instances", po::value<long>(), "smallest number of instances the autoscaler keeps running (default 1)")
                 ("max-instances", po::value<long>(), "largest number of instances the autoscaler may scale out to (default 1)")
                 ("type", po::value<std::string>(), "PROCESS (default) for something that stays up, or JOB for something that runs once and finishes: a JOB is not restarted when it exits 0, and is not autoscaled")
-                ("schedule", po::value<std::string>(), "cron expression a JOB runs on, in UTC, e.g. \"0 2 * * *\" or \"@daily\"; only valid with --type JOB, and an empty value unschedules it")
+                ("schedule", po::value<std::string>(), R"(cron expression a JOB runs on, in UTC, e.g. "0 2 * * *" or "@daily"; only valid with --type JOB, and an empty value unschedules it)")
                 ("memory-limit", po::value<std::string>(), "the most memory one instance may use: a size in MiB, or with a unit - 512M, 2G; 0 for no limit (the default). Enforced on nodes whose euclid-wrk unit delegates its cgroup")
                 ("cpu-limit", po::value<double>(), "the most CPU one instance may use, in cores - 1.5 is one and a half; 0 for no limit (the default). Over it an instance is slowed, never stopped")
                 ("ready-timeout", po::value<long>(), "kept on the definition but no longer decides readiness: an application counts as started by surviving its own startup, not by creating a socket");
@@ -362,7 +362,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::updateApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("update an existing application");
+        po::options_description desc("update an existing application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application to change")
                 ("runtime,r", po::value<std::string>(), "runtime the artifact is started with")
@@ -379,7 +379,7 @@ namespace Euclid::CLI {
                 ("min-instances", po::value<long>(), "smallest number of instances the autoscaler keeps running")
                 ("max-instances", po::value<long>(), "largest number of instances the autoscaler may scale out to")
                 ("type", po::value<std::string>(), "PROCESS (default) for something that stays up, or JOB for something that runs once and finishes: a JOB is not restarted when it exits 0, and is not autoscaled")
-                ("schedule", po::value<std::string>(), "cron expression a JOB runs on, in UTC, e.g. \"0 2 * * *\" or \"@daily\"; only valid with --type JOB, and an empty value unschedules it")
+                ("schedule", po::value<std::string>(), R"(cron expression a JOB runs on, in UTC, e.g. "0 2 * * *" or "@daily"; only valid with --type JOB, and an empty value unschedules it)")
                 ("memory-limit", po::value<std::string>(), "the most memory one instance may use: a size in MiB, or with a unit - 512M, 2G; 0 for no limit (the default). Enforced on nodes whose euclid-wrk unit delegates its cgroup")
                 ("cpu-limit", po::value<double>(), "the most CPU one instance may use, in cores - 1.5 is one and a half; 0 for no limit (the default). Over it an instance is slowed, never stopped")
                 ("ready-timeout", po::value<long>(), "kept on the definition but no longer decides readiness: an application counts as started by surviving its own startup, not by creating a socket");
@@ -471,7 +471,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::copyApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("copy an application into another namespace");
+        po::options_description desc("copy an application into another namespace", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application to copy")
                 ("to-namespace,t", po::value<std::string>()->required(), "namespace to copy it into")
@@ -529,7 +529,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::scaleApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("change how many instances an application runs");
+        po::options_description desc("change how many instances an application runs", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application to scale")
                 ("min-instances", po::value<long>(), "smallest number of instances to keep running; left alone if not given")
@@ -599,7 +599,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::setApplicationLimits(const std::vector<std::string> &args) const {
-        po::options_description desc("set how much memory and CPU each of an application's instances may use");
+        po::options_description desc("set how much memory and CPU each of an application's instances may use", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application")
                 ("memory-limit,m", po::value<std::string>(), "the most memory one instance may use: a size in MiB, or with a unit - 512M, 2G; 0 removes the limit")
@@ -740,7 +740,7 @@ namespace Euclid::CLI {
     // rest, exactly as it does on every deploy.
     int EapCli::deployInfrastructure(const std::vector<std::string> &args) const {
 
-        po::options_description desc("apply options");
+        po::options_description desc("apply options", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>(), "the application the folder belongs to")
                 ("platform,P", po::value<std::string>()->implicit_value("platform"),
@@ -907,7 +907,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::redeployApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("deploy a new build of an application");
+        po::options_description desc("deploy a new build of an application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application to deploy")
                 ("file,f", po::value<std::string>()->required(), "the new build: the jar for JAVA, the script for PYTHON/NODEJS, the executable for BINARY/RUST")
@@ -1042,7 +1042,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::listApplications(const std::vector<std::string> &args) const {
-        po::options_description desc("list applications");
+        po::options_description desc("list applications", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only list applications whose ID starts with this")
                 ("type,t", po::value<std::string>(), "only list applications of this type: JOB or PROCESS");
@@ -1089,7 +1089,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::getApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("show an application");
+        po::options_description desc("show an application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application");
 
@@ -1124,7 +1124,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::logs(const std::vector<std::string> &args) const {
-        po::options_description desc("show an application's output");
+        po::options_description desc("show an application's output", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>(), "name of the application")
                 ("application", po::value<std::string>(), "the same as --application-id")
@@ -1248,7 +1248,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::listJobRuns(const std::vector<std::string> &args) const {
-        po::options_description desc("list a job's runs");
+        po::options_description desc("list a job's runs", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the JOB application")
                 ("page-size,s", po::value<long>()->default_value(50), "runs per page; 0 lists every run")
@@ -1292,7 +1292,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::clearJobHistory(const std::vector<std::string> &args) const {
-        po::options_description desc("clear a job's run history");
+        po::options_description desc("clear a job's run history", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application");
 
@@ -1330,7 +1330,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::deleteJobRun(const std::vector<std::string> &args) const {
-        po::options_description desc("delete one job run");
+        po::options_description desc("delete one job run", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application")
                 ("run-id,r", po::value<std::string>()->required(), "the run's runId, as list-job-runs shows it");
@@ -1369,7 +1369,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::deleteApplication(const std::vector<std::string> &args) const {
-        po::options_description desc("delete an application");
+        po::options_description desc("delete an application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application to delete");
 
@@ -1407,7 +1407,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::listNodes(const std::vector<std::string> &args) const {
-        po::options_description desc("list worker nodes");
+        po::options_description desc("list worker nodes", kHelpLineLength);
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eap", "list-nodes", "",
@@ -1460,7 +1460,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::listEgressSites(const std::vector<std::string> &args) const {
-        po::options_description desc("list egress sites");
+        po::options_description desc("list egress sites", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>(), "only this application's sites");
 
@@ -1488,7 +1488,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::setEgressLimit(const std::vector<std::string> &args) const {
-        po::options_description desc("set an egress limit");
+        po::options_description desc("set an egress limit", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "the application the limit is for")
                 ("site,s", po::value<std::string>()->required(), "host name of the outside site, e.g. downloads.example.com, or \"*\" for all of the application's sites without a limit of their own")
@@ -1529,7 +1529,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::deleteEgressLimit(const std::vector<std::string> &args) const {
-        po::options_description desc("delete an egress limit");
+        po::options_description desc("delete an egress limit", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "the application the limit is for")
                 ("site,s", po::value<std::string>()->required(), "host name of the outside site, or \"*\" for the application's default");
@@ -1555,7 +1555,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::deleteEgressSite(const std::vector<std::string> &args) const {
-        po::options_description desc("delete an egress site");
+        po::options_description desc("delete an egress site", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "the application the site belongs to")
                 ("site,s", po::value<std::string>()->required(), "host name of the outside site, or \"*\" for the application's default");
@@ -1587,7 +1587,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::getNode(const std::vector<std::string> &args) const {
-        po::options_description desc("show a worker node");
+        po::options_description desc("show a worker node", kHelpLineLength);
         desc.add_options()
                 ("node,n", po::value<std::string>()->required(), "name of the node");
 
@@ -1622,7 +1622,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::deleteNode(const std::vector<std::string> &args) const {
-        po::options_description desc("delete a worker node");
+        po::options_description desc("delete a worker node", kHelpLineLength);
         desc.add_options()
                 ("node,n", po::value<std::string>()->required(), "name of the node to delete");
 
@@ -1663,7 +1663,7 @@ namespace Euclid::CLI {
     int EapCli::setState(const std::vector<std::string> &args, const bool start) const {
         const std::string action = start ? "start-application" : "stop-application";
 
-        po::options_description desc(start ? "start an application" : "stop an application");
+        po::options_description desc(start ? "start an application" : "stop an application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application");
 
@@ -1705,7 +1705,7 @@ namespace Euclid::CLI {
 
     int EapCli::rebalanceApplication(const std::vector<std::string> &args) const {
 
-        po::options_description desc("rebalance an application");
+        po::options_description desc("rebalance an application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application");
 
@@ -1753,7 +1753,7 @@ namespace Euclid::CLI {
 
     int EapCli::restartApplication(const std::vector<std::string> &args) const {
 
-        po::options_description desc("restart an application");
+        po::options_description desc("restart an application", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application");
 
@@ -1801,7 +1801,7 @@ namespace Euclid::CLI {
     }
 
     int EapCli::setLogLevel(const std::vector<std::string> &args) const {
-        po::options_description desc("set an application's log level");
+        po::options_description desc("set an application's log level", kHelpLineLength);
         desc.add_options()
                 ("application-id,n", po::value<std::string>()->required(), "name of the application")
                 ("level,l", po::value<std::string>()->required(), "trace, debug, info, warning, error, fatal, off, or \"default\" to go back to the configured level");
@@ -1861,7 +1861,7 @@ namespace Euclid::CLI {
 
     int EapCli::platformInfo(const std::string &action, const std::vector<std::string> &args) const {
 
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         if (action == "get-platform") desc.add_options()("name,n", po::value<std::string>()->default_value("platform"), "the platform's name");
 
         if (IsHelpRequest(args)) {

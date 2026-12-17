@@ -577,7 +577,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::login(const std::vector<std::string> &args) const {
-        po::options_description desc("eam login options");
+        po::options_description desc("eam login options", kHelpLineLength);
         desc.add_options()
                 ("user,u", po::value<std::string>(), "username; with --onelogin the OneLogin account to sign in as, and with --oidc/--saml not used at all (the identity provider says who you are)")
                 ("password,p", po::value<std::string>(), "password; with --onelogin the OneLogin password (otherwise taken from EUCLID_ONELOGIN_PASSWORD, the configuration, or asked for), and not used at all with --oidc/--saml")
@@ -944,7 +944,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::registerUser(const std::vector<std::string> &args) const {
-        po::options_description desc("eam register options");
+        po::options_description desc("eam register options", kHelpLineLength);
         desc.add_options()
                 ("region,r", po::value<std::string>()->required(), "region name")
                 ("account-id,a", po::value<std::string>()->required(), "account ID")
@@ -992,7 +992,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listUsers(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list users");
+        po::options_description desc("eam list users", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "user name prefix")
                 ("regex,r", po::value<std::string>(), "only those whose name matches this regular expression (PCRE syntax), anywhere in the name unless "
@@ -1055,7 +1055,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::deleteUser(const std::vector<std::string> &args) const {
-        po::options_description desc("eam delete user");
+        po::options_description desc("eam delete user", kHelpLineLength);
         desc.add_options()
                 ("userId,u", po::value<std::string>()->required(), "user ID");
 
@@ -1092,7 +1092,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::changePassword(const std::vector<std::string> &args) const {
-        po::options_description desc("eam change-password options");
+        po::options_description desc("eam change-password options", kHelpLineLength);
         desc.add_options()
                 ("user,u", po::value<std::string>(), "user whose password to reset; omit for your own, which is the only one you can change without being an administrator")
                 ("old-password,o", po::value<std::string>(), "your current password; asked for at the terminal if omitted, and not used when resetting somebody else's")
@@ -1186,7 +1186,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::changeUserId(const std::vector<std::string> &args) const {
-        po::options_description desc("eam change-userid options");
+        po::options_description desc("eam change-userid options", kHelpLineLength);
         desc.add_options()
                 ("user,u", po::value<std::string>()->required(), "user to rename")
                 ("new-user,n", po::value<std::string>()->required(), "the id they should have from now on");
@@ -1252,7 +1252,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::copyUser(const std::vector<std::string> &args) const {
-        po::options_description desc("eam copy-user options");
+        po::options_description desc("eam copy-user options", kHelpLineLength);
         desc.add_options()
                 ("user,u", po::value<std::string>()->required(), "user to copy")
                 ("new-user,n", po::value<std::string>()->required(), "the new user's id")
@@ -1331,7 +1331,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::changeEmail(const std::vector<std::string> &args) const {
-        po::options_description desc("eam change-email options");
+        po::options_description desc("eam change-email options", kHelpLineLength);
         desc.add_options()
                 ("user,u", po::value<std::string>()->required(), "user whose address is changing")
                 ("email,e", po::value<std::string>()->required(), "the address they should have from now on");
@@ -1446,7 +1446,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::deleteAccessKey(const std::vector<std::string> &args) const {
-        po::options_description desc("eam delete access key");
+        po::options_description desc("eam delete access key", kHelpLineLength);
         desc.add_options()
                 ("accessKeyId,k", po::value<std::string>()->required(), "access key ID");
 
@@ -1483,7 +1483,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::copyUserGroup(const std::vector<std::string> &args) const {
-        po::options_description desc("eam copy-user-group options");
+        po::options_description desc("eam copy-user-group options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "group to copy, by name or ERN")
                 ("new-name,N", po::value<std::string>()->required(), "the new group's name");
@@ -1535,7 +1535,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::createUserGroup(const std::vector<std::string> &args) const {
-        po::options_description desc("eam create user group options");
+        po::options_description desc("eam create user group options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "group name")
                 ("description,d", po::value<std::string>()->default_value(""), "group description");
@@ -1577,7 +1577,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listUserGroups(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list user groups");
+        po::options_description desc("eam list user groups", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "user group name prefix")
                 ("regex,r", po::value<std::string>(), "only those whose name matches this regular expression (PCRE syntax), anywhere in the name unless "
@@ -1640,7 +1640,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::addUserToUserGroup(const std::vector<std::string> &args) const {
-        po::options_description desc("eam add user to user group options");
+        po::options_description desc("eam add user to user group options", kHelpLineLength);
         desc.add_options()
                 ("user-group,g", po::value<std::string>()->required(), "user group, by name or ERN")
                 ("user,u", po::value<std::string>()->required(), "user, by id or ERN");
@@ -1681,7 +1681,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::removeUserFromUserGroup(const std::vector<std::string> &args) const {
-        po::options_description desc("eam remove user from a user group options");
+        po::options_description desc("eam remove user from a user group options", kHelpLineLength);
         desc.add_options()
                 ("user-group,g", po::value<std::string>()->required(), "user group, by name or ERN")
                 ("user,u", po::value<std::string>()->required(), "user, by id or ERN");
@@ -1721,7 +1721,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::deleteUserGroup(const std::vector<std::string> &args) const {
-        po::options_description desc("eam delete user group options");
+        po::options_description desc("eam delete user group options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "group name");
 
@@ -1758,7 +1758,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::createAccount(const std::vector<std::string> &args) const {
-        po::options_description desc("eam create account options");
+        po::options_description desc("eam create account options", kHelpLineLength);
         desc.add_options()
                 ("account-id,a", po::value<std::string>()->required(), "account ID")
                 ("name,n", po::value<std::string>()->required(), "account name")
@@ -1802,7 +1802,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::getAccount(const std::vector<std::string> &args) const {
-        po::options_description desc("eam get-account options");
+        po::options_description desc("eam get-account options", kHelpLineLength);
         desc.add_options()
                 ("account,a", po::value<std::string>()->required(), "account ID; a full ERN also works");
 
@@ -1853,7 +1853,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listMyAccounts(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list-my-accounts options");
+        po::options_description desc("eam list-my-accounts options", kHelpLineLength);
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eam", "list-my-accounts", "",
@@ -1885,7 +1885,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listAccounts(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list accounts");
+        po::options_description desc("eam list accounts", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "account ID prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
@@ -1936,7 +1936,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::deleteAccount(const std::vector<std::string> &args) const {
-        po::options_description desc("eam delete account options");
+        po::options_description desc("eam delete account options", kHelpLineLength);
         desc.add_options()
                 ("account-id,a", po::value<std::string>()->required(), "account ID");
 
@@ -1974,7 +1974,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::createNamespace(const std::vector<std::string> &args) const {
-        po::options_description desc("eam create namespace options");
+        po::options_description desc("eam create namespace options", kHelpLineLength);
         desc.add_options()
                 ("account-id,a", po::value<std::string>()->required(), "account ID")
                 ("name,n", po::value<std::string>()->required(), "namespace name")
@@ -2019,7 +2019,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listNamespaces(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list namespaces");
+        po::options_description desc("eam list namespaces", kHelpLineLength);
         desc.add_options()
                 ("account,a", po::value<std::string>()->required(), "account ID")
                 ("prefix,p", po::value<std::string>(), "namespace name prefix")
@@ -2072,7 +2072,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::deleteNamespace(const std::vector<std::string> &args) const {
-        po::options_description desc("eam delete namespace options");
+        po::options_description desc("eam delete namespace options", kHelpLineLength);
         desc.add_options()
                 ("account,a", po::value<std::string>()->required(), "account ID")
                 ("name,n", po::value<std::string>()->required(), "namespace name");
@@ -2112,7 +2112,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::changeNamespace(const std::vector<std::string> &args) const {
-        po::options_description desc("eam change namespace options");
+        po::options_description desc("eam change namespace options", kHelpLineLength);
         desc.add_options()
                 ("namespace,n", po::value<std::string>(), "namespace to make active; if missing or empty string clears it");
 
@@ -2166,7 +2166,7 @@ namespace Euclid::CLI {
 
 
     int EamCli::createRole(const std::vector<std::string> &args) const {
-        po::options_description desc("eam create-role options");
+        po::options_description desc("eam create-role options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "role name, unique within your account")
                 ("permission,p", po::value<std::vector<std::string> >()->multitoken()->required(),
@@ -2214,7 +2214,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::updateRole(const std::vector<std::string> &args) const {
-        po::options_description desc("eam update-role options");
+        po::options_description desc("eam update-role options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "role name")
                 ("permission,p", po::value<std::vector<std::string> >()->multitoken()->required(),
@@ -2262,7 +2262,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::getRole(const std::vector<std::string> &args) const {
-        po::options_description desc("eam get-role options");
+        po::options_description desc("eam get-role options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "role name; a built-in name also works");
 
@@ -2304,7 +2304,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::getUser(const std::vector<std::string> &args) const {
-        po::options_description desc("eam get-user options");
+        po::options_description desc("eam get-user options", kHelpLineLength);
         desc.add_options()
                 ("user-id,u", po::value<std::string>()->required(), "id of the user");
 
@@ -2350,7 +2350,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::getUserGroup(const std::vector<std::string> &args) const {
-        po::options_description desc("eam get-user-group options");
+        po::options_description desc("eam get-user-group options", kHelpLineLength);
         desc.add_options()
                 ("group,g", po::value<std::string>()->required(), "group name; a full ERN also works");
 
@@ -2399,7 +2399,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listRoles(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list-roles options");
+        po::options_description desc("eam list-roles options", kHelpLineLength);
         desc.add_options()
                 ("prefix,x", po::value<std::string>()->default_value(""), "only roles whose name starts with this")
                 ("regex", po::value<std::string>(), "only roles whose name matches this regular expression (PCRE syntax), anywhere in "
@@ -2463,7 +2463,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::deleteRole(const std::vector<std::string> &args) const {
-        po::options_description desc("eam delete-role options");
+        po::options_description desc("eam delete-role options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "role name");
 
@@ -2506,7 +2506,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::grantRole(const std::vector<std::string> &args) const {
-        po::options_description desc("eam grant-role options");
+        po::options_description desc("eam grant-role options", kHelpLineLength);
         desc.add_options()
                 ("role,o", po::value<std::string>()->required(), "role name; a built-in name also works")
                 ("principal,p", po::value<std::string>()->required(),
@@ -2562,7 +2562,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::revokeRole(const std::vector<std::string> &args) const {
-        po::options_description desc("eam revoke-role options");
+        po::options_description desc("eam revoke-role options", kHelpLineLength);
         desc.add_options()
                 ("grant-id,g", po::value<std::string>()->required(), "the grant's id, as grant-role and list-grants report it");
 
@@ -2604,7 +2604,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::listGrants(const std::vector<std::string> &args) const {
-        po::options_description desc("eam list-grants options");
+        po::options_description desc("eam list-grants options", kHelpLineLength);
         desc.add_options()
                 ("principal,p", po::value<std::string>()->default_value(""), "a user or user-group ERN: what may they do")
                 ("role,o", po::value<std::string>()->default_value(""), "a role name: who can do this")
@@ -2666,7 +2666,7 @@ namespace Euclid::CLI {
     }
 
     int EamCli::checkPermission(const std::vector<std::string> &args) const {
-        po::options_description desc("eam check-permission options");
+        po::options_description desc("eam check-permission options", kHelpLineLength);
         desc.add_options()
                 ("user,u", po::value<std::string>()->required(), "the user to ask about")
                 ("target,t", po::value<std::string>()->required(), "module, e.g. ens")
@@ -2718,7 +2718,7 @@ namespace Euclid::CLI {
     int EamCli::listPermissions(const std::vector<std::string> &args) const {
 
         if (IsHelpRequest(args)) {
-            po::options_description desc("eam list-permissions options");
+            po::options_description desc("eam list-permissions options", kHelpLineLength);
             return PrintActionHelp("eam", "list-permissions", "",
                                    "Lists every permission a role can hold, as <module>:<action>. Generated from what the "
                                    "modules actually dispatch, so it is exactly what can be granted - and the two modules "

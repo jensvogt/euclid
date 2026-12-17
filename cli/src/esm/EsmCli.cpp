@@ -84,9 +84,10 @@ namespace Euclid::CLI {
             return std::nullopt;
         }
 
-    }// namespace
+    } // namespace
 
-    EsmCli::EsmCli(std::string endpoint, Credentials::Entry authentication, const bool pretty, std::string caCertPath) : _endpoint(std::move(endpoint)), _authentication(std::move(authentication)), _pretty(pretty), _caCertPath(std::move(caCertPath)) {}
+    EsmCli::EsmCli(std::string endpoint, Credentials::Entry authentication, const bool pretty, std::string caCertPath) : _endpoint(std::move(endpoint)), _authentication(std::move(authentication)), _pretty(pretty), _caCertPath(std::move(caCertPath)) {
+    }
 
     /**
      * @brief Every action this module takes, with the one-line summary each is listed by.
@@ -98,57 +99,57 @@ namespace Euclid::CLI {
      */
     const std::vector<std::pair<std::string, std::string> > &EsmCli::Actions() {
         static const std::vector<std::pair<std::string, std::string> > kActions = {
-                {"abort-upload", "Throw away a multipart upload that will not be finished"},
-                {"add-bucket-tag", "Adds a tag to a bucket"},
-                {"add-object-attribute", "Adds an attribute to an object"},
-                {"archive-object", "Move an object to the archive: kept, but not readable until restore-object"},
-                {"copy-bucket", "Create a bucket configured like another and copy its objects into it"},
-                {"copy-object", "Copies an object to another key or bucket"},
-                {"create-bucket", "Create a new bucket"},
-                {"delete-objects", "Delete several objects from a bucket, by key or by prefix"},
-                {"delete-bucket", "Delete a bucket"},
-                {"delete-bucket-tag", "Deletes a tag from a bucket"},
-                {"delete-bucket-lifecycle", "Remove a bucket's lifecycle rules; archived objects stay archived"},
-                {"delete-object", "Deletes an object by ERN"},
-                {"delete-object-attribute", "Deletes an attribute from an object"},
-                {"disable-encryption", "Stop encrypting the objects written to a bucket from now on"},
-                {"download-file", "Download an object from a bucket to a local file"},
-                {"download-bucket", "Download a bucket's objects to a local directory"},
-                {"enable-encryption", "Encrypt the objects written to a bucket from now on"},
-                {"exists-bucket", "Whether a bucket exists; exit 0 yes, 1 no, 2 could not tell"},
-                {"exists-object", "Whether an object exists, by bucket and key; exit 0 yes, 1 no, 2 could not tell"},
-                {"get-bucket", "Show one bucket's definition"},
-                {"get-bucket-count", "Count buckets, optionally by name prefix or regex"},
-                {"get-bucket-ern", "Resolve a bucket's ERN by name"},
-                {"get-copy-job", "Show how a bucket copy is getting on"},
-                {"get-bucket-lifecycle", "Show a bucket's lifecycle rules"},
-                {"get-bucket-size", "Returns the bucket size in bytes"},
-                {"get-object-size", "Returns an object's size in bytes"},
-                {"get-object-count", "Return a bucket's object count: the stored total, or counted with --exact/--prefix/--regex"},
-                {"list-buckets", "List buckets"},
-                {"list-objects", "List objects"},
-                {"list-object-attributes", "Lists the attributes of an object"},
-                {"list-object-versions", "Lists every version of an object in a bucket with versioning"},
-                {"list-subscriptions", "Lists the subscriptions of a bucket"},
-                {"move-object", "Moves an object to another key or bucket"},
-                {"purge-bucket", "Removes all objects from a bucket"},
-                {"rename-bucket", "Give a bucket another name"},
-                {"rename-object", "Renames an object within its bucket"},
-                {"restore-object", "Bring an archived object back online for a grace period"},
-                {"set-bucket-internal", "Hide a bucket from listings, or stop hiding it"},
-                {"set-bucket-versioning", "Keep replaced objects as versions, and ignore uploads of unchanged bytes"},
-                {"set-bucket-lifecycle", "Set the rules that archive a bucket's unused objects"},
-                {"set-bucket-priority", "Set the priority this bucket's notifications are sent with"},
-                {"stop-bucket", "Hold a bucket's events in EES: still made, not delivered until start-bucket"},
-                {"start-bucket", "Deliver a stopped bucket's held events, and stop holding new ones"},
-                {"set-bucket-tag", "Sets the value of an existing bucket tag"},
-                {"set-object-attribute", "Sets the value of an existing object attribute"},
-                {"subscribe", "Subscribes a target resource (an EQS queue or an ENS topic) to a bucket's object-created events"},
-                {"touch-object", "Re-send notifications for objects already in a bucket"},
-                {"unsubscribe", "Deletes a subscription"},
-                {"upload-file", "Upload a local file to a bucket"},
-                {"upload-directory", "Upload every file in a local directory to a bucket"},
-                {"verify-objects", "Find objects whose file on disk does not match their record"},
+            {"abort-upload", "Throw away a multipart upload that will not be finished"},
+            {"add-bucket-tag", "Adds a tag to a bucket"},
+            {"add-object-attribute", "Adds an attribute to an object"},
+            {"archive-object", "Move an object to the archive: kept, but not readable until restore-object"},
+            {"copy-bucket", "Create a bucket configured like another and copy its objects into it"},
+            {"copy-object", "Copies an object to another key or bucket"},
+            {"create-bucket", "Create a new bucket"},
+            {"delete-objects", "Delete several objects from a bucket, by key or by prefix"},
+            {"delete-bucket", "Delete a bucket"},
+            {"delete-bucket-tag", "Deletes a tag from a bucket"},
+            {"delete-bucket-lifecycle", "Remove a bucket's lifecycle rules; archived objects stay archived"},
+            {"delete-object", "Deletes an object by ERN"},
+            {"delete-object-attribute", "Deletes an attribute from an object"},
+            {"disable-encryption", "Stop encrypting the objects written to a bucket from now on"},
+            {"download-file", "Download an object from a bucket to a local file"},
+            {"download-bucket", "Download a bucket's objects to a local directory"},
+            {"enable-encryption", "Encrypt the objects written to a bucket from now on"},
+            {"exists-bucket", "Whether a bucket exists; exit 0 yes, 1 no, 2 could not tell"},
+            {"exists-object", "Whether an object exists, by bucket and key; exit 0 yes, 1 no, 2 could not tell"},
+            {"get-bucket", "Show one bucket's definition"},
+            {"get-bucket-count", "Count buckets, optionally by name prefix or regex"},
+            {"get-bucket-ern", "Resolve a bucket's ERN by name"},
+            {"get-copy-job", "Show how a bucket copy is getting on"},
+            {"get-bucket-lifecycle", "Show a bucket's lifecycle rules"},
+            {"get-bucket-size", "Returns the bucket size in bytes"},
+            {"get-object-size", "Returns an object's size in bytes"},
+            {"get-object-count", "Return a bucket's object count: the stored total, or counted with --exact/--prefix/--regex"},
+            {"list-buckets", "List buckets"},
+            {"list-objects", "List objects"},
+            {"list-object-attributes", "Lists the attributes of an object"},
+            {"list-object-versions", "Lists every version of an object in a bucket with versioning"},
+            {"list-subscriptions", "Lists the subscriptions of a bucket"},
+            {"move-object", "Moves an object to another key or bucket"},
+            {"purge-bucket", "Removes all objects from a bucket"},
+            {"rename-bucket", "Give a bucket another name"},
+            {"rename-object", "Renames an object within its bucket"},
+            {"restore-object", "Bring an archived object back online for a grace period"},
+            {"set-bucket-internal", "Hide a bucket from listings, or stop hiding it"},
+            {"set-bucket-versioning", "Keep replaced objects as versions, and ignore uploads of unchanged bytes"},
+            {"set-bucket-lifecycle", "Set the rules that archive a bucket's unused objects"},
+            {"set-bucket-priority", "Set the priority this bucket's notifications are sent with"},
+            {"stop-bucket", "Hold a bucket's events in EES: still made, not delivered until start-bucket"},
+            {"start-bucket", "Deliver a stopped bucket's held events, and stop holding new ones"},
+            {"set-bucket-tag", "Sets the value of an existing bucket tag"},
+            {"set-object-attribute", "Sets the value of an existing object attribute"},
+            {"subscribe", "Subscribes a target resource (an EQS queue or an ENS topic) to a bucket's object-created events"},
+            {"touch-object", "Re-send notifications for objects already in a bucket"},
+            {"unsubscribe", "Deletes a subscription"},
+            {"upload-file", "Upload a local file to a bucket"},
+            {"upload-directory", "Upload every file in a local directory to a bucket"},
+            {"verify-objects", "Find objects whose file on disk does not match their record"},
         };
         return kActions;
     }
@@ -291,7 +292,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::createBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("create bucket options");
+        po::options_description desc("create bucket options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name")
                 ("internal,i", po::bool_switch(), "euclid's own plumbing: create it, but leave it out of list-buckets and the bucket count")
@@ -342,7 +343,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::deleteBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("delete bucket options");
+        po::options_description desc("delete bucket options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("async", po::bool_switch()->default_value(false), "return at once and remove the objects in the background; for buckets too large to empty within one request")
@@ -397,11 +398,11 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::listBuckets(const std::vector<std::string> &args) const {
-        po::options_description desc("list buckets options");
+        po::options_description desc("list buckets options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "bucket name prefix")
                 ("regex,r", po::value<std::string>(), "only buckets whose name matches this regular expression (MongoDB/PCRE syntax), anywhere in "
-                                                      "the name unless anchored with ^ or $; not together with --prefix")
+                 "the name unless anchored with ^ or $; not together with --prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
                 ("page-index,i", po::value<long>()->default_value(-1), "page index")
                 ("sort-column,c", po::value<std::string>()->default_value("name"), "sort column")
@@ -466,11 +467,11 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getBucketCount(const std::vector<std::string> &args) const {
-        po::options_description desc("get bucket count options");
+        po::options_description desc("get bucket count options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only count buckets whose name starts with this")
                 ("regex,r", po::value<std::string>(), "only count buckets whose name matches this regular expression (MongoDB/PCRE syntax), "
-                                                      "anywhere in the name unless anchored with ^ or $; not together with --prefix")
+                 "anywhere in the name unless anchored with ^ or $; not together with --prefix")
                 ("include-internal", po::bool_switch(), "count euclid's internal buckets too (administrators only)");
 
         if (IsHelpRequest(args)) {
@@ -546,7 +547,7 @@ namespace Euclid::CLI {
 
     int EsmCli::existsBucket(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists bucket options");
+        po::options_description desc("exists bucket options", kHelpLineLength);
         desc.add_options()("bucket,b", po::value<std::string>()->required(), "bucket name or ERN");
 
         if (IsHelpRequest(args)) {
@@ -586,7 +587,7 @@ namespace Euclid::CLI {
 
     int EsmCli::existsObject(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists object options");
+        po::options_description desc("exists object options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "the object's bucket; a name is enough, a full ERN also works")
                 ("key,k", po::value<std::string>()->required(), "the object's key within the bucket");
@@ -599,7 +600,7 @@ namespace Euclid::CLI {
                             "not there. Writes \"true\" or \"false\" to stdout and nothing else. The key is "
                             "matched exactly. An object still being uploaded counts as not there: it has no "
                             "bytes to read yet. Use as: "
-                            "if euclid-cli esm exists-object -b file-delivery -k DLI145/a.xml; then ...",
+                            "if euclid-cli esm exists-object -b file-delivery -k USER123/a.xml; then ...",
                             desc);
             return Exists::kYes;
         }
@@ -650,7 +651,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getBucketErn(const std::vector<std::string> &args) const {
-        po::options_description desc("get bucket ern options");
+        po::options_description desc("get bucket ern options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name");
 
@@ -688,7 +689,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("get bucket options");
+        po::options_description desc("get bucket options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace");
 
@@ -740,7 +741,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getBucketSize(const std::vector<std::string> &args) const {
-        po::options_description desc("get bucket size options");
+        po::options_description desc("get bucket size options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace");
 
@@ -778,7 +779,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getObjectSize(const std::vector<std::string> &args) const {
-        po::options_description desc("get object size options");
+        po::options_description desc("get object size options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>(), "the object's bucket; a name is enough, a full ERN also works")
                 ("key,k", po::value<std::string>(), "the object's key within the bucket")
@@ -834,8 +835,8 @@ namespace Euclid::CLI {
 
     std::optional<boost::json::value> EsmCli::putObject(const std::string &bucketErn, const std::string &key, const std::string &data) const {
         const std::vector<std::pair<std::string, std::string> > headers{
-                {"x-euclid-bucket-ern", bucketErn},
-                {"x-euclid-key", key},
+            {"x-euclid-bucket-ern", bucketErn},
+            {"x-euclid-key", key},
         };
 
         try {
@@ -862,7 +863,7 @@ namespace Euclid::CLI {
         // see ServiceController::declareExpectedConcurrency()'s doc comment for why that reactive
         // sampling alone falls short for this workload (many short-lived part uploads).
         const std::vector<std::pair<std::string, std::string> > headers{
-                {"x-euclid-expected-concurrency", std::to_string(concurrency)},
+            {"x-euclid-expected-concurrency", std::to_string(concurrency)},
         };
 
         // Retried on 5xx exactly like uploadPart() below. Safe to repeat: the object row the server
@@ -894,7 +895,7 @@ namespace Euclid::CLI {
 
             std::this_thread::sleep_for(kPartRetryBaseDelay * attempt);
         }
-        return std::nullopt;// unreachable
+        return std::nullopt; // unreachable
     }
 
     // upload-part does NOT conform to the JSON in/out convention every other action uses here -
@@ -904,8 +905,8 @@ namespace Euclid::CLI {
     // client relying on a stable JSON schema for it.
     bool EsmCli::uploadPart(const std::string &uploadId, const long partNumber, const std::string &data) const {
         const std::vector<std::pair<std::string, std::string> > headers{
-                {"x-euclid-upload-id", uploadId},
-                {"x-euclid-part-number", std::to_string(partNumber)},
+            {"x-euclid-upload-id", uploadId},
+            {"x-euclid-part-number", std::to_string(partNumber)},
         };
 
         for (int attempt = 1; attempt <= kMaxPartAttempts; ++attempt) {
@@ -937,7 +938,7 @@ namespace Euclid::CLI {
 
             std::this_thread::sleep_for(kPartRetryBaseDelay * attempt);
         }
-        return false;// unreachable
+        return false; // unreachable
     }
 
     std::optional<boost::json::value> EsmCli::completeUpload(const std::string &uploadId) const {
@@ -972,14 +973,14 @@ namespace Euclid::CLI {
 
             std::this_thread::sleep_for(kPartRetryBaseDelay * attempt);
         }
-        return std::nullopt;// unreachable
+        return std::nullopt; // unreachable
     }
 
     BinaryHttpResponse EsmCli::getObject(const std::string &bucketErn, const std::string &key, const long maxInlineSize, const std::string &versionId) const {
         std::vector<std::pair<std::string, std::string> > headers{
-                {"x-euclid-bucket-ern", bucketErn},
-                {"x-euclid-key", key},
-                {"x-euclid-part-size", std::to_string(maxInlineSize)},
+            {"x-euclid-bucket-ern", bucketErn},
+            {"x-euclid-key", key},
+            {"x-euclid-part-size", std::to_string(maxInlineSize)},
         };
         if (!versionId.empty()) headers.emplace_back("x-euclid-version-id", versionId);
 
@@ -1005,7 +1006,7 @@ namespace Euclid::CLI {
         // thrashing (spinning up an instance, letting it go idle, tearing it down, repeat) instead
         // of holding a steady pool sized for the declared concurrency.
         const std::vector<std::pair<std::string, std::string> > headers{
-                {"x-euclid-expected-concurrency", std::to_string(concurrency)},
+            {"x-euclid-expected-concurrency", std::to_string(concurrency)},
         };
 
         // Retried on 5xx exactly like createUpload() and downloadPart(). Safe to repeat: the
@@ -1036,7 +1037,7 @@ namespace Euclid::CLI {
 
             std::this_thread::sleep_for(kPartRetryBaseDelay * attempt);
         }
-        return std::nullopt;// unreachable
+        return std::nullopt; // unreachable
     }
 
     // download-part does NOT conform to the JSON in/out convention every other action uses here -
@@ -1046,9 +1047,9 @@ namespace Euclid::CLI {
     // a stable JSON schema for it.
     bool EsmCli::downloadPart(const std::string &downloadId, const long partNumber, const long partSize, const std::string &filePath) const {
         const std::vector<std::pair<std::string, std::string> > headers{
-                {"x-euclid-download-id", downloadId},
-                {"x-euclid-part-number", std::to_string(partNumber)},
-                {"x-euclid-part-size", std::to_string(partSize)},
+            {"x-euclid-download-id", downloadId},
+            {"x-euclid-part-number", std::to_string(partNumber)},
+            {"x-euclid-part-size", std::to_string(partSize)},
         };
 
         for (int attempt = 1; attempt <= kMaxPartAttempts; ++attempt) {
@@ -1095,7 +1096,7 @@ namespace Euclid::CLI {
 
             std::this_thread::sleep_for(kPartRetryBaseDelay * attempt);
         }
-        return false;// unreachable
+        return false; // unreachable
     }
 
     bool EsmCli::completeDownload(const std::string &downloadId) const {
@@ -1128,7 +1129,7 @@ namespace Euclid::CLI {
 
             std::this_thread::sleep_for(kPartRetryBaseDelay * attempt);
         }
-        return false;// unreachable
+        return false; // unreachable
     }
 
     int EsmCli::uploadOneFile(const std::string &bucketErn, const std::string &key, const std::string &filePath, long partSize, int concurrency, boost::json::value &outResult) const {
@@ -1226,7 +1227,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::uploadFile(const std::vector<std::string> &args) const {
-        po::options_description desc("upload file options");
+        po::options_description desc("upload file options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket ERN of the target bucket")
                 ("key,k", po::value<std::string>()->required(), "destination key (path) within the bucket")
@@ -1265,7 +1266,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::abortUpload(const std::vector<std::string> &args) const {
-        po::options_description desc("abort upload options");
+        po::options_description desc("abort upload options", kHelpLineLength);
         desc.add_options()
                 ("upload-id,u", po::value<std::string>()->required(), "the upload to discard, as create-upload returned it");
 
@@ -1318,7 +1319,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::uploadDirectory(const std::vector<std::string> &args) const {
-        po::options_description desc("upload directory options");
+        po::options_description desc("upload directory options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket ERN of the target bucket")
                 ("dir,d", po::value<std::string>()->required(), "local directory to upload")
@@ -1426,7 +1427,7 @@ namespace Euclid::CLI {
         // object turned out to be too large, and the multipart path below takes over instead.
         constexpr int kPayloadTooLarge = 413;
         if (const auto inlineResponse = getObject(bucketErn, key, partSize, versionId); inlineResponse.statusCode != kPayloadTooLarge) {
-            if (inlineResponse.statusCode == 0) return 1;// network failure, already printed
+            if (inlineResponse.statusCode == 0) return 1; // network failure, already printed
             if (!inlineResponse.IsSuccess()) {
                 std::cerr << "error: get-object failed (HTTP " << inlineResponse.statusCode << "): " << boost::json::serialize(inlineResponse.errorBody) << std::endl;
                 return 1;
@@ -1441,10 +1442,10 @@ namespace Euclid::CLI {
             out.close();
 
             outResult = boost::json::value{
-                    {"bucketErn", bucketErn},
-                    {"key", key},
-                    {"size", static_cast<long>(inlineResponse.data.size())},
-                    {"file", filePath},
+                {"bucketErn", bucketErn},
+                {"key", key},
+                {"size", static_cast<long>(inlineResponse.data.size())},
+                {"file", filePath},
             };
             return 0;
         }
@@ -1510,18 +1511,18 @@ namespace Euclid::CLI {
         if (!completeDownload(downloadId)) return 1;
 
         outResult = boost::json::value{
-                {"bucketErn", created->bucketErn},
-                {"key", created->key},
-                {"ern", created->ern},
-                {"size", created->size},
-                {"contentType", created->contentType},
-                {"file", filePath},
+            {"bucketErn", created->bucketErn},
+            {"key", created->key},
+            {"ern", created->ern},
+            {"size", created->size},
+            {"contentType", created->contentType},
+            {"file", filePath},
         };
         return 0;
     }
 
     int EsmCli::downloadFile(const std::vector<std::string> &args) const {
-        po::options_description desc("download file options");
+        po::options_description desc("download file options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket ERN of the source bucket")
                 ("key,k", po::value<std::string>()->required(), "key (path) of the object within the bucket")
@@ -1594,13 +1595,13 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::downloadBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("download bucket options");
+        po::options_description desc("download bucket options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket ERN of the source bucket")
                 ("dir,d", po::value<std::string>()->required(), "local directory to download into")
                 ("prefix,p", po::value<std::string>()->default_value(""), "object key prefix filter")
                 ("regex", po::value<std::string>(), "download every key matching this regular expression (MongoDB/PCRE syntax), anywhere in "
-                                                    "the key unless anchored with ^ or $, each to its full key under --dir; not together with --prefix")
+                 "the key unless anchored with ^ or $, each to its full key under --dir; not together with --prefix")
                 ("recursive,r", po::bool_switch()->default_value(false), "recurse through all matching keys, not just direct descendants")
                 ("part-size,s", po::value<long>()->default_value(DefaultPartSize()), "part size in bytes")
                 ("concurrency,j", po::value<int>()->default_value(DefaultConcurrency()), "number of parts to download in parallel, per file")
@@ -1616,7 +1617,7 @@ namespace Euclid::CLI {
                                    "each file's path is --dir followed by the whole key - there is no prefix to strip, and two matches "
                                    "in different directories must not land on the same file. --recursive changes nothing then. The "
                                    "expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.xml$\" "
-                                   "for every .xml file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ "
+                                   "for every .xml file, \"^USER123/.*_wk29_\" for the wk29 files under USER123/. One that starts with ^ "
                                    "and a literal can be narrowed with the key index; any other has every key of the bucket looked at.\n\n"
                                    "Each object uses the "
                                    "same get-object/multipart logic as download-file, chosen by its own size relative to --part-size. If "
@@ -1720,7 +1721,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::listObjects(const std::vector<std::string> &args) const {
-        po::options_description desc("list objects options");
+        po::options_description desc("list objects options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "object name prefix")
@@ -1735,7 +1736,7 @@ namespace Euclid::CLI {
                                    "Lists storage objects by bucket, optionally filtered by name prefix or by a regular expression over the key, and paginated. Paginated: page-size defaults to 10, page-index to 0,"
                                    " sort-column to \"name\" and sort-direction to \"asc\". The expression is matched by MongoDB "
                                    "(PCRE) and finds keys that contain a match anywhere - \"\\.xml$\" for keys ending in .xml, "
-                                   "\"^DLI417/.*wk29\" for wk29 files in DLI417/. One that starts with ^ and a literal can be narrowed "
+                                   "\"^USER123/.*wk29\" for wk29 files in USER123/. One that starts with ^ and a literal can be narrowed "
                                    "with the key index; any other has every key of the bucket looked at, so it is slow on a large one. "
                                    "total in the answer counts the matching keys.",
                                    desc);
@@ -1784,13 +1785,13 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::verifyObjects(const std::vector<std::string> &args) const {
-        po::options_description desc("verify objects options");
+        po::options_description desc("verify objects options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("all-buckets,a", "every bucket of the account's namespace, one after the other")
                 ("from-bucket,f", po::value<std::string>(), "with --all-buckets: start at this bucket (name or ERN), skipping those before it")
                 ("after-key,k", po::value<std::string>()->default_value(""), "start after this key - where an interrupted run stopped; "
-                                                                             "with --all-buckets it needs --from-bucket, to say whose key it is")
+                 "with --all-buckets it needs --from-bucket, to say whose key it is")
                 ("page-size,s", po::value<long>()->default_value(10000), "objects looked at per request, 1 to 100000")
                 ("one-page", "check one page and print it, with the key the next one starts after")
                 ("delete", "delete the objects found, record and file, as delete-object does; only the --kinds named")
@@ -1835,7 +1836,7 @@ namespace Euclid::CLI {
         // that quietly started every bucket from the beginning is hours of work nobody asked for.
         if (vm.contains("all-buckets") && !vm["after-key"].as<std::string>().empty() && !vm.contains("from-bucket")) {
             std::cerr << "error: with --all-buckets, --after-key needs --from-bucket to say which bucket the key is in - "
-                         "the bucket the progress line named" << std::endl;
+                    "the bucket the progress line named" << std::endl;
             return 1;
         }
         if (vm.contains("from-bucket") && !vm.contains("all-buckets")) {
@@ -2008,12 +2009,12 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getObjectCount(const std::vector<std::string> &args) const {
-        po::options_description desc("get object count options");
+        po::options_description desc("get object count options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "only count objects whose key starts with this (counts for real)")
                 ("regex,r", po::value<std::string>(), "only count keys matching this regular expression (MongoDB/PCRE syntax), anywhere in "
-                                                      "the key unless anchored with ^ or $; not together with --prefix (counts for real)")
+                 "the key unless anchored with ^ or $; not together with --prefix (counts for real)")
                 ("include-directories,d", po::bool_switch(), "count the markers that stand for directories too (counts for real)")
                 ("exact,x", po::bool_switch(), "count for real rather than read the bucket's stored total");
 
@@ -2029,7 +2030,7 @@ namespace Euclid::CLI {
                                    "answer has to be right or has to be about part of a bucket, and the stored total when it has to be "
                                    "cheap or is being polled.\n\n"
                                    "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - "
-                                   "\"\\.xml$\" for keys ending in .xml, \"^DLI417/.*wk29\" for wk29 files in DLI417/. One that starts "
+                                   "\"\\.xml$\" for keys ending in .xml, \"^USER123/.*wk29\" for wk29 files in USER123/. One that starts "
                                    "with ^ and a literal can be narrowed with the key index; any other has every key of the bucket "
                                    "looked at, so it is slow on a large one. This replaces the former \"esm count-objects\".",
                                    desc);
@@ -2090,7 +2091,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::deleteObject(const std::vector<std::string> &args) const {
-        po::options_description desc("delete object options");
+        po::options_description desc("delete object options", kHelpLineLength);
         desc.add_options()
                 ("ern,e", po::value<std::string>()->required(), "euclid resource name")
                 ("version-id,V", po::value<std::string>()->default_value(""), "delete only this version of the object; see list-object-versions");
@@ -2130,12 +2131,12 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::purgeBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("purge bucket options");
+        po::options_description desc("purge bucket options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("prefix,p", po::value<std::string>(), "object key prefix")
                 ("regex,r", po::value<std::string>(), "only objects whose key matches this regular expression (MongoDB/PCRE syntax), anywhere "
-                                                      "in the key unless anchored with ^ or $; not together with --prefix")
+                 "in the key unless anchored with ^ or $; not together with --prefix")
                 ("async", po::bool_switch()->default_value(false), "return at once and remove the objects in the background; for buckets too large to empty within one request")
                 ("no-notify", po::bool_switch()->default_value(false), "remove the objects without announcing any of them to the bucket's subscribers");
 
@@ -2144,7 +2145,7 @@ namespace Euclid::CLI {
                                    "Removes all objects from a bucket identified by its Euclid resource name (ERN), leaving the (empty) "
                                    "bucket itself in place, optionally filtered by object key prefix or by a regular expression over the "
                                    "key. It returns the ERN and the number of remaining objects. "
-                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^USER123/.*_wk29_\" for the wk29 files under USER123/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
                                    "Give --async for a bucket large enough that emptying it takes minutes: the request is answered at once "
                                    "with HTTP 202 and the object count at the time of asking, and the objects are removed by a background "
                                    "thread inside ESM, instead of the call sitting there until the gateway times out while the removal "
@@ -2209,7 +2210,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::addBucketTag(const std::vector<std::string> &args) const {
-        po::options_description desc("add bucket tag options");
+        po::options_description desc("add bucket tag options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key")
@@ -2250,7 +2251,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::setBucketTag(const std::vector<std::string> &args) const {
-        po::options_description desc("set bucket tag options");
+        po::options_description desc("set bucket tag options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key")
@@ -2290,7 +2291,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::deleteBucketTag(const std::vector<std::string> &args) const {
-        po::options_description desc("delete bucket tag options");
+        po::options_description desc("delete bucket tag options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key");
@@ -2332,7 +2333,7 @@ namespace Euclid::CLI {
     int EsmCli::transferObject(const std::vector<std::string> &args, const bool keepSource) const {
         const std::string action = keepSource ? "copy-object" : "move-object";
 
-        po::options_description desc(keepSource ? "copy object options" : "move object options");
+        po::options_description desc(keepSource ? "copy object options" : "move object options", kHelpLineLength);
         desc.add_options()
                 ("source-bucket,b", po::value<std::string>()->required(), "ERN of the bucket the object is in")
                 ("source-key,k", po::value<std::string>()->required(), "key of the object within that bucket")
@@ -2393,13 +2394,13 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::deleteObjects(const std::vector<std::string> &args) const {
-        po::options_description desc("delete objects options");
+        po::options_description desc("delete objects options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket to delete from; a name is enough, a full ERN also works")
                 ("keys,k", po::value<std::string>(), "comma-separated object keys to delete")
                 ("prefix,p", po::value<std::string>(), "delete everything whose key starts with this; omit both to delete every object in the bucket")
                 ("regex,r", po::value<std::string>(), "delete everything whose key matches this regular expression (MongoDB/PCRE syntax), "
-                                                      "anywhere in the key unless anchored with ^ or $; not together with --keys or --prefix")
+                 "anywhere in the key unless anchored with ^ or $; not together with --keys or --prefix")
                 ("async", po::bool_switch()->default_value(false), "return at once and delete in the background; for lists or prefixes too large to remove within one request");
 
         if (IsHelpRequest(args)) {
@@ -2416,7 +2417,7 @@ namespace Euclid::CLI {
                                    "two is refused rather than guessed at, since the mistake is not recoverable. Naming "
                                    "none deletes every object in the bucket, which is what \"purge-bucket\" does "
                                    "and worth being sure about. "
-                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^USER123/.*_wk29_\" for the wk29 files under USER123/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
                                    "A key that names nothing is skipped rather than failing the batch - a list "
                                    "assembled earlier should not fail because one object went in the meantime, and the "
                                    "answer reports how many were asked for and how many actually went. "
@@ -2446,8 +2447,9 @@ namespace Euclid::CLI {
         }
 
         boost::json::object request{
-                {"ern", vm["bucket"].as<std::string>()},
-                {"async", vm["async"].as<bool>()}};
+            {"ern", vm["bucket"].as<std::string>()},
+            {"async", vm["async"].as<bool>()}
+        };
 
         if (vm.contains("keys")) {
             boost::json::array keys;
@@ -2486,12 +2488,12 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::touchObject(const std::vector<std::string> &args) const {
-        po::options_description desc("touch object options");
+        po::options_description desc("touch object options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket holding the objects; a name is enough, a full ERN also works")
                 ("prefix,p", po::value<std::string>(), "only objects whose key starts with this; omit for every object in the bucket")
                 ("regex,r", po::value<std::string>(), "only objects whose key matches this regular expression (MongoDB/PCRE syntax), anywhere "
-                                                      "in the key unless anchored with ^ or $; not together with --prefix")
+                 "in the key unless anchored with ^ or $; not together with --prefix")
                 ("async", po::bool_switch()->default_value(false), "return at once and announce the objects in the background; for buckets too large to announce within one request");
 
         if (IsHelpRequest(args)) {
@@ -2521,7 +2523,7 @@ namespace Euclid::CLI {
                                    "everything. Narrowing the prefix to what was actually missed is usually safer "
                                    "than touching the bucket, and --regex narrows further than a prefix can - one "
                                    "supplier's week, one file type. "
-                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^DLI417/.*_wk29_\" for the wk29 files under DLI417/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
+                                   "The expression is matched by MongoDB (PCRE) and finds keys that contain a match anywhere - \"\\.tmp$\" for every .tmp file, \"^USER123/.*_wk29_\" for the wk29 files under USER123/. One that starts with ^ and a literal can be narrowed with the key index; any other has every key of the bucket looked at. Check what a pattern selects first with \"esm get-object-count --regex\" - it counts the same objects. "
                                    "Give --async for a bucket with enough objects that announcing them takes minutes: "
                                    "the request is answered at once with HTTP 202 and the object count at the time of "
                                    "asking, and the notifications are sent by a background thread inside ESM, instead "
@@ -2546,9 +2548,10 @@ namespace Euclid::CLI {
         }
 
         boost::json::object request{
-                {"ern", vm["bucket"].as<std::string>()},
-                {"prefix", vm.contains("prefix") ? vm["prefix"].as<std::string>() : std::string()},
-                {"async", vm["async"].as<bool>()}};
+            {"ern", vm["bucket"].as<std::string>()},
+            {"prefix", vm.contains("prefix") ? vm["prefix"].as<std::string>() : std::string()},
+            {"async", vm["async"].as<bool>()}
+        };
         if (vm.contains("regex")) {
             request["prefix"] = vm["regex"].as<std::string>();
             request["matchType"] = "regex";
@@ -2570,7 +2573,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::setBucketInternal(const std::vector<std::string> &args) const {
-        po::options_description desc("set bucket internal options");
+        po::options_description desc("set bucket internal options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket to change; a name is enough, a full ERN also works")
                 ("internal,i", po::value<bool>()->default_value(true), "true to hide it from listings, false to show it again");
@@ -2602,8 +2605,9 @@ namespace Euclid::CLI {
         }
 
         const boost::json::object request{
-                {"ern", vm["bucket"].as<std::string>()},
-                {"internal", vm["internal"].as<bool>()}};
+            {"ern", vm["bucket"].as<std::string>()},
+            {"internal", vm["internal"].as<bool>()}
+        };
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -2621,7 +2625,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::setBucketVersioning(const std::vector<std::string> &args) const {
-        po::options_description desc("set bucket versioning options");
+        po::options_description desc("set bucket versioning options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket to change; a name is enough, a full ERN also works")
                 ("enabled,e", po::value<bool>(), "true to keep replaced objects as versions, false to replace them as before")
@@ -2682,7 +2686,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::listObjectVersions(const std::vector<std::string> &args) const {
-        po::options_description desc("list object versions options");
+        po::options_description desc("list object versions options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "the object's bucket; a name is enough, a full ERN also works")
                 ("key,k", po::value<std::string>()->required(), "the object's key within the bucket");
@@ -2706,8 +2710,9 @@ namespace Euclid::CLI {
         }
 
         const boost::json::object request{
-                {"bucketErn", vm["bucket"].as<std::string>()},
-                {"key", vm["key"].as<std::string>()}};
+            {"bucketErn", vm["bucket"].as<std::string>()},
+            {"key", vm["key"].as<std::string>()}
+        };
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -2725,7 +2730,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::setBucketPriority(const std::vector<std::string> &args) const {
-        po::options_description desc("set bucket priority options");
+        po::options_description desc("set bucket priority options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket to change; a name is enough, a full ERN also works")
                 ("priority,p", po::value<std::string>()->default_value(""), "LOW, MEDIUM or HIGH; empty clears it");
@@ -2758,8 +2763,9 @@ namespace Euclid::CLI {
         }
 
         const boost::json::object request{
-                {"ern", vm["bucket"].as<std::string>()},
-                {"priority", vm["priority"].as<std::string>()}};
+            {"ern", vm["bucket"].as<std::string>()},
+            {"priority", vm["priority"].as<std::string>()}
+        };
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -2778,7 +2784,7 @@ namespace Euclid::CLI {
 
     int EsmCli::setBucketStopped(const std::string &action, const std::vector<std::string> &args) const {
         const auto stop = action == "stop-bucket";
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "the bucket; a name is enough, a full ERN also works");
 
@@ -2832,13 +2838,13 @@ namespace Euclid::CLI {
 
     int EsmCli::bucketLifecycle(const std::string &action, const std::vector<std::string> &args) const {
         const auto set = action == "set-bucket-lifecycle";
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "the bucket; a name is enough, a full ERN also works");
         if (set) {
             desc.add_options()
-                    ("rule,r", po::value<std::vector<std::string> >()->composing(),
-                     "a rule, as id=<id>,after=<days>,restore=<days>[,prefix=<key prefix>][,disabled]; repeatable");
+            ("rule,r", po::value<std::vector<std::string> >()->composing(),
+             "a rule, as id=<id>,after=<days>,restore=<days>[,prefix=<key prefix>][,disabled]; repeatable");
         }
 
         if (IsHelpRequest(args)) {
@@ -2934,7 +2940,7 @@ namespace Euclid::CLI {
 
     int EsmCli::setObjectArchived(const std::string &action, const std::vector<std::string> &args) const {
         const auto archive = action == "archive-object";
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>(), "the object's bucket; a name is enough, a full ERN also works")
                 ("key,k", po::value<std::string>(), "the object's key within the bucket")
@@ -2998,7 +3004,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::renameBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("rename bucket options");
+        po::options_description desc("rename bucket options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "ERN of the bucket to rename")
                 ("new-name,n", po::value<std::string>()->required(), "name it should have");
@@ -3047,7 +3053,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::copyBucket(const std::vector<std::string> &args) const {
-        po::options_description desc("copy bucket options");
+        po::options_description desc("copy bucket options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "name or ERN of the bucket to copy")
                 ("new-name,n", po::value<std::string>()->required(), "name of the new bucket")
@@ -3080,9 +3086,11 @@ namespace Euclid::CLI {
             return 1;
         }
 
-        const boost::json::object request{{"ern", vm["bucket"].as<std::string>()},
-                                          {"newName", vm["new-name"].as<std::string>()},
-                                          {"notify", vm["notify"].as<bool>()}};
+        const boost::json::object request{
+            {"ern", vm["bucket"].as<std::string>()},
+            {"newName", vm["new-name"].as<std::string>()},
+            {"notify", vm["notify"].as<bool>()}
+        };
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
             const HttpResponse response = client.Post("esm", "copy-bucket", request);
@@ -3120,7 +3128,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::getCopyJob(const std::vector<std::string> &args) const {
-        po::options_description desc("get copy job options");
+        po::options_description desc("get copy job options", kHelpLineLength);
         desc.add_options()("job-id,j", po::value<std::string>()->required(), "the job id copy-bucket answered with");
 
         if (IsHelpRequest(args)) {
@@ -3156,7 +3164,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::enableEncryption(const std::vector<std::string> &args) const {
-        po::options_description desc("enable encryption options");
+        po::options_description desc("enable encryption options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "ERN of the bucket to encrypt")
                 ("key,k", po::value<std::string>(), "ID or ERN of the EKM key to encrypt under; a key is created if this is left out");
@@ -3207,7 +3215,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::disableEncryption(const std::vector<std::string> &args) const {
-        po::options_description desc("disable encryption options");
+        po::options_description desc("disable encryption options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "ERN of the bucket to stop encrypting");
 
@@ -3252,7 +3260,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::renameObject(const std::vector<std::string> &args) const {
-        po::options_description desc("rename object options");
+        po::options_description desc("rename object options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "ERN of the bucket the object is in")
                 ("key,k", po::value<std::string>()->required(), "current key of the object")
@@ -3296,7 +3304,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::addObjectAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("add object attribute options");
+        po::options_description desc("add object attribute options", kHelpLineLength);
         desc.add_options()
                 ("ern,e", po::value<std::string>()->required(), "object ERN")
                 ("name,n", po::value<std::string>()->required(), "attribute name")
@@ -3341,7 +3349,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::setObjectAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("set object attribute options");
+        po::options_description desc("set object attribute options", kHelpLineLength);
         desc.add_options()
                 ("ern,e", po::value<std::string>()->required(), "object ERN")
                 ("name,n", po::value<std::string>()->required(), "attribute name")
@@ -3386,7 +3394,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::listObjectAttributes(const std::vector<std::string> &args) const {
-        po::options_description desc("list object attributes options");
+        po::options_description desc("list object attributes options", kHelpLineLength);
         desc.add_options()
                 ("ern,e", po::value<std::string>()->required(), "object ERN");
 
@@ -3425,7 +3433,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::deleteObjectAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("delete object attribute options");
+        po::options_description desc("delete object attribute options", kHelpLineLength);
         desc.add_options()
                 ("ern,e", po::value<std::string>()->required(), "object ERN")
                 ("name,n", po::value<std::string>()->required(), "attribute name");
@@ -3464,7 +3472,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::subscribe(const std::vector<std::string> &args) const {
-        po::options_description desc("subscribe options");
+        po::options_description desc("subscribe options", kHelpLineLength);
         desc.add_options()
                 ("source-ern,s", po::value<std::string>()->required(), "source bucket ERN")
                 ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type: SQS or SNS")
@@ -3509,7 +3517,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::unsubscribe(const std::vector<std::string> &args) const {
-        po::options_description desc("unsubscribe options");
+        po::options_description desc("unsubscribe options", kHelpLineLength);
         desc.add_options()
                 ("subscription,s", po::value<std::string>()->required(), "subscription ERN");
 
@@ -3546,7 +3554,7 @@ namespace Euclid::CLI {
     }
 
     int EsmCli::listSubscriptions(const std::vector<std::string> &args) const {
-        po::options_description desc("list subscriptions options");
+        po::options_description desc("list subscriptions options", kHelpLineLength);
         desc.add_options()
                 ("bucket,b", po::value<std::string>()->required(), "bucket name; a full ERN also works and is what reaches another namespace");
 

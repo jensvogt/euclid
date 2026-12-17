@@ -70,7 +70,7 @@ namespace Euclid::Dto::ESM {
          *
          * @par
          * Without it, @ref prefix is matched against every key in the bucket and the answer is
-         * everything beneath it - "DEMODLI/" returns the two hundred thousand objects under it,
+         * everything beneath it - "USER123/" returns the two hundred thousand objects under it,
          * a page at a time, with no way to tell which of them sit in it and which are further
          * down. With it, @ref prefix names a level: the answer is the objects whose parent is
          * exactly that, and the directories one step below it come back separately as
@@ -93,4 +93,4 @@ namespace Euclid::Dto::ESM {
 
     BOOST_DESCRIBE_STRUCT(ListObjectsRequest, (), (bucketErn, prefix, matchType, pageSize, pageIndex, sortColumn, sortDirection, includeDirectories, delimiter))
 
-}// namespace Euclid::Dto::ESM
+} // namespace Euclid::Dto::ESM

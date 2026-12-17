@@ -53,12 +53,13 @@ namespace {
     // A fresh in-memory store per test, so no test sees another's messages.
     struct Populated : MemoryStore {
         Populated() {
-            addMessage(repo, kOrders, "m1", R"({"supplier":"DLI417","status":"OK"})");
-            addMessage(repo, kOrders, "m2", R"({"supplier":"DLI145","status":"FAILED"})");
-            addMessage(repo, kOrders, "m3", R"({"supplier":"DLI417","status":"FAILED"})");
+            addMessage(repo, kOrders, "m1", R"({"supplier":"USER123","status":"OK"})");
+            addMessage(repo, kOrders, "m2", R"({"supplier":"USER123","status":"FAILED"})");
+            addMessage(repo, kOrders, "m3", R"({"supplier":"USER123","status":"FAILED"})");
             // The same text in another queue, which a filter on body must not reach into.
-            addMessage(repo, kInvoices, "m4", R"({"supplier":"DLI417","status":"FAILED"})");
+            addMessage(repo, kInvoices, "m4", R"({"supplier":"USER123","status":"FAILED"})");
         }
+
         MongoEqsRepository repo;
     };
 
@@ -66,30 +67,30 @@ namespace {
 
 BOOST_FIXTURE_TEST_SUITE(ListMessagesMatch, Populated)
 
-BOOST_AUTO_TEST_CASE(NoFilterListsTheWholeQueue) {
-    BOOST_TEST(repo.listMessages(kOrders, 0, 0, "created", "asc").size() == 3U);
-    BOOST_TEST(repo.countMessages(kOrders) == 3);
-}
+    BOOST_AUTO_TEST_CASE(NoFilterListsTheWholeQueue) {
+        BOOST_TEST(repo.listMessages(kOrders, 0, 0, "created", "asc").size() == 3U);
+        BOOST_TEST(repo.countMessages(kOrders) == 3);
+    }
 
-BOOST_AUTO_TEST_CASE(ARegexMatchesAnywhereInTheBody) {
-    const auto page = repo.listMessages(kOrders, 0, 0, "created", "asc", "DLI417", MatchType::Regex);
-    BOOST_TEST((idsOf(page) == std::set<std::string>{"m1", "m3"}));
-    BOOST_TEST(repo.countMessages(kOrders, "DLI417", MatchType::Regex) == 2);
-}
+    BOOST_AUTO_TEST_CASE(ARegexMatchesAnywhereInTheBody) {
+        const auto page = repo.listMessages(kOrders, 0, 0, "created", "asc", "USER123", MatchType::Regex);
+        BOOST_TEST((idsOf(page) == std::set<std::string>{"m1", "m3"}));
+        BOOST_TEST(repo.countMessages(kOrders, "USER123", MatchType::Regex) == 2);
+    }
 
-BOOST_AUTO_TEST_CASE(AlternationIsARealExpression) {
-    const auto page = repo.listMessages(kOrders, 0, 0, "created", "asc", "DLI145|\"OK\"", MatchType::Regex);
-    BOOST_TEST((idsOf(page) == std::set<std::string>{"m1", "m2"}));
-}
+    BOOST_AUTO_TEST_CASE(AlternationIsARealExpression) {
+        const auto page = repo.listMessages(kOrders, 0, 0, "created", "asc", "USER123|\"OK\"", MatchType::Regex);
+        BOOST_TEST((idsOf(page) == std::set<std::string>{"m1", "m2"}));
+    }
 
-BOOST_AUTO_TEST_CASE(TheFilterStaysInsideTheQueue) {
-    BOOST_TEST(repo.countMessages(kOrders, "FAILED", MatchType::Regex) == 2);
-    BOOST_TEST(repo.countMessages(kInvoices, "FAILED", MatchType::Regex) == 1);
-}
+    BOOST_AUTO_TEST_CASE(TheFilterStaysInsideTheQueue) {
+        BOOST_TEST(repo.countMessages(kOrders, "FAILED", MatchType::Regex) == 2);
+        BOOST_TEST(repo.countMessages(kInvoices, "FAILED", MatchType::Regex) == 1);
+    }
 
-BOOST_AUTO_TEST_CASE(NothingMatchingIsAnEmptyPageAndAZeroTotal) {
-    BOOST_TEST(repo.listMessages(kOrders, 0, 0, "created", "asc", "DLI999", MatchType::Regex).empty());
-    BOOST_TEST(repo.countMessages(kOrders, "DLI999", MatchType::Regex) == 0);
-}
+    BOOST_AUTO_TEST_CASE(NothingMatchingIsAnEmptyPageAndAZeroTotal) {
+        BOOST_TEST(repo.listMessages(kOrders, 0, 0, "created", "asc", "USER123", MatchType::Regex).empty());
+        BOOST_TEST(repo.countMessages(kOrders, "USER123", MatchType::Regex) == 0);
+    }
 
 BOOST_AUTO_TEST_SUITE_END()

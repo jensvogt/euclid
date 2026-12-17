@@ -108,7 +108,7 @@ namespace Euclid::CLI {
 
     int EkvCli::createTable(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv create-table options");
+        po::options_description desc("ekv create-table options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "table name")
                 ("partition-key,p", po::value<std::string>()->required(), "attribute every item is identified by")
@@ -160,7 +160,7 @@ namespace Euclid::CLI {
 
     int EkvCli::existsTable(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists table options");
+        po::options_description desc("exists table options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "table name");
 
         if (IsHelpRequest(args)) {
@@ -202,7 +202,7 @@ namespace Euclid::CLI {
 
     int EkvCli::getTable(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv get-table options");
+        po::options_description desc("ekv get-table options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "table name");
 
         if (IsHelpRequest(args)) {
@@ -241,7 +241,7 @@ namespace Euclid::CLI {
 
     int EkvCli::listTables(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv list-tables options");
+        po::options_description desc("ekv list-tables options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only tables whose name starts with this")
                 ("page-size", po::value<long>(), "most to return")
@@ -288,7 +288,7 @@ namespace Euclid::CLI {
 
     int EkvCli::deleteTable(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv delete-table options");
+        po::options_description desc("ekv delete-table options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "table name");
 
         if (IsHelpRequest(args)) {
@@ -329,7 +329,7 @@ namespace Euclid::CLI {
 
     int EkvCli::putItem(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv put-item options");
+        po::options_description desc("ekv put-item options", kHelpLineLength);
         desc.add_options()
                 ("table,t", po::value<std::string>()->required(), "table to write to")
                 ("item,i", po::value<std::string>(), "the item, as a JSON object")
@@ -379,7 +379,7 @@ namespace Euclid::CLI {
 
     int EkvCli::getItem(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv get-item options");
+        po::options_description desc("ekv get-item options", kHelpLineLength);
         desc.add_options()
                 ("table,t", po::value<std::string>()->required(), "table to read from")
                 ("key,k", po::value<std::string>(), "the key attributes, as a JSON object")
@@ -428,7 +428,7 @@ namespace Euclid::CLI {
 
     int EkvCli::deleteItem(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv delete-item options");
+        po::options_description desc("ekv delete-item options", kHelpLineLength);
         desc.add_options()
                 ("table,t", po::value<std::string>()->required(), "table to remove from")
                 ("key,k", po::value<std::string>(), "the key attributes, as a JSON object")
@@ -475,7 +475,7 @@ namespace Euclid::CLI {
 
     int EkvCli::query(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv query options");
+        po::options_description desc("ekv query options", kHelpLineLength);
         desc.add_options()
                 ("table,t", po::value<std::string>()->required(), "table to query")
                 ("partition-key,p", po::value<std::string>()->required(), "the partition key's value, as JSON (e.g. '\"4711\"' or '4711')")
@@ -549,7 +549,7 @@ namespace Euclid::CLI {
 
     int EkvCli::scan(const std::vector<std::string> &args) const {
 
-        po::options_description desc("ekv scan options");
+        po::options_description desc("ekv scan options", kHelpLineLength);
         desc.add_options()
                 ("table,t", po::value<std::string>()->required(), "table to scan")
                 ("page-size", po::value<long>(), "most to return")

@@ -76,7 +76,7 @@ namespace Euclid::CLI {
     }
 
     int EesCli::subscribeEvents(const std::vector<std::string> &args) const {
-        po::options_description desc("subscribe to events");
+        po::options_description desc("subscribe to events", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "subscriber name events are stored and claimed under")
                 ("event-types,e", po::value<std::string>()->required(), "comma-separated event types, e.g. esm.object.created,esm.object.deleted")
@@ -166,7 +166,7 @@ namespace Euclid::CLI {
     }
 
     int EesCli::unsubscribeEvents(const std::vector<std::string> &args) const {
-        po::options_description desc("remove a subscription");
+        po::options_description desc("remove a subscription", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "subscriber name")
                 ("event-type,e", po::value<std::string>(), "event type to stop receiving; omit to remove all of this subscriber's subscriptions");
@@ -210,7 +210,7 @@ namespace Euclid::CLI {
     }
 
     int EesCli::listSubscriptions(const std::vector<std::string> &args) const {
-        po::options_description desc("list subscriptions");
+        po::options_description desc("list subscriptions", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "subscriber name");
 
@@ -249,7 +249,7 @@ namespace Euclid::CLI {
     }
 
     int EesCli::receiveEvents(const std::vector<std::string> &args) const {
-        po::options_description desc("receive events");
+        po::options_description desc("receive events", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "subscriber name to claim events for")
                 ("max-events,m", po::value<long>()->default_value(10), "largest number of events to claim")
@@ -335,7 +335,7 @@ namespace Euclid::CLI {
     }
 
     int EesCli::ackEvents(const std::vector<std::string> &args) const {
-        po::options_description desc("acknowledge events");
+        po::options_description desc("acknowledge events", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "subscriber name the events were claimed under")
                 ("event-ids,i", po::value<std::string>()->required(), "comma-separated event IDs from a receive-events answer");

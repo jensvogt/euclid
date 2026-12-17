@@ -20,6 +20,12 @@
 namespace Euclid::CLI {
 
     /**
+     * @brief Maximum line width of all help output: the wrapped action descriptions and the option
+     * tables boost::program_options prints, which would otherwise wrap at its default of 80.
+     */
+    constexpr unsigned kHelpLineLength = 160;
+
+    /**
      * @brief Checks whether the action arguments are asking for help rather than
      * providing real option values, e.g. "euclid-cli access login help".
      *
@@ -47,7 +53,7 @@ namespace Euclid::CLI {
      * @return the wrapped, indented text
      */
     [[nodiscard]]
-    inline std::string WrapText(const std::string &text, const std::string &indent, const std::size_t maxWidth = 160) {
+    inline std::string WrapText(const std::string &text, const std::string &indent, const std::size_t maxWidth = kHelpLineLength) {
         const std::size_t width = maxWidth > indent.size() ? maxWidth - indent.size() : maxWidth;
         std::istringstream words(text);
         std::string word, line, result;
