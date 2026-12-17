@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.4](https://github.com/jensvogt/euclid/compare/2.6.3...v2.6.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* ESM get-object-count with regex ([a1efcff](https://github.com/jensvogt/euclid/commit/a1efcff900674e60ab62bcd3416eb6c89b278d7d))
+
 ## [2.6.3](https://github.com/jensvogt/euclid/compare/2.6.2...v2.6.3) (2026-12-15)
 
 
