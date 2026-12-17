@@ -56,8 +56,8 @@ namespace Euclid::Core {
 
         bool isElement(const xmlNodePtr node, const char *ns, const char *name) {
             return node != nullptr && node->type == XML_ELEMENT_NODE &&
-                   xmlStrcmp(node->name, BAD_CAST name) == 0 &&
-                   node->ns != nullptr && xmlStrcmp(node->ns->href, BAD_CAST ns) == 0;
+                   xmlStrcmp(node->name, reinterpret_cast<const xmlChar *>(name)) == 0 &&
+                   node->ns != nullptr && xmlStrcmp(node->ns->href, reinterpret_cast<const xmlChar *>(ns)) == 0;
         }
 
         xmlNodePtr firstChild(const xmlNodePtr parent, const char *ns, const char *name) {
@@ -96,7 +96,7 @@ namespace Euclid::Core {
 
         std::string attribute(const xmlNodePtr node, const char *name) {
             if (node == nullptr) return {};
-            xmlChar *value = xmlGetNoNsProp(node, BAD_CAST name);
+            xmlChar *value = xmlGetNoNsProp(node, reinterpret_cast<const xmlChar *>(name));
             std::string result = toString(value);
             if (value != nullptr) xmlFree(value);
             return result;
@@ -215,7 +215,7 @@ namespace Euclid::Core {
 
             for (xmlNodePtr child = node; child != nullptr; child = child->next) {
                 if (child->type == XML_ELEMENT_NODE) {
-                    if (xmlAttrPtr id = xmlHasProp(child, BAD_CAST "ID"); id != nullptr) {
+                    if (xmlAttrPtr id = xmlHasProp(child, reinterpret_cast<const xmlChar *>("ID")); id != nullptr) {
                         xmlChar *value = xmlNodeListGetString(document, id->children, 1);
                         if (value != nullptr) {
                             if (xmlGetID(document, value) != nullptr) {

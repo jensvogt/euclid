@@ -101,8 +101,8 @@ namespace Euclid::Dto::EQS {
             // An element that is not an object is left as a default-constructed entry and refused
             // by the handler against its index, so one malformed entry does not cost the others.
             if (v.is_object()) {
-                if (const auto *messages = v.as_object().if_contains("messages"); messages != nullptr && messages->is_array()) {
-                    for (const auto &entry: messages->as_array()) {
+                if (const auto *array = v.as_object().if_contains("messages"); array != nullptr && array->is_array()) {
+                    for (const auto &entry: array->as_array()) {
                         r.messages.push_back(entry.is_object() ? boost::json::value_to<SendMessageBatchEntry>(entry) : SendMessageBatchEntry{});
                     }
                 }

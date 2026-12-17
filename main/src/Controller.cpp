@@ -284,7 +284,10 @@ namespace Euclid::main {
     //
     // Which is exactly how a wrong runtime path presents: three lines saying an application
     // crashed and failed to start, and nothing anywhere naming the executable that does not exist.
-    static std::string describeExit(const int status, const std::string &executable, const std::string &workingDir) {
+    //
+    // status is not const: macOS's wait macros read it through a cast to int *, which -Wcast-qual
+    // reports for a const argument.
+    static std::string describeExit(int status, const std::string &executable, const std::string &workingDir) {
 
         if (status < 0) return {};
 

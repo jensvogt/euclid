@@ -117,8 +117,8 @@ namespace {
     void signElement(const xmlDocPtr document, const xmlNodePtr element, const std::string &id, const std::string &keyPem) {
 
         // The ID has to be resolvable before signing, or the reference has nothing to point at.
-        if (xmlAttrPtr idAttribute = xmlHasProp(element, BAD_CAST "ID"); idAttribute != nullptr) {
-            xmlAddID(nullptr, document, BAD_CAST id.c_str(), idAttribute);
+        if (xmlAttrPtr idAttribute = xmlHasProp(element, reinterpret_cast<const xmlChar *>("ID")); idAttribute != nullptr) {
+            xmlAddID(nullptr, document, reinterpret_cast<const xmlChar *>(id.c_str()), idAttribute);
         }
 
         const xmlNodePtr signature = xmlSecTmplSignatureCreate(document, xmlSecTransformExclC14NId,
@@ -127,7 +127,7 @@ namespace {
         xmlAddChild(element, signature);
 
         const xmlNodePtr reference = xmlSecTmplSignatureAddReference(signature, xmlSecOpenSSLTransformSha256Id, nullptr,
-                                                                     BAD_CAST("#" + id).c_str(), nullptr);
+                                                                     reinterpret_cast<const xmlChar *>(("#" + id).c_str()), nullptr);
         BOOST_REQUIRE(reference != nullptr);
         BOOST_REQUIRE(xmlSecTmplReferenceAddTransform(reference, xmlSecTransformEnvelopedId) != nullptr);
         BOOST_REQUIRE(xmlSecTmplReferenceAddTransform(reference, xmlSecTransformExclC14NId) != nullptr);
@@ -159,7 +159,7 @@ namespace {
         const xmlNodePtr response = xmlDocGetRootElement(document);
         xmlNodePtr assertion = nullptr;
         for (xmlNodePtr child = response->children; child != nullptr; child = child->next) {
-            if (child->type == XML_ELEMENT_NODE && xmlStrcmp(child->name, BAD_CAST "Assertion") == 0) assertion = child;
+            if (child->type == XML_ELEMENT_NODE && xmlStrcmp(child->name, reinterpret_cast<const xmlChar *>("Assertion")) == 0) assertion = child;
         }
         BOOST_REQUIRE(assertion != nullptr);
 

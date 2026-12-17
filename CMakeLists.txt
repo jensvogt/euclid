@@ -109,8 +109,13 @@ if (NOT MSVC)
     include(CheckCXXCompilerFlag)
     include(CheckLinkerFlag)
 
+    # Checked with -Werror: Apple clang accepts -fstack-clash-protection, warns "argument unused
+    # during compilation" and carries on, so without it the check passed and every compile on
+    # macOS repeated that warning. The STRICT in the cache name keeps an older, lenient result
+    # from being reused.
     function(euclid_add_compile_option_if_supported flag)
-        string(MAKE_C_IDENTIFIER "HAVE_CXX${flag}" have)
+        string(MAKE_C_IDENTIFIER "HAVE_CXX_STRICT${flag}" have)
+        set(CMAKE_REQUIRED_FLAGS "-Werror")
         check_cxx_compiler_flag("${flag}" ${have})
         if (${have})
             add_compile_options("${flag}")

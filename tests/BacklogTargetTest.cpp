@@ -225,7 +225,6 @@ BOOST_AUTO_TEST_SUITE_END()
 // itself is a private member of a class no test can link against.
 BOOST_AUTO_TEST_CASE(AWorkersApplicationGrowsFromItsFloorOnTheSameArithmetic) {
 
-    constexpr long kThreshold = 100;
     constexpr int floor = 1, ceiling = 8;
 
     // Where every one of them was stuck: the floor, because nothing had been asked for yet.

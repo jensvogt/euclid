@@ -73,8 +73,8 @@ namespace Euclid::Dto::ENS {
             r.attributes = Core::GetMapFromObject<std::string, COM::Variant>(v, "attributes");
             // Left at the default rather than overwritten with "" for a request that predates this
             // field, so an older client keeps publishing at MEDIUM instead of at nothing.
-            if (const auto priority = Core::GetStringValue(v, "priority"); !priority.empty()) {
-                r.priority = priority;
+            if (const auto value = Core::GetStringValue(v, "priority"); !value.empty()) {
+                r.priority = value;
             }
             return r;
         }

@@ -107,8 +107,8 @@ namespace Euclid::Dto::EQS {
                         if (id.is_string()) r.messageIds.emplace_back(id.as_string());
                     }
                 }
-                if (const auto *failed = v.as_object().if_contains("failed"); failed != nullptr && failed->is_array()) {
-                    for (const auto &failure: failed->as_array()) {
+                if (const auto *array = v.as_object().if_contains("failed"); array != nullptr && array->is_array()) {
+                    for (const auto &failure: array->as_array()) {
                         if (failure.is_object()) r.failed.push_back(boost::json::value_to<SendMessageBatchFailure>(failure));
                     }
                 }
