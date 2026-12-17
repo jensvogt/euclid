@@ -331,4 +331,49 @@ BOOST_FIXTURE_TEST_SUITE(EagRoute, Fixture)
         BOOST_TEST(call("get-route", {{"routeId", "declared-renamed"}}).first == 404);
     }
 
+    // get-route-count counts what list-routes lists, with the same filter, in the caller's
+    // namespace only.
+    BOOST_AUTO_TEST_CASE(TheCountIsOfTheRoutesListRoutesWouldList) {
+        source("shop-orders", "/api/shop/orders");
+        source("shop-invoices", "/api/shop/invoices");
+        source("admin-api", "/api/admin");
+        // The same name in another namespace, which neither the list nor the count may reach into.
+        BOOST_TEST_REQUIRE(call("copy-route", {{"routeId", "admin-api"}, {"namespace", kIntegration}}).first == 200);
+
+        const auto [all, everything] = call("get-route-count", {});
+        BOOST_TEST_REQUIRE(all == 200);
+        BOOST_TEST(everything.at("count").as_int64() == 3);
+        // No filter, so none echoed back.
+        BOOST_TEST(!everything.as_object().contains("prefix"));
+        const auto [listed, routes] = call("list-routes", {});
+        BOOST_TEST_REQUIRE(listed == 200);
+        BOOST_TEST(routes.at("routes").as_array().size() == 3u);
+
+        const auto [byPrefix, shop] = call("get-route-count", {{"prefix", "shop-"}});
+        BOOST_TEST_REQUIRE(byPrefix == 200);
+        BOOST_TEST(shop.at("count").as_int64() == 2);
+        BOOST_TEST(shop.at("prefix").as_string() == "shop-");
+        BOOST_TEST(shop.at("matchType").as_string() == "prefix");
+
+        const auto [byRegex, ending] = call("get-route-count", {{"prefix", "(orders|api)$"}, {"matchType", "regex"}});
+        BOOST_TEST_REQUIRE(byRegex == 200);
+        BOOST_TEST(ending.at("count").as_int64() == 2);
+        BOOST_TEST(ending.at("matchType").as_string() == "regex");
+
+        const auto [inIntegration, other] = call("get-route-count", {}, kIntegration);
+        BOOST_TEST_REQUIRE(inIntegration == 200);
+        BOOST_TEST(other.at("count").as_int64() == 1);
+    }
+
+    BOOST_AUTO_TEST_CASE(NothingMatchingIsAZeroCountAndABadPatternIsRefused) {
+        source("count-only", "/api/count-only");
+        const auto [status, body] = call("get-route-count", {{"prefix", "no-such-"}});
+        BOOST_TEST_REQUIRE(status == 200);
+        BOOST_TEST(body.at("count").as_int64() == 0);
+
+        // A 400 for the caller's pattern, rather than a 500 from the store.
+        BOOST_TEST(call("get-route-count", {{"prefix", "(unclosed"}, {"matchType", "regex"}}).first == 400);
+        BOOST_TEST(call("get-route-count", {{"prefix", "x"}, {"matchType", "sideways"}}).first == 400);
+    }
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -74,7 +74,8 @@ namespace Euclid::Database {
                          const std::string &routeId) override;
 
         [[nodiscard]]
-        long countRoutes(const std::string &accountId, const std::string &nameSpace) const override;
+        long countRoutes(const std::string &accountId, const std::string &nameSpace,
+                         const std::string &prefix, MatchType matchType) const override;
 
         void clear() override;
 

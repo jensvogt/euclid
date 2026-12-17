@@ -134,12 +134,20 @@ namespace Euclid::Database {
                                  const std::string &routeId) = 0;
 
         /**
-         * @brief Total number of routes.
+         * @brief Number of routes in a namespace, optionally only those whose routeId matches.
          *
-         * @return the count.
+         * @par
+         * The same filter as listRoutes(), so a count and the list it describes cannot disagree.
+         *
+         * @param accountId account the routes belong to
+         * @param nameSpace namespace the routes belong to
+         * @param prefix search text matched against the routeId; empty counts every route
+         * @param matchType how prefix is matched against the routeId; see MatchType
+         * @return the count, or -1 when the store could not be read.
          */
         [[nodiscard]]
-        virtual long countRoutes(const std::string &accountId, const std::string &nameSpace) const = 0;
+        virtual long countRoutes(const std::string &accountId, const std::string &nameSpace,
+                                 const std::string &prefix = "", MatchType matchType = MatchType::Prefix) const = 0;
 
         /**
          * @brief Removes every route.

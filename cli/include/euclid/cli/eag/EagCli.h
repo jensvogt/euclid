@@ -93,6 +93,15 @@ namespace Euclid::CLI {
         int listRoutes(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Counts the routes, optionally by route ID prefix or regular expression.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getRouteCount(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Shows one route's definition.
          *
          * @param args command line arguments

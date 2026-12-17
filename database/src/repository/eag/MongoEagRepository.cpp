@@ -196,15 +196,24 @@ namespace Euclid::Database {
         }
     }
 
-    long MongoEagRepository::countRoutes(const std::string &accountId, const std::string &nameSpace) const {
+    long MongoEagRepository::countRoutes(const std::string &accountId, const std::string &nameSpace,
+                                         const std::string &prefix, const MatchType matchType) const {
 
         try {
             auto collection = Database::instance().collection(COLLECTION);
-            return static_cast<long>(collection.count_documents(make_document(kvp("accountId", accountId), kvp("namespace", nameSpace)).view()));
+
+            // The filter findRoutes() builds for listRoutes(), so the count is of exactly the
+            // routes the list would show.
+            bsoncxx::builder::basic::document filter;
+            filter.append(kvp("accountId", accountId), kvp("namespace", nameSpace));
+            if (!prefix.empty()) filter.append(kvp("routeId", make_document(kvp("$regex", MatchPattern(prefix, matchType)))));
+
+            return static_cast<long>(collection.count_documents(filter.view()));
         } catch (const std::exception &e) {
             log_error << "Count routes failed, error: " << e.what();
         }
-        return 0;
+        // Not 0: a store that could not be read is not one with no routes in it.
+        return -1;
     }
 
     void MongoEagRepository::clear() {

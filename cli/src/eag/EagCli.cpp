@@ -162,6 +162,7 @@ namespace Euclid::CLI {
                 {"create-route", "Publish a path through the gateway, pointing it at an application"},
                 {"delete-route", "Remove a route, taking its path out of service"},
                 {"get-route", "Show one route's definition"},
+                {"get-route-count", "Count routes, optionally by route ID prefix or regex"},
                 {"list-listeners", "List the ports the gateway answers on and what each speaks"},
                 {"list-routes", "List the configured routes"},
                 {"rename-route", "Give a route another name, leaving everything else as it is"},
@@ -195,6 +196,7 @@ namespace Euclid::CLI {
         if (action == "rename-route") return renameRoute(args);
         if (action == "list-routes") return listRoutes(args);
         if (action == "get-route") return getRoute(args);
+        if (action == "get-route-count") return getRouteCount(args);
         if (action == "delete-route") return deleteRoute(args);
         if (action == "list-listeners") return listListeners(args);
 
@@ -575,6 +577,47 @@ namespace Euclid::CLI {
 
         return Send(_endpoint, _authentication, _caCertPath, _pretty, "get-route",
                     boost::json::object{{"routeId", vm["route-id"].as<std::string>()}});
+    }
+
+    int EagCli::getRouteCount(const std::vector<std::string> &args) const {
+        po::options_description desc("count routes", kHelpLineLength);
+        desc.add_options()
+                ("prefix,p", po::value<std::string>(), "only count routes whose route ID starts with this")
+                ("regex", po::value<std::string>(), "only count routes whose route ID matches this regular expression (MongoDB/PCRE syntax), "
+                                                    "anywhere in the ID unless anchored with ^ or $; not together with --prefix");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eag", "get-route-count", "[--prefix <route-id> | --regex <pattern>]",
+                                   "Counts the routes of the session's account and namespace, optionally only those whose route ID "
+                                   "starts with a prefix or matches a regular expression. Inactive routes are counted too, as "
+                                   "list-routes lists them. Prints {count}, with the filter echoed back as prefix and matchType, "
+                                   "because a bare number does not say what it counted.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        if (vm.contains("prefix") && vm.contains("regex")) {
+            // One search text per request: the server reads the pattern from the same field.
+            std::cerr << "error: --prefix and --regex cannot be combined; anchor the expression instead: --regex '^prefix...'" << std::endl;
+            return 1;
+        }
+
+        boost::json::object request;
+        if (vm.contains("prefix")) request["prefix"] = vm["prefix"].as<std::string>();
+        if (vm.contains("regex")) {
+            request["prefix"] = vm["regex"].as<std::string>();
+            request["matchType"] = "regex";
+        }
+
+        return Send(_endpoint, _authentication, _caCertPath, _pretty, "get-route-count", request);
     }
 
     int EagCli::deleteRoute(const std::vector<std::string> &args) const {
