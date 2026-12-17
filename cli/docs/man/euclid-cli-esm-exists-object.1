@@ -78,8 +78,8 @@ is left empty.
 Upload only what is not there yet:
 .RS
 .nf
-if ! euclid\-cli esm exists\-object \-b file\-delivery \-k DLI145/a.xml > /dev/null; then
-    euclid\-cli esm upload\-file \-\-bucket file\-delivery \-\-key DLI145/a.xml \-\-file a.xml
+if ! euclid\-cli esm exists\-object \-b file\-delivery \-k USER123/a.xml > /dev/null; then
+    euclid\-cli esm upload\-file \-\-bucket file\-delivery \-\-key USER123/a.xml \-\-file a.xml
 fi
 .fi
 .RE
@@ -87,7 +87,7 @@ fi
 Tell the three answers apart:
 .RS
 .nf
-euclid\-cli esm exists\-object \-b file\-delivery \-k DLI145/a.xml > /dev/null
+euclid\-cli esm exists\-object \-b file\-delivery \-k USER123/a.xml > /dev/null
 case $? in
     0) echo "there" ;;
     1) echo "absent" ;;

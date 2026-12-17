@@ -118,7 +118,7 @@ namespace Euclid::CLI {
 
     int EmoCli::listMetrics(const std::vector<std::string> &args) const {
 
-        po::options_description desc("list metrics options");
+        po::options_description desc("list metrics options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only metrics whose name starts with this, e.g. system-")
                 ("hours", po::value<long>()->default_value(24), "only metrics with data in this many hours")
@@ -163,7 +163,7 @@ namespace Euclid::CLI {
 
     int EmoCli::createAlertRule(const std::vector<std::string> &args) const {
 
-        po::options_description desc("create alert rule options");
+        po::options_description desc("create alert rule options", kHelpLineLength);
         desc.add_options()("rule-id,r", po::value<std::string>()->required(), "the rule's name, unique in the account");
         addRuleOptions(desc);
         desc.add_options()("disabled", "store the rule without evaluating it yet");
@@ -200,7 +200,7 @@ namespace Euclid::CLI {
 
     int EmoCli::updateAlertRule(const std::vector<std::string> &args) const {
 
-        po::options_description desc("update alert rule options");
+        po::options_description desc("update alert rule options", kHelpLineLength);
         desc.add_options()("rule-id,r", po::value<std::string>()->required(), "the rule to change");
         addRuleOptions(desc);
         desc.add_options()
@@ -244,7 +244,7 @@ namespace Euclid::CLI {
 
     int EmoCli::deleteAlertRule(const std::vector<std::string> &args) const {
 
-        po::options_description desc("delete alert rule options");
+        po::options_description desc("delete alert rule options", kHelpLineLength);
         desc.add_options()("rule-id,r", po::value<std::string>()->required(), "the rule to delete");
 
         if (IsHelpRequest(args)) {
@@ -262,7 +262,7 @@ namespace Euclid::CLI {
 
     int EmoCli::listAlertRules(const std::vector<std::string> &args) const {
 
-        po::options_description desc("list alert rules options");
+        po::options_description desc("list alert rules options", kHelpLineLength);
         desc.add_options()("rule-id,r", po::value<std::string>(), "only this rule");
 
         if (IsHelpRequest(args)) {
@@ -278,7 +278,7 @@ namespace Euclid::CLI {
 
     int EmoCli::listAlerts(const std::vector<std::string> &args) const {
 
-        po::options_description desc("list alerts options");
+        po::options_description desc("list alerts options", kHelpLineLength);
         desc.add_options()
                 ("rule-id,r", po::value<std::string>(), "only this rule's series")
                 ("state,s", po::value<std::string>(), "only series in this state: OK, WARNING, CRITICAL or NO_DATA")
@@ -303,7 +303,7 @@ namespace Euclid::CLI {
 
     int EmoCli::listAlertHistory(const std::vector<std::string> &args) const {
 
-        po::options_description desc("list alert history options");
+        po::options_description desc("list alert history options", kHelpLineLength);
         desc.add_options()
                 ("rule-id,r", po::value<std::string>(), "only this rule's changes")
                 ("from", po::value<std::string>(), "from this time, ISO 8601")

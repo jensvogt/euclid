@@ -174,7 +174,7 @@ namespace Euclid::ESM {
 
             return Core::ContentTypeUtils::detect(prefix, key);
         }
-    }// namespace
+    } // namespace
 
     static AuthResult authenticate(const request<string_body> &req) {
         const auto auth = EsmServer::Authenticate(req);
@@ -289,9 +289,11 @@ namespace Euclid::ESM {
                 return {.error = "Bucket is encrypted under a key that has no key material, keyErn: " + bucket.encryptionKeyErn};
             }
             if (key->status != Database::Entity::EKM::KeyStatus::AVAILABLE) {
-                return {.error = "Bucket is encrypted under a key that is " + Database::Entity::EKM::KeyStatusToString(key->status) +
-                                 " and can no longer encrypt, keyErn: " + bucket.encryptionKeyErn +
-                                 " - point the bucket at another key with \"esm enable-encryption\""};
+                return {
+                    .error = "Bucket is encrypted under a key that is " + Database::Entity::EKM::KeyStatusToString(key->status) +
+                             " and can no longer encrypt, keyErn: " + bucket.encryptionKeyErn +
+                             " - point the bucket at another key with \"esm enable-encryption\""
+                };
             }
             return {.material = Core::CryptoUtils::Base64Decode(key->keyMaterial)};
         }
@@ -315,7 +317,7 @@ namespace Euclid::ESM {
             return {.material = Core::CryptoUtils::Base64Decode(key->keyMaterial)};
         }
 
-    }// namespace
+    } // namespace
 
     // Attributes travel as a header on put-object, because the body is the object's bytes and has
     // no room for anything else. The JSON is the same shape set-object-attributes takes, so a
@@ -378,7 +380,7 @@ namespace Euclid::ESM {
     // written costs a lifecycle rule an hour of accuracy, and refusing a read over it would be absurd.
     static void noteAccess(const Database::Entity::ESM::Object &object) {
         const auto granularity = std::chrono::seconds(
-                std::max<long>(0, Core::Configuration::instance().getOr<long>("euclid.modules.esm.last-access-granularity", 3600)));
+            std::max<long>(0, Core::Configuration::instance().getOr<long>("euclid.modules.esm.last-access-granularity", 3600)));
         const auto now = std::chrono::system_clock::now();
         if (!Database::Entity::ESM::AccessWorthRecording(object, now, granularity)) return;
         if (!Database::RepositoryFactory::instance().esmRepository()->recordObjectAccess(object.ern, now)) {
@@ -411,7 +413,7 @@ namespace Euclid::ESM {
         Core::DirUtils::RemoveFile(objectRoot(object), object.internalName, ec);
         if (ec)
             log_warning << "Could not remove object file, internalName: " << object.internalName << ", internalDir: " << object.internalDir
-                        << ", error: " << ec.message();
+                    << ", error: " << ec.message();
     }
 
     // Deletes the oldest non-current versions of a key beyond its bucket's maxVersions, file and
@@ -458,8 +460,10 @@ namespace Euclid::ESM {
         const auto &type = object.contentType;
         if (type.starts_with("image/") && type != "image/svg+xml" && type != "image/bmp" && type != "image/tiff") return false;
         if (type.starts_with("video/") || type.starts_with("audio/")) return false;
-        for (const auto *packed: {"application/zip", "application/gzip", "application/x-gzip", "application/x-bzip2", "application/x-xz",
-                                  "application/x-7z-compressed", "application/zstd", "application/pdf"}) {
+        for (const auto *packed: {
+                 "application/zip", "application/gzip", "application/x-gzip", "application/x-bzip2", "application/x-xz",
+                 "application/x-7z-compressed", "application/zstd", "application/pdf"
+             }) {
             if (type == packed) return false;
         }
         return true;
@@ -511,8 +515,8 @@ namespace Euclid::ESM {
         }
         removeObjectFile(object);
         log_info << "ESM object archived, bucket: " << object.bucketErn << ", key: " << object.key << ", archive: " << archived.archiveFile
-                 << ", offset: " << archived.archiveMember.offset << ", size: " << archived.archiveMember.size
-                 << ", stored: " << archived.archiveMember.compressedSize;
+                << ", offset: " << archived.archiveMember.offset << ", size: " << archived.archiveMember.size
+                << ", stored: " << archived.archiveMember.compressedSize;
         return true;
     }
 
@@ -601,18 +605,22 @@ namespace Euclid::ESM {
     }
 
     static boost::json::object lifecycleRuleToJson(const Database::Entity::ESM::LifecycleRule &rule) {
-        return {{"id", rule.id},
-                {"prefix", rule.prefix},
-                {"archiveAfterDays", static_cast<std::int64_t>(rule.archiveAfterDays)},
-                {"restoreDays", static_cast<std::int64_t>(rule.restoreDays)},
-                {"enabled", rule.enabled}};
+        return {
+            {"id", rule.id},
+            {"prefix", rule.prefix},
+            {"archiveAfterDays", static_cast<std::int64_t>(rule.archiveAfterDays)},
+            {"restoreDays", static_cast<std::int64_t>(rule.restoreDays)},
+            {"enabled", rule.enabled}
+        };
     }
 
     static boost::json::object lifecycleOfObject(const Database::Entity::ESM::Object &object) {
-        boost::json::object out{{"ern", object.ern},
-                                {"bucketErn", object.bucketErn},
-                                {"key", object.key},
-                                {"lifecycleState", Database::Entity::ESM::LifecycleStateToString(object.lifecycleState)}};
+        boost::json::object out{
+            {"ern", object.ern},
+            {"bucketErn", object.bucketErn},
+            {"key", object.key},
+            {"lifecycleState", Database::Entity::ESM::LifecycleStateToString(object.lifecycleState)}
+        };
         if (object.archivedAt) out["archivedAt"] = Core::DateTimeUtils::ToISO8601(*object.archivedAt);
         if (object.restoredAt) out["restoredAt"] = Core::DateTimeUtils::ToISO8601(*object.restoredAt);
         if (object.restoredUntil) out["restoredUntil"] = Core::DateTimeUtils::ToISO8601(*object.restoredUntil);
@@ -673,12 +681,13 @@ namespace Euclid::ESM {
                     if (rule == nullptr) continue;
 
                     const Database::Entity::ESM::LifecycleFacts facts{
-                            .state = object.lifecycleState,
-                            .archivable = Database::Entity::ESM::IsDownloadable(object.status) && !Database::Entity::ESM::IsDirectoryKey(object.key),
-                            .lastUsed = Database::Entity::ESM::LastUsed(object),
-                            .lastAccessed = object.lastAccessed,
-                            .restoredAt = object.restoredAt,
-                            .restoredUntil = object.restoredUntil};
+                        .state = object.lifecycleState,
+                        .archivable = Database::Entity::ESM::IsDownloadable(object.status) && !Database::Entity::ESM::IsDirectoryKey(object.key),
+                        .lastUsed = Database::Entity::ESM::LastUsed(object),
+                        .lastAccessed = object.lastAccessed,
+                        .restoredAt = object.restoredAt,
+                        .restoredUntil = object.restoredUntil
+                    };
                     if (!Database::Entity::ESM::ShouldArchive(facts, *rule, now)) continue;
 
                     if (std::string error; archiveObject(object, *bucketIt, error)) {
@@ -696,7 +705,7 @@ namespace Euclid::ESM {
         repo->setLifecycleCursor("", "");
         const auto reclaimed = reclaimArchives();
         log_info << "ESM lifecycle sweep finished a pass, buckets: " << buckets.size() << ", examined: " << examined << ", archived: " << archived
-                 << ", archives removed: " << reclaimed;
+                << ", archives removed: " << reclaimed;
         return archived;
     }
 
@@ -724,8 +733,8 @@ namespace Euclid::ESM {
         const auto accountId = !object.accountId.empty()
                                    ? object.accountId
                                    : bucket.has_value()
-                                   ? bucket->accountId
-                                   : std::string();
+                                         ? bucket->accountId
+                                         : std::string();
 
         // Bucket subscriptions are fed from here for the same reason: this is the one place that
         // sees every object event. Before, only the three paths that create an object notified
@@ -757,21 +766,22 @@ namespace Euclid::ESM {
                                   bucket.has_value() ? bucket->priority : std::string{}, resolved, heldBy);
 
         boost::json::object event{
-                {"ern", object.ern},
-                {"bucketErn", object.bucketErn},
-                {"bucketName", bucket.has_value() ? bucket->name : std::string()},
-                {"key", object.key},
-                {"prefix", prefix},
-                {"directory", Database::Entity::ESM::IsDirectoryKey(object.key)},
-                {"size", object.size},
-                {"contentType", object.contentType},
-                {"md5Sum", object.md5Sum},
-                {"owner", object.owner},
-                {"userId", userId},
-                {"accountId", accountId},
-                {"region", object.region},
-                {"namespace", object.nameSpace},
-                {"eventTime", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())}};
+            {"ern", object.ern},
+            {"bucketErn", object.bucketErn},
+            {"bucketName", bucket.has_value() ? bucket->name : std::string()},
+            {"key", object.key},
+            {"prefix", prefix},
+            {"directory", Database::Entity::ESM::IsDirectoryKey(object.key)},
+            {"size", object.size},
+            {"contentType", object.contentType},
+            {"md5Sum", object.md5Sum},
+            {"owner", object.owner},
+            {"userId", userId},
+            {"accountId", accountId},
+            {"region", object.region},
+            {"namespace", object.nameSpace},
+            {"eventTime", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())}
+        };
         // Which version the event is about, in a versioned bucket - without it a listener cannot
         // fetch the version the event describes once a later write has replaced it. Omitted where
         // there is none, so an unversioned bucket's events look exactly as they did before.
@@ -826,21 +836,21 @@ namespace Euclid::ESM {
             const auto accountId = !object.accountId.empty()
                                        ? object.accountId
                                        : bucket.has_value()
-                                       ? bucket->accountId
-                                       : std::string();
+                                             ? bucket->accountId
+                                             : std::string();
 
             // ── the bucket's own subscriptions ──────────────────────────────
             if (!subscriptions.empty()) {
                 boost::json::object notification = {
-                        {"eventType", eventType},
-                        {"bucketErn", object.bucketErn},
-                        {"key", object.key},
-                        {"ern", object.ern},
-                        {"size", object.size},
-                        {"contentType", object.contentType},
-                        {"md5Sum", object.md5Sum},
-                        {"attributes", attributes},
-                        {"systemAttributes", systemAttributes},
+                    {"eventType", eventType},
+                    {"bucketErn", object.bucketErn},
+                    {"key", object.key},
+                    {"ern", object.ern},
+                    {"size", object.size},
+                    {"contentType", object.contentType},
+                    {"md5Sum", object.md5Sum},
+                    {"attributes", attributes},
+                    {"systemAttributes", systemAttributes},
                 };
                 if (!object.versionId.empty()) notification["versionId"] = object.versionId;
                 const auto body = boost::json::serialize(notification);
@@ -854,15 +864,18 @@ namespace Euclid::ESM {
                     if (directory && !subscription.directories) continue;
 
                     const Database::EventBus::Delivery delivery{
-                            .targetErn = subscription.targetErn,
-                            .sourceErn = object.bucketErn,
-                            .messageId = Core::UuidUtils::CreateRandomUuid(),
-                            .heldBy = heldBy};
+                        .targetErn = subscription.targetErn,
+                        .sourceErn = object.bucketErn,
+                        .messageId = Core::UuidUtils::CreateRandomUuid(),
+                        .heldBy = heldBy
+                    };
                     // See the single-object path above for why this is the bucket's own figure
                     // rather than a resolved one.
-                    boost::json::object payloadObject{{"body", body},
-                                                      {"attributes", attributes},
-                                                      {"systemAttributes", systemAttributes}};
+                    boost::json::object payloadObject{
+                        {"body", body},
+                        {"attributes", attributes},
+                        {"systemAttributes", systemAttributes}
+                    };
                     if (bucket.has_value() && !bucket->priority.empty()) {
                         payloadObject["bucketPriority"] = bucket->priority;
                     }
@@ -875,21 +888,22 @@ namespace Euclid::ESM {
 
             // ── the event bus ───────────────────────────────────────────────
             boost::json::object event{
-                    {"ern", object.ern},
-                    {"bucketErn", object.bucketErn},
-                    {"bucketName", bucket.has_value() ? bucket->name : std::string()},
-                    {"key", object.key},
-                    {"prefix", prefix},
-                    {"directory", directory},
-                    {"size", object.size},
-                    {"contentType", object.contentType},
-                    {"md5Sum", object.md5Sum},
-                    {"owner", object.owner},
-                    {"userId", userId},
-                    {"accountId", accountId},
-                    {"region", object.region},
-                    {"namespace", object.nameSpace},
-                    {"eventTime", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())}};
+                {"ern", object.ern},
+                {"bucketErn", object.bucketErn},
+                {"bucketName", bucket.has_value() ? bucket->name : std::string()},
+                {"key", object.key},
+                {"prefix", prefix},
+                {"directory", directory},
+                {"size", object.size},
+                {"contentType", object.contentType},
+                {"md5Sum", object.md5Sum},
+                {"owner", object.owner},
+                {"userId", userId},
+                {"accountId", accountId},
+                {"region", object.region},
+                {"namespace", object.nameSpace},
+                {"eventTime", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())}
+            };
             if (!object.versionId.empty()) event["versionId"] = object.versionId;
             events.emplace_back(std::move(event), Database::EventBus::Delivery{.heldBy = heldBy});
         }
@@ -1010,7 +1024,7 @@ namespace Euclid::ESM {
             // and the honest thing is to stop and say so rather than spin.
             if (removed.size == 0 && removed.count == 0) {
                 log_warning << "ESM background removal made no progress on a page of " << objects.size()
-                            << ", stopping, ern: " << bucketErn << ", prefix: " << prefix;
+                        << ", stopping, ern: " << bucketErn << ", prefix: " << prefix;
                 break;
             }
         }
@@ -1117,8 +1131,8 @@ namespace Euclid::ESM {
             const auto &worker = Database::InstanceName();
             try {
                 log_info << "ESM background removal started, jobId: " << job.jobId << ", ern: " << job.bucketErn
-                         << ", prefix: " << job.prefix << (job.matchType.empty() ? "" : ", matchType: " + job.matchType)
-                         << (job.deleteBucket ? ", deleting the bucket afterwards" : "") << ", worker: " << worker;
+                        << ", prefix: " << job.prefix << (job.matchType.empty() ? "" : ", matchType: " + job.matchType)
+                        << (job.deleteBucket ? ", deleting the bucket afterwards" : "") << ", worker: " << worker;
 
                 const auto repo = Database::RepositoryFactory::instance().esmRepository();
 
@@ -1128,7 +1142,7 @@ namespace Euclid::ESM {
                 const auto matchType = Database::ParseMatchType(job.matchType);
                 if (!matchType.has_value()) {
                     log_error << "ESM background removal: unknown matchType, job left alone, jobId: " << job.jobId
-                              << ", matchType: " << job.matchType;
+                            << ", matchType: " << job.matchType;
                     return;
                 }
                 const auto bucket = repo->findBucketByErn(job.bucketErn);
@@ -1167,12 +1181,14 @@ namespace Euclid::ESM {
                 if (job.deleteBucket) {
                     repo->deleteBucketByErn(job.bucketErn);
                     Database::EventBus::instance().Publish(
-                            "esm.bucket.deleted",
-                            boost::json::value{{"ern", job.bucketErn},
-                                               {"name", bucket->name},
-                                               {"accountId", bucket->accountId},
-                                               {"region", bucket->region}},
-                            "esm");
+                        "esm.bucket.deleted",
+                        boost::json::value{
+                            {"ern", job.bucketErn},
+                            {"name", bucket->name},
+                            {"accountId", bucket->accountId},
+                            {"region", bucket->region}
+                        },
+                        "esm");
                 }
 
                 // Last, so that a worker stopped at any point before this leaves a job for somebody
@@ -1299,7 +1315,7 @@ namespace Euclid::ESM {
             const auto repo = Database::RepositoryFactory::instance().esmRepository();
             try {
                 log_info << "ESM bucket copy started, jobId: " << job.jobId << ", from: " << job.sourceErn << ", to: " << job.targetErn
-                         << ", after key: '" << job.lastKey << "', worker: " << worker;
+                        << ", after key: '" << job.lastKey << "', worker: " << worker;
 
                 std::string cursor = job.lastKey;
                 long copied = job.copiedObjects, linked = job.linkedObjects, skipped = job.skippedObjects;
@@ -1361,7 +1377,7 @@ namespace Euclid::ESM {
 
                 repo->finishCopyJob(job.jobId, "");
                 log_info << "ESM bucket copy finished, jobId: " << job.jobId << ", to: " << job.targetErn << ", objects: " << copied
-                         << ", hard-linked: " << linked << ", skipped: " << skipped;
+                        << ", hard-linked: " << linked << ", skipped: " << skipped;
 
             } catch (const std::exception &e) {
                 // Left claimed, so the sweep resumes it from the cursor once the claim goes stale -
@@ -1378,22 +1394,24 @@ namespace Euclid::ESM {
         const auto claimed = repo->claimCopyJob(Database::InstanceName(), std::chrono::seconds(PurgeClaimStaleSeconds()));
         if (!claimed.has_value()) return;
         log_info << "ESM resuming an abandoned bucket copy, jobId: " << claimed->jobId << ", after key: '" << claimed->lastKey
-                 << "', copied so far: " << claimed->copiedObjects;
+                << "', copied so far: " << claimed->copiedObjects;
         workCopyJob(*claimed);
     }
 
     static boost::json::object describeCopyJob(const Database::Entity::ESM::CopyJob &job) {
-        boost::json::object result{{"jobId", job.jobId},
-                                   {"sourceErn", job.sourceErn},
-                                   {"targetErn", job.targetErn},
-                                   {"state", job.finished.has_value() ? (job.error.empty() ? "FINISHED" : "FAILED") : "RUNNING"},
-                                   {"copiedObjects", job.copiedObjects},
-                                   {"copiedSize", job.copiedSize},
-                                   {"linkedObjects", job.linkedObjects},
-                                   {"skippedObjects", job.skippedObjects},
-                                   {"lastKey", job.lastKey},
-                                   {"started", Core::DateTimeUtils::ToISO8601(job.created)},
-                                   {"modified", Core::DateTimeUtils::ToISO8601(job.modified)}};
+        boost::json::object result{
+            {"jobId", job.jobId},
+            {"sourceErn", job.sourceErn},
+            {"targetErn", job.targetErn},
+            {"state", job.finished.has_value() ? (job.error.empty() ? "FINISHED" : "FAILED") : "RUNNING"},
+            {"copiedObjects", job.copiedObjects},
+            {"copiedSize", job.copiedSize},
+            {"linkedObjects", job.linkedObjects},
+            {"skippedObjects", job.skippedObjects},
+            {"lastKey", job.lastKey},
+            {"started", Core::DateTimeUtils::ToISO8601(job.created)},
+            {"modified", Core::DateTimeUtils::ToISO8601(job.modified)}
+        };
         if (job.finished.has_value()) result["finished"] = Core::DateTimeUtils::ToISO8601(*job.finished);
         if (!job.error.empty()) result["error"] = job.error;
         return result;
@@ -1454,9 +1472,9 @@ namespace Euclid::ESM {
         const auto created = repo->upsertBucket(target);
         log_info << "ESM bucket created as a copy, from: " << source->ern << ", ern: " << created.ern;
         Database::EventBus::instance().Publish(
-                "esm.bucket.modified",
-                boost::json::value{{"ern", created.ern}, {"name", created.name}, {"accountId", created.accountId}, {"region", created.region}},
-                "esm");
+            "esm.bucket.modified",
+            boost::json::value{{"ern", created.ern}, {"name", created.name}, {"accountId", created.accountId}, {"region", created.region}},
+            "esm");
 
         // Written down before the work starts, as a purge is - see removeBucketObjectsInBackground().
         Database::Entity::ESM::CopyJob job;
@@ -1471,11 +1489,13 @@ namespace Euclid::ESM {
         workCopyJob(stored);
 
         return EsmServer::JsonResponse(req, status::accepted,
-                                       boost::json::serialize(boost::json::object{{"name", created.name},
-                                                                                  {"ern", created.ern},
-                                                                                  {"jobId", stored.jobId},
-                                                                                  {"sourceObjects", source->objects},
-                                                                                  {"sourceSize", source->size}}));
+                                       boost::json::serialize(boost::json::object{
+                                           {"name", created.name},
+                                           {"ern", created.ern},
+                                           {"jobId", stored.jobId},
+                                           {"sourceObjects", source->objects},
+                                           {"sourceSize", source->size}
+                                       }));
     }
 
     // How a copy is getting on, or how it went - for a week after it finished.
@@ -1559,7 +1579,7 @@ namespace Euclid::ESM {
         std::thread([bucketErn, prefix, bucket, userId, matchType, work] {
             try {
                 log_info << "ESM background touch started, ern: " << bucketErn << ", prefix: " << prefix
-                         << (matchType == Database::MatchType::Regex ? " (regex)" : "");
+                        << (matchType == Database::MatchType::Regex ? " (regex)" : "");
                 const auto touched = touchBucketObjects(bucketErn, prefix, bucket, userId, matchType);
                 log_info << "ESM background touch finished, ern: " << bucketErn << ", objects: " << touched;
 
@@ -1587,7 +1607,7 @@ namespace Euclid::ESM {
                 // Adjusted in the database, for the same reason as the background removal above:
                 // time has passed and this thread is not the only writer.
                 Database::RepositoryFactory::instance().esmRepository()->adjustBucketCounters(
-                        bucketErn, -removed.size, -removed.count, -removed.directories);
+                    bucketErn, -removed.size, -removed.count, -removed.directories);
                 log_info << "ESM background delete finished, ern: " << bucketErn << ", count: " << removed.count << ", size: " << removed.size;
 
             } catch (const std::exception &e) {
@@ -1638,15 +1658,15 @@ namespace Euclid::ESM {
         if (subscriptions.empty()) return;
 
         boost::json::object notification = {
-                {"eventType", eventType},
-                {"bucketErn", bucketErn},
-                {"key", key},
-                {"ern", ern},
-                {"size", size},
-                {"contentType", contentType},
-                {"md5Sum", md5Sum},
-                {"attributes", attributes},
-                {"systemAttributes", systemAttributes},
+            {"eventType", eventType},
+            {"bucketErn", bucketErn},
+            {"key", key},
+            {"ern", ern},
+            {"size", size},
+            {"contentType", contentType},
+            {"md5Sum", md5Sum},
+            {"attributes", attributes},
+            {"systemAttributes", systemAttributes},
         };
         // See publishObjectEvent: only in a versioned bucket, so other events keep their shape.
         if (!versionId.empty()) notification["versionId"] = versionId;
@@ -1672,10 +1692,11 @@ namespace Euclid::ESM {
             // else. A consumer hands the body on unchanged, so anything of ours mixed into it
             // would end up in somebody's queue.
             const Database::EventBus::Delivery delivery{
-                    .targetErn = subscription.targetErn,
-                    .sourceErn = bucketErn,
-                    .messageId = Core::UuidUtils::CreateRandomUuid(),
-                    .heldBy = heldBy};
+                .targetErn = subscription.targetErn,
+                .sourceErn = bucketErn,
+                .messageId = Core::UuidUtils::CreateRandomUuid(),
+                .heldBy = heldBy
+            };
 
             // The object's attributes travel with the delivery, which is the whole point of them:
             // whatever put the object in the bucket knows things about it that the bucket cannot
@@ -1687,9 +1708,11 @@ namespace Euclid::ESM {
             // nothing to a bucket - see EqsServer::handleSubscriptionDelivery, which already reads
             // both and is the one place that has a queue to apply them to. Omitted entirely when
             // the bucket says nothing, so an event looks exactly as it did before.
-            boost::json::object payloadObject{{"body", body},
-                                              {"attributes", attributes},
-                                              {"systemAttributes", systemAttributes}};
+            boost::json::object payloadObject{
+                {"body", body},
+                {"attributes", attributes},
+                {"systemAttributes", systemAttributes}
+            };
             if (!bucketPriority.empty()) payloadObject["bucketPriority"] = bucketPriority;
             const boost::json::value payload = payloadObject;
 
@@ -1747,10 +1770,12 @@ namespace Euclid::ESM {
         // event that names no account for every subscriber of every account, so a bucket name
         // would otherwise be visible across a shared installation.
         Database::EventBus::instance().Publish(
-                "esm.bucket.modified",
-                boost::json::value{{"ern", saved.ern}, {"name", saved.name},
-                                   {"accountId", saved.accountId}, {"region", saved.region}},
-                "esm");
+            "esm.bucket.modified",
+            boost::json::value{
+                {"ern", saved.ern}, {"name", saved.name},
+                {"accountId", saved.accountId}, {"region", saved.region}
+            },
+            "esm");
 
         Dto::ESM::CreateBucketResponse response;
         applyMetadata(response, *auth.user);
@@ -1948,10 +1973,11 @@ namespace Euclid::ESM {
         }
 
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", object->ern},
-                                    {"bucketErn", object->bucketErn},
-                                    {"key", object->key},
-                                    {"size", static_cast<std::int64_t>(object->size)}}));
+                                {"ern", object->ern},
+                                {"bucketErn", object->bucketErn},
+                                {"key", object->key},
+                                {"size", static_cast<std::int64_t>(object->size)}
+                            }));
     }
 
     response<string_body> EsmServer::handleDeleteBucket(const request<string_body> &req) {
@@ -2007,10 +2033,11 @@ namespace Euclid::ESM {
         if (!request.ifEmpty && Core::GetBoolValue(jv, "async")) {
             const auto jobId = removeBucketObjectsInBackground(request.ern, "", auth.user->userId, true);
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
-                                        {"ern", request.ern},
-                                        {"async", true},
-                                        {"jobId", jobId},
-                                        {"objects", bucket.has_value() ? bucket->objects : 0}}));
+                                    {"ern", request.ern},
+                                    {"async", true},
+                                    {"jobId", jobId},
+                                    {"objects", bucket.has_value() ? bucket->objects : 0}
+                                }));
         }
 
         // The objects go with it. Nothing else ever would: an object is only ever reached through
@@ -2035,10 +2062,10 @@ namespace Euclid::ESM {
         // that matters is the one that arrives *during* this, and no check before it can see that.
         if (request.ifEmpty) {
             if (const auto arrived = repo->countObjects(request.ern, "", true); arrived > 0) {
-                auto restored = *bucket;// upsertBucket takes it by non-const reference
+                auto restored = *bucket; // upsertBucket takes it by non-const reference
                 std::ignore = repo->upsertBucket(restored);
                 log_warning << "ESM bucket delete undone, ern: " << request.ern
-                            << ", objects arrived while it was being deleted: " << arrived;
+                        << ", objects arrived while it was being deleted: " << arrived;
                 return ErrorResponse(req, status::conflict,
                                      "Bucket is not empty: " + std::to_string(arrived) +
                                      " object(s) arrived while it was being deleted.");
@@ -2046,12 +2073,14 @@ namespace Euclid::ESM {
         }
 
         Database::EventBus::instance().Publish(
-                "esm.bucket.deleted",
-                boost::json::value{{"ern", request.ern},
-                                   {"name", bucket.has_value() ? bucket->name : std::string()},
-                                   {"accountId", bucket.has_value() ? bucket->accountId : std::string()},
-                                   {"region", bucket.has_value() ? bucket->region : std::string()}},
-                "esm");
+            "esm.bucket.deleted",
+            boost::json::value{
+                {"ern", request.ern},
+                {"name", bucket.has_value() ? bucket->name : std::string()},
+                {"accountId", bucket.has_value() ? bucket->accountId : std::string()},
+                {"region", bucket.has_value() ? bucket->region : std::string()}
+            },
+            "esm");
 
         return JsonResponse(req, status::ok);
     }
@@ -2131,24 +2160,26 @@ namespace Euclid::ESM {
             touchBucketObjectsInBackground(bucketErn, prefix, bucket, auth.user->userId, matchType);
 
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
-                                        {"ern", bucketErn},
-                                        {"bucketName", bucket->name},
-                                        {"prefix", prefix},
-                                        {"matchType", matchTypeName},
-                                        {"async", true},
-                                        {"objects", pending}}));
-        }
-
-        const auto touched = touchBucketObjects(bucketErn, prefix, bucket, auth.user->userId, matchType);
-        log_info << "ESM TouchObject, bucket: " << bucket->name << ", prefix: " << prefix
-                 << (matchTypeName.empty() ? "" : ", matchType: " + matchTypeName) << ", objects: " << touched;
-
-        return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                     {"ern", bucketErn},
                                     {"bucketName", bucket->name},
                                     {"prefix", prefix},
                                     {"matchType", matchTypeName},
-                                    {"objects", touched}}));
+                                    {"async", true},
+                                    {"objects", pending}
+                                }));
+        }
+
+        const auto touched = touchBucketObjects(bucketErn, prefix, bucket, auth.user->userId, matchType);
+        log_info << "ESM TouchObject, bucket: " << bucket->name << ", prefix: " << prefix
+                << (matchTypeName.empty() ? "" : ", matchType: " + matchTypeName) << ", objects: " << touched;
+
+        return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
+                                {"ern", bucketErn},
+                                {"bucketName", bucket->name},
+                                {"prefix", prefix},
+                                {"matchType", matchTypeName},
+                                {"objects", touched}
+                            }));
     }
 
     // Marks a bucket as euclid's own plumbing, or stops doing so.
@@ -2192,9 +2223,10 @@ namespace Euclid::ESM {
         log_info << "ESM bucket internal flag set, bucket: " << stored.name << ", internal: " << internal;
 
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", stored.ern},
-                                    {"name", stored.name},
-                                    {"internal", stored.internal}}));
+                                {"ern", stored.ern},
+                                {"name", stored.name},
+                                {"internal", stored.internal}
+                            }));
     }
 
     response<string_body> EsmServer::handleSetBucketVersioning(const request<string_body> &req) {
@@ -2241,13 +2273,14 @@ namespace Euclid::ESM {
         const auto stored = repo->upsertBucket(*bucket);
 
         log_info << "ESM bucket versioning set, bucket: " << stored.name << ", versioning: " << stored.versioning
-                 << ", maxVersions: " << stored.maxVersions;
+                << ", maxVersions: " << stored.maxVersions;
 
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", stored.ern},
-                                    {"name", stored.name},
-                                    {"versioning", stored.versioning},
-                                    {"maxVersions", stored.maxVersions}}));
+                                {"ern", stored.ern},
+                                {"name", stored.name},
+                                {"versioning", stored.versioning},
+                                {"maxVersions", stored.maxVersions}
+                            }));
     }
 
     response<string_body> EsmServer::handleListObjectVersions(const request<string_body> &req) {
@@ -2280,8 +2313,9 @@ namespace Euclid::ESM {
         // a key whose current object was deleted with --version-id down to nothing has no row, and
         // nothing left to list either - but one that still has a current object names it here.
         const auto current = repo->findObjectByBucketAndKey(bucketErn, key);
-        const auto ern = current.has_value() ? current->ern
-                                             : Core::createEsmObjectErn(bucket->accountId, bucket->nameSpace, bucket->name + "/" + key);
+        const auto ern = current.has_value()
+                             ? current->ern
+                             : Core::createEsmObjectErn(bucket->accountId, bucket->nameSpace, bucket->name + "/" + key);
         const auto versions = repo->listObjectVersions(ern);
         if (!current.has_value() && versions.empty()) {
             return ErrorResponse(req, status::not_found, "Object not found, bucket: " + bucketErn + ", key: " + key);
@@ -2289,15 +2323,15 @@ namespace Euclid::ESM {
 
         const auto describe = [](const Database::Entity::ESM::Object &object, const bool latest) {
             return boost::json::object{
-                    {"versionId", object.versionId},
-                    {"latest", latest},
-                    {"size", object.size},
-                    {"md5Sum", object.md5Sum},
-                    {"contentType", object.contentType},
-                    {"status", Database::Entity::ESM::ObjectStatusToString(object.status)},
-                    {"lifecycleState", Database::Entity::ESM::LifecycleStateToString(object.lifecycleState)},
-                    {"owner", object.owner},
-                    {"modified", Core::DateTimeUtils::ToISO8601(object.modified)},
+                {"versionId", object.versionId},
+                {"latest", latest},
+                {"size", object.size},
+                {"md5Sum", object.md5Sum},
+                {"contentType", object.contentType},
+                {"status", Database::Entity::ESM::ObjectStatusToString(object.status)},
+                {"lifecycleState", Database::Entity::ESM::LifecycleStateToString(object.lifecycleState)},
+                {"owner", object.owner},
+                {"modified", Core::DateTimeUtils::ToISO8601(object.modified)},
             };
         };
 
@@ -2306,13 +2340,14 @@ namespace Euclid::ESM {
         for (const auto &version: versions) list.push_back(describe(version, false));
 
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"bucketErn", bucketErn},
-                                    {"key", key},
-                                    {"ern", ern},
-                                    {"versioning", bucket->versioning},
-                                    {"maxVersions", bucket->maxVersions},
-                                    {"versions", list},
-                                    {"total", static_cast<std::int64_t>(list.size())}}));
+                                {"bucketErn", bucketErn},
+                                {"key", key},
+                                {"ern", ern},
+                                {"versioning", bucket->versioning},
+                                {"maxVersions", bucket->maxVersions},
+                                {"versions", list},
+                                {"total", static_cast<std::int64_t>(list.size())}
+                            }));
     }
 
     response<string_body> EsmServer::handleSetBucketPriority(const request<string_body> &req) {
@@ -2353,16 +2388,17 @@ namespace Euclid::ESM {
         bucket->priority = priority.empty()
                                ? std::string{}
                                : Database::Entity::EQS::MessagePriorityToString(
-                                       *Database::Entity::EQS::TryMessagePriorityFromString(priority));
+                                   *Database::Entity::EQS::TryMessagePriorityFromString(priority));
         const auto stored = repo->upsertBucket(*bucket);
 
         log_info << "ESM bucket priority set, bucket: " << stored.name
-                 << ", priority: " << (stored.priority.empty() ? "(none)" : stored.priority);
+                << ", priority: " << (stored.priority.empty() ? "(none)" : stored.priority);
 
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", stored.ern},
-                                    {"name", stored.name},
-                                    {"priority", stored.priority}}));
+                                {"ern", stored.ern},
+                                {"name", stored.name},
+                                {"priority", stored.priority}
+                            }));
     }
 
     // Stops or starts a bucket's events - see Bucket::stopped.
@@ -2492,7 +2528,8 @@ namespace Euclid::ESM {
         boost::json::array out;
         for (const auto &rule: rules) out.push_back(lifecycleRuleToJson(rule));
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", bucket->ern}, {"name", bucket->name}, {"rules", out}}));
+                                {"ern", bucket->ern}, {"name", bucket->name}, {"rules", out}
+                            }));
     }
 
     response<string_body> EsmServer::handleGetBucketLifecycle(const request<string_body> &req) {
@@ -2519,7 +2556,8 @@ namespace Euclid::ESM {
         boost::json::array out;
         for (const auto &rule: bucket->lifecycleRules) out.push_back(lifecycleRuleToJson(rule));
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", bucket->ern}, {"name", bucket->name}, {"rules", out}}));
+                                {"ern", bucket->ern}, {"name", bucket->name}, {"rules", out}
+                            }));
     }
 
     // Archives or restores one object by hand - by ern, or by bucketErn and key. Archiving does
@@ -2646,7 +2684,7 @@ namespace Euclid::ESM {
         for (const auto &application: Database::RepositoryFactory::instance().eapRepository()->listAllApplications("")) {
             if (std::ranges::find(application.infrastructure, request.ern) != application.infrastructure.end()) {
                 return ErrorResponse(req, status::conflict, "Bucket is declared by application " + application.applicationId +
-                                                                    "'s euclid/ folder; rename it there and apply the application");
+                                                            "'s euclid/ folder; rename it there and apply the application");
             }
         }
 
@@ -2697,19 +2735,21 @@ namespace Euclid::ESM {
             // nothing left under the old name in ESM, so it is the references that need the hand:
             // said loudly, with what was done, rather than reported as a clean success.
             log_error << "ESM bucket renamed, but repointing the references to it failed, from: " << oldErn << ", to: " << newErn
-                      << ", applications: " << applications << ", grants: " << grants << ", routes: " << routes << ", error: " << e.what();
+                    << ", applications: " << applications << ", grants: " << grants << ", routes: " << routes << ", error: " << e.what();
             return ErrorResponse(req, status::internal_server_error,
                                  "Bucket renamed to " + request.newName + ", but updating the applications, grants and routes that name it failed: " + e.what());
         }
 
         log_info << "ESM bucket renamed, from: " << oldName << ", to: " << request.newName << ", objects: " << objects << ", subscriptions: " << subscriptions
-                 << ", applications: " << applications << ", grants: " << grants << ", routes: " << routes;
+                << ", applications: " << applications << ", grants: " << grants << ", routes: " << routes;
 
         Database::EventBus::instance().Publish(
-                "esm.bucket.modified",
-                boost::json::value{{"ern", stored->ern}, {"name", stored->name}, {"previousErn", oldErn},
-                                   {"previousName", oldName}, {"accountId", stored->accountId}, {"region", stored->region}},
-                "esm");
+            "esm.bucket.modified",
+            boost::json::value{
+                {"ern", stored->ern}, {"name", stored->name}, {"previousErn", oldErn},
+                {"previousName", oldName}, {"accountId", stored->accountId}, {"region", stored->region}
+            },
+            "esm");
 
         Dto::ESM::RenameBucketResponse response;
         applyMetadata(response, *auth.user);
@@ -3018,11 +3058,11 @@ namespace Euclid::ESM {
         // there before the upload started - and the difference is exactly what decides whether it
         // publishes a created or an updated event.
         const boost::json::value meta = {
-                {"bucketErn", request.bucketErn},
-                {"key", request.key},
-                {"owner", auth.user->userId},
-                {"replaces", existing.has_value()},
-                {"created", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())},
+            {"bucketErn", request.bucketErn},
+            {"key", request.key},
+            {"owner", auth.user->userId},
+            {"replaces", existing.has_value()},
+            {"created", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())},
         };
         std::ofstream metaFile(uploadDir / kUploadMetaFile);
         metaFile << boost::json::serialize(meta);
@@ -3182,7 +3222,7 @@ namespace Euclid::ESM {
         {
             const auto object = repo->findObjectByBucketAndKey(bucketErn, key);
             if (Database::Entity::ESM::RemoveObjectOnAbandonedUpload(
-                    replaces, object.transform([](const auto &found) { return found.status; }))) {
+                replaces, object.transform([](const auto &found) { return found.status; }))) {
                 repo->deleteObjectByErn(object->ern);
                 objectRemoved = true;
             }
@@ -3203,11 +3243,11 @@ namespace Euclid::ESM {
             // than saying it worked: a caller who retried would get a 404 and be none the wiser
             // about the directory that is actually still there.
             log_error << "ESM could not remove upload storage, id: " << request.uploadId
-                      << ", path: " << uploadDir.string() << ", error: " << removeError.message();
+                    << ", path: " << uploadDir.string() << ", error: " << removeError.message();
         }
 
         log_info << "ESM upload aborted, id: " << request.uploadId << ", key: " << key
-                 << ", parts: " << parts << ", object removed: " << (objectRemoved ? "yes" : "no");
+                << ", parts: " << parts << ", object removed: " << (objectRemoved ? "yes" : "no");
 
         // No counter adjustment: an upload that never completed was never counted. Only
         // complete-upload and put-object call adjustBucketCounters(), and neither ran.
@@ -3348,228 +3388,230 @@ namespace Euclid::ESM {
         // detached thread's entry function calls std::terminate() and takes down the entire
         // process, unlike an exception in a normal request handler which route()/Dispatch() would
         // otherwise catch.
-        std::thread([repo, uploadDir, parts, storageDir = *storageDir, internalName, ern, bucketErn, bucket, key, owner, region, accountId, ns, existingObject, replaces, attributes = *attributes, systemAttributes = *systemAttributes, encryptionKeyErn = bucket->encryptionKeyErn, keyMaterial = writeKey.material, uploadId = request.uploadId] {
+        std::thread(
+            [repo, uploadDir, parts, storageDir = *storageDir, internalName, ern, bucketErn, bucket, key, owner, region, accountId, ns, existingObject, replaces, attributes = *attributes, systemAttributes = *systemAttributes, encryptionKeyErn = bucket->
+                encryptionKeyErn, keyMaterial = writeKey.material, uploadId = request.uploadId] {
 
-            // Declared out here so the handlers below can discard a half-written file: it is
-            // assigned as soon as the storage directory is known to exist, and an empty path means
-            // nothing was created yet.
-            std::filesystem::path destPath;
-            try {
-                std::error_code ec;
+                // Declared out here so the handlers below can discard a half-written file: it is
+                // assigned as soon as the storage directory is known to exist, and an empty path means
+                // nothing was created yet.
+                std::filesystem::path destPath;
+                try {
+                    std::error_code ec;
 
-                // Fanned out over two levels of its own name rather than written straight into the
-                // storage directory - see Core::DirUtils. NextStorageDir() created the directory.
-                destPath = Core::DirUtils::CreateFilePath(storageDir.root, internalName);
+                    // Fanned out over two levels of its own name rather than written straight into the
+                    // storage directory - see Core::DirUtils. NextStorageDir() created the directory.
+                    destPath = Core::DirUtils::CreateFilePath(storageDir.root, internalName);
 
-                std::size_t assembledSize = 0;
-                std::string md5Sum;
-                std::string contentType;
+                    std::size_t assembledSize = 0;
+                    std::string md5Sum;
+                    std::string contentType;
 
-                if (keyMaterial.empty()) {
-                    {
-                        std::ofstream dest(destPath, std::ios::binary | std::ios::trunc);
-                        if (!dest.is_open()) {
-                            // With the reason, because there is no telling these apart afterwards
-                            // and they call for entirely different things: a full disk, a
-                            // directory the object storage has outgrown, a permission that changed
-                            // under the module, or no file descriptors left.
-                            log_error << "Could not write object, upload id: " << uploadId << ", path: " << destPath.string()
-                                      << ", error: " << std::strerror(errno);
-                            return;
-                        }
-
-                        // Copied explicitly rather than with "dest << part.rdbuf()", which reports
-                        // nothing and loses data twice over: inserting a streambuf that yields no
-                        // characters sets failbit, so a single empty part silently discarded every
-                        // part after it, and a write that failed halfway through was never noticed
-                        // at all - the size recorded below came from stat'ing the parts rather
-                        // than from what reached the disk. Either way the object was marked
-                        // COMPLETED with contents that were not what had been uploaded, which is
-                        // the one outcome a storage module must not produce.
-                        std::string buffer(kAssemblyBufferSize, '\0');
-                        for (const auto &partPath: parts) {
-                            std::ifstream part(partPath, std::ios::binary);
-                            if (!part.is_open()) {
-                                log_error << "Could not read upload part, upload id: " << uploadId << ", part: " << partPath.string()
-                                          << ", error: " << std::strerror(errno);
-                                discardPartialObject(destPath);
+                    if (keyMaterial.empty()) {
+                        {
+                            std::ofstream dest(destPath, std::ios::binary | std::ios::trunc);
+                            if (!dest.is_open()) {
+                                // With the reason, because there is no telling these apart afterwards
+                                // and they call for entirely different things: a full disk, a
+                                // directory the object storage has outgrown, a permission that changed
+                                // under the module, or no file descriptors left.
+                                log_error << "Could not write object, upload id: " << uploadId << ", path: " << destPath.string()
+                                        << ", error: " << std::strerror(errno);
                                 return;
                             }
-                            while (part.read(buffer.data(), static_cast<std::streamsize>(buffer.size())) || part.gcount() > 0) {
-                                if (!dest.write(buffer.data(), part.gcount())) {
-                                    log_error << "Could not write object, upload id: " << uploadId << ", path: " << destPath.string()
-                                              << ", written: " << assembledSize << ", error: " << std::strerror(errno);
+
+                            // Copied explicitly rather than with "dest << part.rdbuf()", which reports
+                            // nothing and loses data twice over: inserting a streambuf that yields no
+                            // characters sets failbit, so a single empty part silently discarded every
+                            // part after it, and a write that failed halfway through was never noticed
+                            // at all - the size recorded below came from stat'ing the parts rather
+                            // than from what reached the disk. Either way the object was marked
+                            // COMPLETED with contents that were not what had been uploaded, which is
+                            // the one outcome a storage module must not produce.
+                            std::string buffer(kAssemblyBufferSize, '\0');
+                            for (const auto &partPath: parts) {
+                                std::ifstream part(partPath, std::ios::binary);
+                                if (!part.is_open()) {
+                                    log_error << "Could not read upload part, upload id: " << uploadId << ", part: " << partPath.string()
+                                            << ", error: " << std::strerror(errno);
                                     discardPartialObject(destPath);
                                     return;
                                 }
-                                assembledSize += static_cast<std::size_t>(part.gcount());
+                                while (part.read(buffer.data(), static_cast<std::streamsize>(buffer.size())) || part.gcount() > 0) {
+                                    if (!dest.write(buffer.data(), part.gcount())) {
+                                        log_error << "Could not write object, upload id: " << uploadId << ", path: " << destPath.string()
+                                                << ", written: " << assembledSize << ", error: " << std::strerror(errno);
+                                        discardPartialObject(destPath);
+                                        return;
+                                    }
+                                    assembledSize += static_cast<std::size_t>(part.gcount());
+                                }
+                            }
+
+                            // Closed explicitly and checked, rather than left to the destructor: a
+                            // write only fails when the last buffer is handed to the kernel often
+                            // enough - a full disk is exactly that case - and a destructor has nowhere
+                            // to report it.
+                            dest.close();
+                            if (!dest.good()) {
+                                log_error << "Could not write object, upload id: " << uploadId << ", path: " << destPath.string()
+                                        << ", error: " << std::strerror(errno);
+                                discardPartialObject(destPath);
+                                return;
                             }
                         }
 
-                        // Closed explicitly and checked, rather than left to the destructor: a
-                        // write only fails when the last buffer is handed to the kernel often
-                        // enough - a full disk is exactly that case - and a destructor has nowhere
-                        // to report it.
-                        dest.close();
-                        if (!dest.good()) {
-                            log_error << "Could not write object, upload id: " << uploadId << ", path: " << destPath.string()
-                                      << ", error: " << std::strerror(errno);
-                            discardPartialObject(destPath);
-                            return;
-                        }
-                    }
+                        // Post-processing: MD5 the assembled file and sniff its content type from its
+                        // first bytes before marking the object COMPLETED.
+                        md5Sum = Core::CryptoUtils::md5SumFile(destPath.string());
+                        contentType = contentTypeForFile(destPath, key);
 
-                    // Post-processing: MD5 the assembled file and sniff its content type from its
-                    // first bytes before marking the object COMPLETED.
-                    md5Sum = Core::CryptoUtils::md5SumFile(destPath.string());
-                    contentType = contentTypeForFile(destPath, key);
+                    } else {
+                        // The same assembly, except that the assembled object is encrypted as it is
+                        // written - so it is never on disk in the clear, not even for the moment it
+                        // would take to encrypt a finished plaintext file afterwards. That rules out
+                        // reading the result back to hash and sniff it, since what is there is
+                        // ciphertext; both are taken from the plaintext as it streams past instead,
+                        // which is also one pass over the parts rather than three.
+                        Core::ObjectEncryptor encryptor(keyMaterial, destPath);
+                        Core::Md5Digest digest;
+                        std::string sniff;
 
-                } else {
-                    // The same assembly, except that the assembled object is encrypted as it is
-                    // written - so it is never on disk in the clear, not even for the moment it
-                    // would take to encrypt a finished plaintext file afterwards. That rules out
-                    // reading the result back to hash and sniff it, since what is there is
-                    // ciphertext; both are taken from the plaintext as it streams past instead,
-                    // which is also one pass over the parts rather than three.
-                    Core::ObjectEncryptor encryptor(keyMaterial, destPath);
-                    Core::Md5Digest digest;
-                    std::string sniff;
-
-                    std::string buffer(kAssemblyBufferSize, '\0');
-                    for (const auto &partPath: parts) {
-                        std::ifstream part(partPath, std::ios::binary);
-                        while (part.read(buffer.data(), static_cast<std::streamsize>(buffer.size())) || part.gcount() > 0) {
-                            const std::string_view chunk(buffer.data(), static_cast<std::size_t>(part.gcount()));
-                            encryptor.write(chunk);
-                            digest.update(chunk);
-                            if (sniff.size() < kContentTypeSniffBytes) {
-                                sniff.append(chunk.substr(0, kContentTypeSniffBytes - sniff.size()));
+                        std::string buffer(kAssemblyBufferSize, '\0');
+                        for (const auto &partPath: parts) {
+                            std::ifstream part(partPath, std::ios::binary);
+                            while (part.read(buffer.data(), static_cast<std::streamsize>(buffer.size())) || part.gcount() > 0) {
+                                const std::string_view chunk(buffer.data(), static_cast<std::size_t>(part.gcount()));
+                                encryptor.write(chunk);
+                                digest.update(chunk);
+                                if (sniff.size() < kContentTypeSniffBytes) {
+                                    sniff.append(chunk.substr(0, kContentTypeSniffBytes - sniff.size()));
+                                }
                             }
                         }
+
+                        assembledSize = static_cast<std::size_t>(encryptor.finish());
+                        md5Sum = digest.hex();
+                        contentType = contentTypeForBuffer(sniff, key);
                     }
 
-                    assembledSize = static_cast<std::size_t>(encryptor.finish());
-                    md5Sum = digest.hex();
-                    contentType = contentTypeForBuffer(sniff, key);
-                }
+                    // Decided now that the MD5 is known. The bytes the key already holds are not stored a
+                    // second time: the assembled file goes, the upload's scratch storage with it, and the
+                    // current object is put back the way it was before complete-upload marked it
+                    // UPLOADED - what a client polling for COMPLETED is waiting to see.
+                    const auto outcome = Database::Entity::ESM::DecideUploadOutcome(bucket.has_value() && bucket->versioning, existingObject, md5Sum);
+                    if (outcome == Database::Entity::ESM::UploadOutcome::UNCHANGED) {
+                        discardPartialObject(destPath);
+                        std::filesystem::remove_all(uploadDir, ec);
+                        if (ec)
+                            log_warning << "Could not remove upload storage, path: " << uploadDir.string() << ", error: " << ec.message();
+                        if (auto current = repo->findObjectByBucketAndKey(bucketErn, key);
+                            current.has_value() && current->internalName == existingObject->internalName) {
+                            current->status = existingObject->status;
+                            repo->upsertObject(*current);
+                        }
+                        log_info << "Completed upload unchanged, id: " << uploadId << ", key: " << key << ", md5Sum: " << md5Sum;
+                        return;
+                    }
 
-                // Decided now that the MD5 is known. The bytes the key already holds are not stored a
-                // second time: the assembled file goes, the upload's scratch storage with it, and the
-                // current object is put back the way it was before complete-upload marked it
-                // UPLOADED - what a client polling for COMPLETED is waiting to see.
-                const auto outcome = Database::Entity::ESM::DecideUploadOutcome(bucket.has_value() && bucket->versioning, existingObject, md5Sum);
-                if (outcome == Database::Entity::ESM::UploadOutcome::UNCHANGED) {
-                    discardPartialObject(destPath);
+                    // On disk before the parts go and before the row says COMPLETED: after this the parts
+                    // are the only other copy, and after the row nothing would ever look again.
+                    if (!persistObjectFile(destPath, "upload id: " + uploadId)) {
+                        discardPartialObject(destPath);
+                        return;
+                    }
+
+                    // The object being replaced, kept before the row naming its file is overwritten. The
+                    // snapshot is the one taken before complete-upload marked it UPLOADED, so the version
+                    // is kept as what it was: COMPLETED. Before the parts go, so a failure here leaves
+                    // the upload where a retry can find it.
+                    if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) {
+                        repo->insertObjectVersion(Database::Entity::ESM::SupersededVersion(*existingObject));
+                    }
+
                     std::filesystem::remove_all(uploadDir, ec);
                     if (ec)
                         log_warning << "Could not remove upload storage, path: " << uploadDir.string() << ", error: " << ec.message();
-                    if (auto current = repo->findObjectByBucketAndKey(bucketErn, key);
-                        current.has_value() && current->internalName == existingObject->internalName) {
-                        current->status = existingObject->status;
-                        repo->upsertObject(*current);
+
+                    Database::Entity::ESM::Object object;
+                    if (existingObject) object.oid = existingObject->oid;
+                    object.bucketErn = bucketErn;
+                    object.key = key;
+                    object.internalName = internalName;
+                    object.internalDir = storageDir.internalDir;
+                    object.ern = ern;
+                    object.owner = owner;
+                    object.region = region;
+                    object.accountId = accountId;
+                    object.nameSpace = ns;
+                    object.size = static_cast<long>(assembledSize);
+                    object.status = Database::Entity::ESM::ObjectStatus::COMPLETED;
+                    object.contentType = contentType;
+                    object.md5Sum = md5Sum;
+                    object.encryptionKeyErn = encryptionKeyErn;
+                    if (bucket.has_value() && bucket->versioning) object.versionId = Database::Entity::ESM::NewVersionId();
+
+                    // Merged onto whatever the row carries now, rather than assigned over it. This
+                    // pass runs in the background after complete-upload has already answered, so a
+                    // client that adds an attribute the moment its upload returns writes it to a row
+                    // this would otherwise replace - the attribute is accepted, stored, and then
+                    // silently lost. Re-reading here is the same reason the bucket is re-fetched
+                    // below: the snapshot taken before assembly may be stale by now. The upload's own
+                    // attributes still win on a conflict, since they are what this upload was told to
+                    // store.
+                    if (const auto current = repo->findObjectByBucketAndKey(bucketErn, key); current.has_value()) {
+                        object.attributes = current->attributes;
+                        object.systemAttributes = current->systemAttributes;
                     }
-                    log_info << "Completed upload unchanged, id: " << uploadId << ", key: " << key << ", md5Sum: " << md5Sum;
-                    return;
-                }
+                    for (const auto &[name, value]: attributes) {
+                        object.attributes[name] = value;
+                    }
+                    for (const auto &[name, value]: systemAttributes) {
+                        object.systemAttributes[name] = value;
+                    }
+                    // Set when the upload is complete, not when it began: until now there was nothing
+                    // anybody could use.
+                    object.lastAccessed = std::chrono::system_clock::now();
+                    repo->upsertObject(object);
+                    // New bytes are online whatever the key's old ones were - see clearObjectLifecycle().
+                    std::ignore = repo->clearObjectLifecycle(object);
 
-                // On disk before the parts go and before the row says COMPLETED: after this the parts
-                // are the only other copy, and after the row nothing would ever look again.
-                if (!persistObjectFile(destPath, "upload id: " + uploadId)) {
+                    // No snapshot to go stale: post-processing can take a while for a large file, and
+                    // the counters are moved by this object's own contribution rather than written
+                    // from a figure read before any of it happened.
+                    //
+                    // New keys only, and the delta against what was there - a multipart re-upload
+                    // replaces an object rather than adding one, and this is the path a 12 GB file
+                    // takes, so counting it twice was worth two of it.
+                    const bool isDirectory = Database::Entity::ESM::IsDirectoryKey(key);
+                    const long previousSize = existingObject ? existingObject->size : 0;
+                    repo->adjustBucketCounters(bucketErn, object.size - previousSize,
+                                               isDirectory || existingObject ? 0 : 1,
+                                               isDirectory && !existingObject ? 1 : 0);
+
+                    // A re-upload to the same key replaces the DB row above; drop the now-unreferenced old
+                    // file - unless it was kept as a version, whose row still names it.
+                    if (outcome == Database::Entity::ESM::UploadOutcome::REPLACE && existingObject && !existingObject->internalName.empty() &&
+                        existingObject->internalName != internalName) {
+                        removeObjectFile(*existingObject);
+                    }
+                    if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) pruneVersions(bucket, ern);
+
+                    log_info << "Completed upload, id: " << uploadId << ", key: " << key << ", internalName: " << internalName << ", size: " << assembledSize;
+
+                    // Published here, at the end of the background pass, rather than when the handler
+                    // accepted the upload: until the file is assembled and hashed the object exists
+                    // only as an UPLOADED row, and a listener that fetched it then would get an
+                    // incomplete object.
+                    publishObjectEvent(replaces ? kObjectUpdated : kObjectCreated, object, bucket, owner);
+                } catch (const std::exception &e) {
+                    log_error << "Post-processing failed, upload id: " << uploadId << ", error: " << e.what();
                     discardPartialObject(destPath);
-                    return;
+                } catch (...) {
+                    log_error << "Post-processing failed, upload id: " << uploadId << ", unknown error";
+                    discardPartialObject(destPath);
                 }
-
-                // The object being replaced, kept before the row naming its file is overwritten. The
-                // snapshot is the one taken before complete-upload marked it UPLOADED, so the version
-                // is kept as what it was: COMPLETED. Before the parts go, so a failure here leaves
-                // the upload where a retry can find it.
-                if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) {
-                    repo->insertObjectVersion(Database::Entity::ESM::SupersededVersion(*existingObject));
-                }
-
-                std::filesystem::remove_all(uploadDir, ec);
-                if (ec)
-                    log_warning << "Could not remove upload storage, path: " << uploadDir.string() << ", error: " << ec.message();
-
-                Database::Entity::ESM::Object object;
-                if (existingObject) object.oid = existingObject->oid;
-                object.bucketErn = bucketErn;
-                object.key = key;
-                object.internalName = internalName;
-                object.internalDir = storageDir.internalDir;
-                object.ern = ern;
-                object.owner = owner;
-                object.region = region;
-                object.accountId = accountId;
-                object.nameSpace = ns;
-                object.size = static_cast<long>(assembledSize);
-                object.status = Database::Entity::ESM::ObjectStatus::COMPLETED;
-                object.contentType = contentType;
-                object.md5Sum = md5Sum;
-                object.encryptionKeyErn = encryptionKeyErn;
-                if (bucket.has_value() && bucket->versioning) object.versionId = Database::Entity::ESM::NewVersionId();
-
-                // Merged onto whatever the row carries now, rather than assigned over it. This
-                // pass runs in the background after complete-upload has already answered, so a
-                // client that adds an attribute the moment its upload returns writes it to a row
-                // this would otherwise replace - the attribute is accepted, stored, and then
-                // silently lost. Re-reading here is the same reason the bucket is re-fetched
-                // below: the snapshot taken before assembly may be stale by now. The upload's own
-                // attributes still win on a conflict, since they are what this upload was told to
-                // store.
-                if (const auto current = repo->findObjectByBucketAndKey(bucketErn, key); current.has_value()) {
-                    object.attributes = current->attributes;
-                    object.systemAttributes = current->systemAttributes;
-                }
-                for (const auto &[name, value]: attributes) {
-                    object.attributes[name] = value;
-                }
-                for (const auto &[name, value]: systemAttributes) {
-                    object.systemAttributes[name] = value;
-                }
-                // Set when the upload is complete, not when it began: until now there was nothing
-                // anybody could use.
-                object.lastAccessed = std::chrono::system_clock::now();
-                repo->upsertObject(object);
-                // New bytes are online whatever the key's old ones were - see clearObjectLifecycle().
-                std::ignore = repo->clearObjectLifecycle(object);
-
-                // No snapshot to go stale: post-processing can take a while for a large file, and
-                // the counters are moved by this object's own contribution rather than written
-                // from a figure read before any of it happened.
-                //
-                // New keys only, and the delta against what was there - a multipart re-upload
-                // replaces an object rather than adding one, and this is the path a 12 GB file
-                // takes, so counting it twice was worth two of it.
-                const bool isDirectory = Database::Entity::ESM::IsDirectoryKey(key);
-                const long previousSize = existingObject ? existingObject->size : 0;
-                repo->adjustBucketCounters(bucketErn, object.size - previousSize,
-                                           isDirectory || existingObject ? 0 : 1,
-                                           isDirectory && !existingObject ? 1 : 0);
-
-                // A re-upload to the same key replaces the DB row above; drop the now-unreferenced old
-                // file - unless it was kept as a version, whose row still names it.
-                if (outcome == Database::Entity::ESM::UploadOutcome::REPLACE && existingObject && !existingObject->internalName.empty() &&
-                    existingObject->internalName != internalName) {
-                    removeObjectFile(*existingObject);
-                }
-                if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) pruneVersions(bucket, ern);
-
-                log_info << "Completed upload, id: " << uploadId << ", key: " << key << ", internalName: " << internalName << ", size: " << assembledSize;
-
-                // Published here, at the end of the background pass, rather than when the handler
-                // accepted the upload: until the file is assembled and hashed the object exists
-                // only as an UPLOADED row, and a listener that fetched it then would get an
-                // incomplete object.
-                publishObjectEvent(replaces ? kObjectUpdated : kObjectCreated, object, bucket, owner);
-            } catch (const std::exception &e) {
-                log_error << "Post-processing failed, upload id: " << uploadId << ", error: " << e.what();
-                discardPartialObject(destPath);
-            } catch (...) {
-                log_error << "Post-processing failed, upload id: " << uploadId << ", unknown error";
-                discardPartialObject(destPath);
-            }
-        }).detach();
+            }).detach();
 
         log_info << "Accepted upload, id: " << request.uploadId << ", key: " << key << ", size: " << totalSize << " - post-processing in background";
 
@@ -3650,7 +3692,7 @@ namespace Euclid::ESM {
         const auto object = findObjectOrVersion(bucketErn, key, versionId);
         if (!object.has_value()) {
             return ErrorResponse(req, status::not_found, "Object not found, bucket: " + bucketErn + ", key: " + key +
-                                                                 (versionId.empty() ? "" : ", versionId: " + versionId));
+                                                         (versionId.empty() ? "" : ", versionId: " + versionId));
         }
         if (!Database::Entity::ESM::IsDownloadable(object->status)) {
             return ErrorResponse(req, status::conflict, "Object is not available for download, status: " + Database::Entity::ESM::ObjectStatusToString(object->status));
@@ -3677,7 +3719,7 @@ namespace Euclid::ESM {
                 std::ifstream in(path, std::ios::binary);
                 if (!in.is_open()) {
                     log_error << "ESM could not open object file, bucket: " << bucketErn << ", key: " << key
-                              << ", path: " << path.string() << ", error: " << std::strerror(errno);
+                            << ", path: " << path.string() << ", error: " << std::strerror(errno);
                     return ErrorResponse(req, status::internal_server_error, "Could not open object file for download, bucket: " + bucketErn + ", key: " + key);
                 }
                 std::ostringstream buffer;
@@ -3689,10 +3731,10 @@ namespace Euclid::ESM {
                 // the object. An encrypted object needs no such check; its frames are counted.
                 if (static_cast<long>(data.size()) != object->size) {
                     log_error << "ESM object file does not match its record, bucket: " << bucketErn << ", key: " << key
-                              << ", path: " << path.string() << ", file: " << data.size() << " bytes, recorded: " << object->size;
+                            << ", path: " << path.string() << ", file: " << data.size() << " bytes, recorded: " << object->size;
                     return ErrorResponse(req, status::internal_server_error,
                                          "Object data on disk is incomplete (" + std::to_string(data.size()) + " of " + std::to_string(object->size) +
-                                                 " bytes), bucket: " + bucketErn + ", key: " + key);
+                                         " bytes), bucket: " + bucketErn + ", key: " + key);
                 }
             } else {
                 data = Core::ObjectCipher::DecryptWholeFile(readKey.material, path);
@@ -3723,7 +3765,7 @@ namespace Euclid::ESM {
     // whose bucket they may no longer read. Every create-download has recorded its owner, so a
     // download without one is refused rather than served to anybody; its client can start again.
     static std::optional<response<string_body> > refuseForeignDownload(const request<string_body> &req, const AuthResult &auth,
-                                                                     const boost::json::value &meta, const std::string &downloadId) {
+                                                                       const boost::json::value &meta, const std::string &downloadId) {
         const auto *owner = meta.is_object() ? meta.as_object().if_contains("owner") : nullptr;
         if (owner == nullptr || !owner->is_string() || std::string(owner->as_string()) != auth.user->userId) {
             log_warning << "ESM download refused, not the caller's, id: " << downloadId << ", userId: " << auth.user->userId;
@@ -3765,7 +3807,7 @@ namespace Euclid::ESM {
         const auto object = findObjectOrVersion(request.bucketErn, request.key, request.versionId);
         if (!object.has_value()) {
             return ErrorResponse(req, status::not_found, "Object not found, bucket: " + request.bucketErn + ", key: " + request.key +
-                                                                 (request.versionId.empty() ? "" : ", versionId: " + request.versionId));
+                                                         (request.versionId.empty() ? "" : ", versionId: " + request.versionId));
         }
         if (!Database::Entity::ESM::IsDownloadable(object->status)) {
             return ErrorResponse(req, status::conflict, "Object is not available for download, status: " + Database::Entity::ESM::ObjectStatusToString(object->status));
@@ -3793,14 +3835,14 @@ namespace Euclid::ESM {
         // was written under. "size" is the object's plaintext length either way, so the part
         // offsets download-part computes from it mean the same thing for both.
         const boost::json::value meta = {
-                {"bucketErn", object->bucketErn},
-                {"key", object->key},
-                {"internalName", object->internalName},
-                {"internalDir", object->internalDir},
-                {"encryptionKeyErn", object->encryptionKeyErn},
-                {"size", object->size},
-                {"owner", auth.user->userId},
-                {"created", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())},
+            {"bucketErn", object->bucketErn},
+            {"key", object->key},
+            {"internalName", object->internalName},
+            {"internalDir", object->internalDir},
+            {"encryptionKeyErn", object->encryptionKeyErn},
+            {"size", object->size},
+            {"owner", auth.user->userId},
+            {"created", Core::DateTimeUtils::ToISO8601(std::chrono::system_clock::now())},
         };
         std::ofstream metaFile(downloadDir / kDownloadMetaFile);
         metaFile << boost::json::serialize(meta);
@@ -3912,7 +3954,7 @@ namespace Euclid::ESM {
                 std::ifstream in(path, std::ios::binary);
                 if (!in.is_open()) {
                     log_error << "ESM could not open object file, download id: " << downloadId
-                              << ", path: " << path.string() << ", error: " << std::strerror(errno);
+                            << ", path: " << path.string() << ", error: " << std::strerror(errno);
                     return ErrorResponse(req, status::internal_server_error, "Could not open object file for download, id: " + downloadId);
                 }
                 in.seekg(offset);
@@ -3924,7 +3966,7 @@ namespace Euclid::ESM {
                 // cut off - refused rather than handed back as a short or empty part with a 200.
                 if (static_cast<std::int64_t>(data.size()) != readSize) {
                     log_error << "ESM object file does not match its record, download id: " << downloadId << ", path: " << path.string()
-                              << ", part: " << partNumber << ", read: " << data.size() << " of " << readSize << " bytes";
+                            << ", part: " << partNumber << ", read: " << data.size() << " of " << readSize << " bytes";
                     return ErrorResponse(req, status::internal_server_error,
                                          "Object data on disk is incomplete, download id: " + downloadId + ", part: " + std::to_string(partNumber));
                 }
@@ -4033,7 +4075,7 @@ namespace Euclid::ESM {
             if (request.delimiter != "/") {
                 return ErrorResponse(req, status::bad_request, R"(delimiter must be "/" - it is the separator a key's parent path is cut at)");
             }
-            // A level is a path that ends in its separator. Taking "DEMODLI" to mean "DEMODLI/"
+            // A level is a path that ends in its separator. Taking "USER123" to mean "USER123/"
             // would answer about a level the caller did not name - and quietly, since both exist
             // as far as a flat bucket is concerned.
             if (!request.prefix.empty() && !request.prefix.ends_with('/')) {
@@ -4051,7 +4093,7 @@ namespace Euclid::ESM {
             response.commonPrefixes = repo->listSubdirectories(request.bucketErn, request.prefix);
 
             log_info << "ESM got object level, bucket: " << request.bucketErn << ", level: " << request.prefix
-                     << ", objects: " << response.objects.size() << ", directories: " << response.commonPrefixes.size();
+                    << ", objects: " << response.objects.size() << ", directories: " << response.commonPrefixes.size();
             return JsonResponse(req, status::ok, response.toJson());
         }
 
@@ -4064,8 +4106,8 @@ namespace Euclid::ESM {
         // seconds on file-delivery's 7.5 million, for a number that was already stored. A prefix or
         // an expression is a question the counters cannot answer, so those are still counted.
         response.total = request.prefix.empty()
-                                 ? static_cast<long>(bucket->objects + (request.includeDirectories ? bucket->directories : 0))
-                                 : repo->countObjects(request.bucketErn, request.prefix, request.includeDirectories, matchType);
+                             ? static_cast<long>(bucket->objects + (request.includeDirectories ? bucket->directories : 0))
+                             : repo->countObjects(request.bucketErn, request.prefix, request.includeDirectories, matchType);
 
         return JsonResponse(req, status::ok, response.toJson());
     }
@@ -4159,15 +4201,15 @@ namespace Euclid::ESM {
             const auto problem = CheckObjectFile(path, object.size, !object.encryptionKeyErn.empty());
             if (!problem) continue;
             boost::json::object entry{
-                    {"key", object.key},
-                    {"ern", object.ern},
-                    {"problem", problem->kind},
-                    {"recordedSize", object.size},
-                    {"fileSize", problem->fileSize},
-                    {"expectedFileSize", problem->expectedSize},
-                    {"internalName", object.internalName},
-                    {"internalDir", object.internalDir},
-                    {"created", Core::DateTimeUtils::ToISO8601(object.created)},
+                {"key", object.key},
+                {"ern", object.ern},
+                {"problem", problem->kind},
+                {"recordedSize", object.size},
+                {"fileSize", problem->fileSize},
+                {"expectedFileSize", problem->expectedSize},
+                {"internalName", object.internalName},
+                {"internalDir", object.internalDir},
+                {"created", Core::DateTimeUtils::ToISO8601(object.created)},
             };
             if (!problem->detail.empty()) entry["detail"] = problem->detail;
             problems.push_back(std::move(entry));
@@ -4177,18 +4219,18 @@ namespace Euclid::ESM {
         const auto nextKey = static_cast<long>(objects.size()) == limit && !objects.empty() ? objects.back().key : std::string();
         if (!problems.empty()) {
             log_warning << "ESM verify-objects found objects whose file does not match the record, bucket: " << bucketErn
-                        << ", from: " << afterKey << ", checked: " << checked << ", problems: " << problems.size();
+                    << ", from: " << afterKey << ", checked: " << checked << ", problems: " << problems.size();
         }
 
         return EsmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                                                {"bucketErn", bucketErn},
-                                                                {"afterKey", afterKey},
-                                                                {"scanned", static_cast<long>(objects.size())},
-                                                                {"checked", checked},
-                                                                {"skipped", skipped},
-                                                                {"problems", std::move(problems)},
-                                                                {"nextKey", nextKey},
-                                                        }));
+                                           {"bucketErn", bucketErn},
+                                           {"afterKey", afterKey},
+                                           {"scanned", static_cast<long>(objects.size())},
+                                           {"checked", checked},
+                                           {"skipped", skipped},
+                                           {"problems", std::move(problems)},
+                                           {"nextKey", nextKey},
+                                       }));
     }
 
     response<string_body> EsmServer::handleCountObjects(const request<string_body> &req) {
@@ -4229,11 +4271,12 @@ namespace Euclid::ESM {
         // seconds on file-delivery's 7.5 million. A prefix or an expression is a question the
         // counters cannot answer, and is counted.
         const bool whole = request.prefix.empty();
-        const long count = whole ? static_cast<long>(bucket->objects + (request.includeDirectories ? bucket->directories : 0))
-                                 : repo->countObjects(request.ern, request.prefix, request.includeDirectories, matchType);
+        const long count = whole
+                               ? static_cast<long>(bucket->objects + (request.includeDirectories ? bucket->directories : 0))
+                               : repo->countObjects(request.ern, request.prefix, request.includeDirectories, matchType);
         log_info << "ESM count objects, ern: " << request.ern << ", prefix: " << request.prefix
-                 << (request.matchType.empty() ? "" : ", matchType: " + request.matchType) << ", count: " << count
-                 << ", source: " << (whole ? "counter" : "count");
+                << (request.matchType.empty() ? "" : ", matchType: " + request.matchType) << ", count: " << count
+                << ", source: " << (whole ? "counter" : "count");
 
         Dto::ESM::CountObjectsResponse response;
         applyMetadata(response, *auth.user);
@@ -4281,7 +4324,8 @@ namespace Euclid::ESM {
             const auto bucket = repo->findBucketByErn(current->bucketErn);
             publishObjectEvent(kObjectUpdated, stored, bucket, auth.user->userId);
             return EsmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                                   {"ern", ern}, {"versionId", versionId}, {"currentVersionId", promoted.versionId}}));
+                                               {"ern", ern}, {"versionId", versionId}, {"currentVersionId", promoted.versionId}
+                                           }));
         }
 
         const auto version = repo->findObjectVersion(ern, versionId);
@@ -4294,8 +4338,9 @@ namespace Euclid::ESM {
         repo->deleteObjectVersion(ern, versionId);
         log_info << "ESM object version deleted, ern: " << ern << ", versionId: " << versionId;
         return EsmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                               {"ern", ern}, {"versionId", versionId},
-                                               {"currentVersionId", current.has_value() ? current->versionId : std::string()}}));
+                                           {"ern", ern}, {"versionId", versionId},
+                                           {"currentVersionId", current.has_value() ? current->versionId : std::string()}
+                                       }));
     }
 
     response<string_body> EsmServer::handleDeleteObject(const request<string_body> &req) {
@@ -4422,9 +4467,10 @@ namespace Euclid::ESM {
             if (async) {
                 removeObjectsByKeyInBackground(bucketErn, keys, bucket, auth.user->userId);
                 return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
-                                            {"ern", bucketErn},
-                                            {"async", true},
-                                            {"objects", static_cast<long>(keys.size())}}));
+                                        {"ern", bucketErn},
+                                        {"async", true},
+                                        {"objects", static_cast<long>(keys.size())}
+                                    }));
             }
 
             const auto removed = removeObjectsByKey(bucketErn, keys, bucket, auth.user->userId);
@@ -4432,9 +4478,10 @@ namespace Euclid::ESM {
 
             log_info << "ESM DeleteObjects, bucket: " << bucket->name << ", asked: " << keys.size() << ", deleted: " << removed.count;
             return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                        {"ern", bucketErn},
-                                        {"asked", static_cast<long>(keys.size())},
-                                        {"objects", removed.count}}));
+                                    {"ern", bucketErn},
+                                    {"asked", static_cast<long>(keys.size())},
+                                    {"objects", removed.count}
+                                }));
         }
 
         // No keys: everything under the prefix - or matching the pattern - and everything in the
@@ -4443,24 +4490,26 @@ namespace Euclid::ESM {
             const auto pending = repo->countObjects(bucketErn, prefix, false, matchType);
             const auto jobId = removeBucketObjectsInBackground(bucketErn, prefix, auth.user->userId, false, notify, matchTypeName);
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
-                                        {"ern", bucketErn},
-                                        {"prefix", prefix},
-                                        {"matchType", matchTypeName},
-                                        {"async", true},
-                                        {"jobId", jobId},
-                                        {"objects", pending}}));
+                                    {"ern", bucketErn},
+                                    {"prefix", prefix},
+                                    {"matchType", matchTypeName},
+                                    {"async", true},
+                                    {"jobId", jobId},
+                                    {"objects", pending}
+                                }));
         }
 
         const auto removed = removeBucketObjects(bucketErn, prefix, bucket, auth.user->userId, notify, matchType);
         repo->adjustBucketCounters(bucketErn, -removed.size, -removed.count, -removed.directories);
 
         log_info << "ESM DeleteObjects, bucket: " << bucket->name << ", prefix: " << prefix
-                 << (matchTypeName.empty() ? "" : ", matchType: " + matchTypeName) << ", deleted: " << removed.count;
+                << (matchTypeName.empty() ? "" : ", matchType: " + matchTypeName) << ", deleted: " << removed.count;
         return JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
-                                    {"ern", bucketErn},
-                                    {"prefix", prefix},
-                                    {"matchType", matchTypeName},
-                                    {"objects", removed.count}}));
+                                {"ern", bucketErn},
+                                {"prefix", prefix},
+                                {"matchType", matchTypeName},
+                                {"objects", removed.count}
+                            }));
     }
 
     // Removes every object of a bucket, e.g. so the (now empty) bucket can be deleted. Reuses the
@@ -4479,7 +4528,7 @@ namespace Euclid::ESM {
 
         const auto request = boost::json::value_to<Dto::ESM::PurgeBucketRequest>(jv);
         log_info << "ESM PurgeBucket, ern: " << request.ern << ", prefix: " << request.prefix
-                 << (request.matchType.empty() ? "" : ", matchType: " + request.matchType);
+                << (request.matchType.empty() ? "" : ", matchType: " + request.matchType);
 
         Database::MatchType matchType{};
         if (const auto error = ParseBulkMatch(request.prefix, request.matchType, matchType)) {
@@ -4496,15 +4545,17 @@ namespace Euclid::ESM {
         if (Core::GetBoolValue(jv, "async")) {
             // The bucket's own total when the whole bucket goes; counted when only part of it
             // does, or the answer would promise every object for a pattern matching three.
-            const long pending = request.prefix.empty() ? static_cast<long>(bucket->objects)
-                                                        : repo->countObjects(request.ern, request.prefix, false, matchType);
+            const long pending = request.prefix.empty()
+                                     ? static_cast<long>(bucket->objects)
+                                     : repo->countObjects(request.ern, request.prefix, false, matchType);
             const auto jobId = removeBucketObjectsInBackground(request.ern, request.prefix, auth.user->userId, false, true,
                                                                request.matchType);
             return JsonResponse(req, status::accepted, boost::json::serialize(boost::json::object{
-                                        {"ern", request.ern},
-                                        {"async", true},
-                                        {"jobId", jobId},
-                                        {"objects", pending}}));
+                                    {"ern", request.ern},
+                                    {"async", true},
+                                    {"jobId", jobId},
+                                    {"objects", pending}
+                                }));
         }
 
         const auto removed = removeBucketObjects(request.ern, request.prefix, bucket, auth.user->userId, true, matchType);
@@ -4577,7 +4628,7 @@ namespace Euclid::ESM {
             return {.object = std::move(object), .bucket = std::move(bucket)};
         }
 
-    }// namespace
+    } // namespace
 
     // copy-object, move-object and rename-object, which are three ways of asking for the same two
     // decisions: does the target get its own bytes, and does the source survive.
@@ -4665,13 +4716,13 @@ namespace Euclid::ESM {
         if (!keepSource && reEncrypt && !sourceVersions.empty()) {
             return EsmServer::ErrorResponse(req, status::conflict,
                                             "Object has " + std::to_string(sourceVersions.size()) +
-                                                    " non-current version(s) and the target bucket's encryption differs; delete them first, or copy the object instead");
+                                            " non-current version(s) and the target bucket's encryption differs; delete them first, or copy the object instead");
         }
 
         const auto sourcePath = Core::DirUtils::FindFilePath(objectRoot(*source), source->internalName);
 
         Database::Entity::ESM::Object target = *source;
-        target.oid.clear();// a new row, not an edit of the source's
+        target.oid.clear(); // a new row, not an edit of the source's
         target.bucketErn = targetBucketErn;
         target.key = targetKey;
         target.ern = Core::createEsmObjectErn(auth.user->accountId, targetBucket->nameSpace, targetBucket->name + "/" + targetKey);
@@ -5135,10 +5186,12 @@ namespace Euclid::ESM {
             // because a bucket asked for one is still a key, and anything watching for new keys
             // would otherwise never hear about this one.
             Database::EventBus::instance().Publish(
-                    "ekm.key.created",
-                    boost::json::value{{"ern", key.ern}, {"name", key.name}, {"algorithm", key.algorithm},
-                                       {"length", key.length}, {"accountId", key.accountId}, {"region", key.region}},
-                    "ekm");
+                "ekm.key.created",
+                boost::json::value{
+                    {"ern", key.ern}, {"name", key.name}, {"algorithm", key.algorithm},
+                    {"length", key.length}, {"accountId", key.accountId}, {"region", key.region}
+                },
+                "ekm");
         }
 
         // Enabling encryption on a bucket that already has it under another key is a rotation, and
@@ -5153,15 +5206,17 @@ namespace Euclid::ESM {
         const auto existingObjects = repo->countObjects(saved.ern, "", false);
 
         log_info << "ESM bucket encryption enabled, ern: " << saved.ern << ", keyErn: " << key.ern
-                 << (previousKeyErn.empty() ? "" : ", previousKeyErn: " + previousKeyErn)
-                 << ", existingObjects: " << existingObjects;
+                << (previousKeyErn.empty() ? "" : ", previousKeyErn: " + previousKeyErn)
+                << ", existingObjects: " << existingObjects;
 
         Database::EventBus::instance().Publish(
-                "esm.bucket.modified",
-                boost::json::value{{"ern", saved.ern}, {"name", saved.name}, {"encrypted", true},
-                                   {"encryptionKeyErn", saved.encryptionKeyErn}, {"previousEncryptionKeyErn", previousKeyErn},
-                                   {"accountId", saved.accountId}, {"region", saved.region}},
-                "esm");
+            "esm.bucket.modified",
+            boost::json::value{
+                {"ern", saved.ern}, {"name", saved.name}, {"encrypted", true},
+                {"encryptionKeyErn", saved.encryptionKeyErn}, {"previousEncryptionKeyErn", previousKeyErn},
+                {"accountId", saved.accountId}, {"region", saved.region}
+            },
+            "esm");
 
         Dto::ESM::EnableEncryptionResponse response;
         applyMetadata(response, *auth.user);
@@ -5235,15 +5290,17 @@ namespace Euclid::ESM {
         }
 
         log_info << "ESM bucket encryption disabled, ern: " << saved.ern
-                 << (previousKeyErn.empty() ? ", was not encrypted" : ", previousKeyErn: " + previousKeyErn)
-                 << ", encryptedObjects: " << encryptedObjects;
+                << (previousKeyErn.empty() ? ", was not encrypted" : ", previousKeyErn: " + previousKeyErn)
+                << ", encryptedObjects: " << encryptedObjects;
 
         Database::EventBus::instance().Publish(
-                "esm.bucket.modified",
-                boost::json::value{{"ern", saved.ern}, {"name", saved.name}, {"encrypted", false},
-                                   {"encryptionKeyErn", ""}, {"previousEncryptionKeyErn", previousKeyErn},
-                                   {"accountId", saved.accountId}, {"region", saved.region}},
-                "esm");
+            "esm.bucket.modified",
+            boost::json::value{
+                {"ern", saved.ern}, {"name", saved.name}, {"encrypted", false},
+                {"encryptionKeyErn", ""}, {"previousEncryptionKeyErn", previousKeyErn},
+                {"accountId", saved.accountId}, {"region", saved.region}
+            },
+            "esm");
 
         Dto::ESM::DisableEncryptionResponse response;
         applyMetadata(response, *auth.user);
@@ -5268,7 +5325,7 @@ namespace Euclid::ESM {
         bool isEnsTopicErn(const std::string &ern) {
             return ern.starts_with("ern:ens:") && ern.find(":topic:") != std::string::npos;
         }
-    }// namespace
+    } // namespace
 
     static response<string_body> handleSubscribe(const request<string_body> &req) {
 
@@ -5567,7 +5624,7 @@ namespace Euclid::ESM {
         if (!claimed.has_value()) return;
 
         log_info << "ESM resuming an abandoned background removal, jobId: " << claimed->jobId
-                 << ", ern: " << claimed->bucketErn << ", removed so far: " << claimed->removedObjects;
+                << ", ern: " << claimed->bucketErn << ", removed so far: " << claimed->removedObjects;
         workPurgeJob(*claimed);
     }
 
@@ -5579,20 +5636,20 @@ namespace Euclid::ESM {
         // sweeping at once is a race that one of them wins rather than a problem.
         const auto period = std::chrono::seconds(Core::Configuration::instance().getOr<long>("euclid.modules.esm.purge-sweep-period", 30));
         _purgeSweepTaskId = Core::Scheduler::instance().SchedulePeriodic(
-                "esm-purge-jobs",
-                [] {
-                    try {
-                        resumeAbandonedPurgeJob();
-                        // Copies are resumed on the same sweep, by the same rules: claimed
-                        // atomically, so several instances sweeping at once is a race one wins.
-                        resumeAbandonedCopyJob();
-                    } catch (const std::exception &e) {
-                        // A sweep that throws must not take the scheduler thread with it - the next
-                        // one will find the same job still there.
-                        log_error << "ESM purge job sweep failed, error: " << e.what();
-                    }
-                },
-                std::chrono::duration_cast<std::chrono::milliseconds>(period));
+            "esm-purge-jobs",
+            [] {
+                try {
+                    resumeAbandonedPurgeJob();
+                    // Copies are resumed on the same sweep, by the same rules: claimed
+                    // atomically, so several instances sweeping at once is a race one wins.
+                    resumeAbandonedCopyJob();
+                } catch (const std::exception &e) {
+                    // A sweep that throws must not take the scheduler thread with it - the next
+                    // one will find the same job still there.
+                    log_error << "ESM purge job sweep failed, error: " << e.what();
+                }
+            },
+            std::chrono::duration_cast<std::chrono::milliseconds>(period));
 
         // A bucket's object count and size are kept by deltas, so an upload or a delete an
         // instance was holding when it died leaves a figure that nothing corrects on its own.
@@ -5604,20 +5661,20 @@ namespace Euclid::ESM {
         // the work is per job and claimPurgeJob() settles who gets which. A recount is one piece
         // of work about every bucket, and ten instances doing it is ten times the same answer.
         const auto recountPeriod = std::chrono::seconds(
-                Core::Configuration::instance().getOr<long>("euclid.modules.esm.recount-period",
-                                                            // The key this moved from, so an installation that tuned it keeps its setting.
-                                                            Core::Configuration::instance().getOr<long>("euclid.modules.emo.bucket-count-period", 3600)));
+            Core::Configuration::instance().getOr<long>("euclid.modules.esm.recount-period",
+                                                        // The key this moved from, so an installation that tuned it keeps its setting.
+                                                        Core::Configuration::instance().getOr<long>("euclid.modules.emo.bucket-count-period", 3600)));
         _recountTaskId = Core::Scheduler::instance().SchedulePeriodic(
-                "buckets-recount",
-                [recountPeriod] {
-                    try {
-                        if (!Database::ClaimPeriodicRun("esm-recount-buckets", recountPeriod)) return;
-                        Database::RepositoryFactory::instance().esmRepository()->recountBuckets();
-                    } catch (const std::exception &e) {
-                        log_error << "ESM bucket recount failed, error: " << e.what();
-                    }
-                },
-                std::chrono::duration_cast<std::chrono::milliseconds>(recountPeriod));
+            "buckets-recount",
+            [recountPeriod] {
+                try {
+                    if (!Database::ClaimPeriodicRun("esm-recount-buckets", recountPeriod)) return;
+                    Database::RepositoryFactory::instance().esmRepository()->recountBuckets();
+                } catch (const std::exception &e) {
+                    log_error << "ESM bucket recount failed, error: " << e.what();
+                }
+            },
+            std::chrono::duration_cast<std::chrono::milliseconds>(recountPeriod));
 
         // Ticks every few minutes, the same arrangement as EMO's disk usage: the claim's first call
         // only records the schedule, so a timer at the period itself would leave a fresh
@@ -5631,28 +5688,28 @@ namespace Euclid::ESM {
         // That costs reads, nothing else: every archive is conditional on the object being as it
         // was read, and the second to try one finds it already done.
         const auto sweepPeriod = std::chrono::seconds(std::max<long>(
-                60, Core::Configuration::instance().getOr<long>("euclid.modules.esm.lifecycle-sweep-period", 3600)));
+            60, Core::Configuration::instance().getOr<long>("euclid.modules.esm.lifecycle-sweep-period", 3600)));
         const auto sweepBudget = std::chrono::seconds(std::max<long>(
-                1, Core::Configuration::instance().getOr<long>("euclid.modules.esm.lifecycle-sweep-budget", 240)));
+            1, Core::Configuration::instance().getOr<long>("euclid.modules.esm.lifecycle-sweep-budget", 240)));
         const auto sweepTick = std::min<std::chrono::seconds>(sweepPeriod, std::chrono::seconds(300));
         s_lifecycleStopping = false;
         _lifecycleTaskId = Core::Scheduler::instance().SchedulePeriodic(
-                "esm-lifecycle-sweep",
-                [sweepPeriod, sweepBudget, sweepTick] {
-                    try {
-                        const bool midPass = Database::RepositoryFactory::instance().esmRepository()->lifecycleCursor().has_value();
-                        if (!Database::ClaimPeriodicRun(midPass ? "esm-lifecycle-sweep-continue" : "esm-lifecycle-sweep",
-                                                        // Half a tick: claimed at exactly the tick,
-                                                        // jitter would skip every other one.
-                                                        midPass ? sweepTick / 2 : sweepPeriod))
-                            return;
-                        SweepLifecycle(sweepBudget);
-                    } catch (const std::exception &e) {
-                        log_error << "ESM lifecycle sweep failed, error: " << e.what();
-                    }
-                },
-                std::chrono::duration_cast<std::chrono::milliseconds>(sweepTick),
-                std::chrono::milliseconds(60000));
+            "esm-lifecycle-sweep",
+            [sweepPeriod, sweepBudget, sweepTick] {
+                try {
+                    const bool midPass = Database::RepositoryFactory::instance().esmRepository()->lifecycleCursor().has_value();
+                    if (!Database::ClaimPeriodicRun(midPass ? "esm-lifecycle-sweep-continue" : "esm-lifecycle-sweep",
+                                                    // Half a tick: claimed at exactly the tick,
+                                                    // jitter would skip every other one.
+                                                    midPass ? sweepTick / 2 : sweepPeriod))
+                        return;
+                    SweepLifecycle(sweepBudget);
+                } catch (const std::exception &e) {
+                    log_error << "ESM lifecycle sweep failed, error: " << e.what();
+                }
+            },
+            std::chrono::duration_cast<std::chrono::milliseconds>(sweepTick),
+            std::chrono::milliseconds(60000));
     }
 
     EsmServer::~EsmServer() {
@@ -5835,4 +5892,4 @@ namespace Euclid::ESM {
         }
     }
 
-}// namespace Euclid::ESM
+} // namespace Euclid::ESM

@@ -103,7 +103,7 @@ namespace Euclid::CLI {
     }
 
     int EssCli::createSecret(const std::vector<std::string> &args) const {
-        po::options_description desc("store a new secret");
+        po::options_description desc("store a new secret", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name the secret is stored under, and the one an application asks for")
                 ("value,v", po::value<std::string>(), "the secret itself; visible in the process list and the shell history, so prefer the two below")
@@ -157,7 +157,7 @@ namespace Euclid::CLI {
     }
 
     int EssCli::getSecret(const std::vector<std::string> &args) const {
-        po::options_description desc("read a secret's value");
+        po::options_description desc("read a secret's value", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "secret name")
                 ("raw,r", po::bool_switch(), "print the value alone, with no JSON and no trailing newline");
@@ -210,7 +210,7 @@ namespace Euclid::CLI {
 
     int EssCli::existsSecret(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists secret options");
+        po::options_description desc("exists secret options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "secret name");
 
         if (IsHelpRequest(args)) {
@@ -284,7 +284,7 @@ namespace Euclid::CLI {
     }
 
     int EssCli::listSecrets(const std::vector<std::string> &args) const {
-        po::options_description desc("list the stored secrets");
+        po::options_description desc("list the stored secrets", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>()->default_value(""), "only secrets whose name starts with this")
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
@@ -332,7 +332,7 @@ namespace Euclid::CLI {
     }
 
     int EssCli::updateSecret(const std::vector<std::string> &args) const {
-        po::options_description desc("rotate a secret or change what is recorded about it");
+        po::options_description desc("rotate a secret or change what is recorded about it", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "secret name")
                 ("value,v", po::value<std::string>(), "the new value; visible in the process list and the shell history, so prefer the two below")
@@ -396,7 +396,7 @@ namespace Euclid::CLI {
     }
 
     int EssCli::deleteSecret(const std::vector<std::string> &args) const {
-        po::options_description desc("delete a secret");
+        po::options_description desc("delete a secret", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "secret name");
 

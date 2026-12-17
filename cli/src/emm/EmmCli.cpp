@@ -184,7 +184,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::listModules(const std::vector<std::string> &args) const {
-        const po::options_description desc("list modules options");
+        const po::options_description desc("list modules options", kHelpLineLength);
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("emm", "list-modules", "",
@@ -208,7 +208,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::listBackups(const std::vector<std::string> &args) const {
-        const po::options_description desc("list backups options");
+        const po::options_description desc("list backups options", kHelpLineLength);
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("emm", "list-backups", "",
@@ -240,7 +240,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::createBackup(const std::vector<std::string> &args) const {
-        po::options_description desc("create backup options");
+        po::options_description desc("create backup options", kHelpLineLength);
         desc.add_options()
                 ("full", "also back up the bulk data - queue and topic messages, object records - for this backup")
                 ("config-only", "back up the configuration only for this backup, whatever backup.full says");
@@ -291,7 +291,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::setInstances(const std::vector<std::string> &args) const {
-        po::options_description desc("set instances options");
+        po::options_description desc("set instances options", kHelpLineLength);
         desc.add_options()
                 ("module,m", po::value<std::string>()->required(), "module to set the limits for, e.g. esm")
                 ("min", po::value<int>(), "minimum number of instances kept running (0 or more)")
@@ -345,7 +345,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::setThreads(const std::vector<std::string> &args) const {
-        po::options_description desc("set threads options");
+        po::options_description desc("set threads options", kHelpLineLength);
         desc.add_options()
                 ("module,m", po::value<std::string>()->required(), "module to set the thread count for, e.g. eqs")
                 ("threads,t", po::value<int>()->required(), "number of worker threads each instance runs (1 to 256)");
@@ -398,7 +398,7 @@ namespace Euclid::CLI {
     int EmmCli::setModuleStopped(const std::vector<std::string> &args, const bool stopped) const {
         const std::string action = stopped ? "stop-module" : "start-module";
 
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         desc.add_options()
                 ("module,m", po::value<std::string>()->required(), std::string(stopped ? "module to stop" : "module to start again").append(", e.g. ftp").c_str());
 
@@ -449,7 +449,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::restartModule(const std::vector<std::string> &args) const {
-        po::options_description desc("restart-module options");
+        po::options_description desc("restart-module options", kHelpLineLength);
         desc.add_options()
                 ("module,m", po::value<std::string>()->required(), "module to restart, e.g. esm");
 
@@ -495,7 +495,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::exportModule(const std::vector<std::string> &args) const {
-        po::options_description desc("export options");
+        po::options_description desc("export options", kHelpLineLength);
         desc.add_options()
                 ("module,m", po::value<std::string>(), "comma-separated modules to export (eam, eap, ekm, emm, emo, ens, eqs, esm, ess, ets), e.g. esm,eqs,ens - mutually exclusive with --all")
                 ("all", po::bool_switch()->default_value(false), "export every module - mutually exclusive with --module")
@@ -632,7 +632,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::importModule(const std::vector<std::string> &args) const {
-        po::options_description desc("import options");
+        po::options_description desc("import options", kHelpLineLength);
         desc.add_options()
                 ("file,f", po::value<std::string>()->required(), "JSON file previously written by \"emm export\"")
                 ("module,m", po::value<std::string>(), "comma-separated subset of the file's modules to import, e.g. esm,eqs; defaults to everything the file contains")
@@ -724,7 +724,7 @@ namespace Euclid::CLI {
     }
 
     int EmmCli::setLogLevel(const std::vector<std::string> &args) const {
-        po::options_description desc("set log level options");
+        po::options_description desc("set log level options", kHelpLineLength);
         desc.add_options()
                 ("module,m", po::value<std::string>()->required(), "module to set the log level for, e.g. esm")
                 ("level,l", po::value<std::string>()->required(), "off, error, warning, info, debug, trace, or \"default\" to go back to the configured level");

@@ -203,7 +203,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::createRoute(const std::vector<std::string> &args) const {
-        po::options_description desc("create a route");
+        po::options_description desc("create a route", kHelpLineLength);
         desc.add_options()
                 ("route-id,r", po::value<std::string>()->required(), "name for the route, unique within the installation")
                 ("path,p", po::value<std::string>()->required(), "path prefix to publish, e.g. /resource")
@@ -379,7 +379,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::updateRoute(const std::vector<std::string> &args) const {
-        po::options_description desc("update a route");
+        po::options_description desc("update a route", kHelpLineLength);
         desc.add_options()
                 ("route-id,r", po::value<std::string>()->required(), "route to change");
         addRouteChangeOptions(desc);
@@ -425,7 +425,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::copyRoute(const std::vector<std::string> &args) const {
-        po::options_description desc("copy a route");
+        po::options_description desc("copy a route", kHelpLineLength);
         desc.add_options()
                 ("route-id,r", po::value<std::string>()->required(), "route to copy")
                 ("new-route-id,n", po::value<std::string>(), "the copy's routeId; defaults to the source's, which needs --namespace");
@@ -469,7 +469,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::renameRoute(const std::vector<std::string> &args) const {
-        po::options_description desc("rename a route");
+        po::options_description desc("rename a route", kHelpLineLength);
         desc.add_options()
                 ("route-id,r", po::value<std::string>()->required(), "route to rename")
                 ("new-route-id,n", po::value<std::string>()->required(), "its new name");
@@ -502,7 +502,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::listRoutes(const std::vector<std::string> &args) const {
-        po::options_description desc("list routes");
+        po::options_description desc("list routes", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only routes whose route ID starts with this");
 
@@ -532,7 +532,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::listListeners(const std::vector<std::string> &args) const {
-        const po::options_description desc("list listeners");
+        const po::options_description desc("list listeners", kHelpLineLength);
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eag", "list-listeners", "",
@@ -553,7 +553,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::getRoute(const std::vector<std::string> &args) const {
-        po::options_description desc("get a route");
+        po::options_description desc("get a route", kHelpLineLength);
         desc.add_options()
                 ("route-id,r", po::value<std::string>()->required(), "route to show");
 
@@ -578,7 +578,7 @@ namespace Euclid::CLI {
     }
 
     int EagCli::deleteRoute(const std::vector<std::string> &args) const {
-        po::options_description desc("delete a route");
+        po::options_description desc("delete a route", kHelpLineLength);
         desc.add_options()
                 ("route-id,r", po::value<std::string>()->required(), "route to delete");
 

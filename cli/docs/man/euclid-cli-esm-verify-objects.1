@@ -128,7 +128,7 @@ done:
 .nf
 {"checked": 120000, "problems": 1, "buckets": [
   {"bucketErn": "...:bucket:file-delivery", "checked": 120000, "skipped": 0,
-   "problems": [{"key": "DLI145/...jpg", "ern": "...", "problem": "empty",
+   "problems": [{"key": "USER123/...jpg", "ern": "...", "problem": "empty",
                  "recordedSize": 281861, "fileSize": 0, "expectedFileSize": 281861,
                  "internalName": "d35f0895-...", "created": "2026-10-30T03:44:44Z"}]}]}
 .fi
@@ -164,7 +164,7 @@ euclid-cli esm verify-objects --all-buckets --delete > deleted.json
 euclid-cli esm verify-objects --bucket file-delivery --delete --kinds empty,missing,short
 
 # Resume where an interrupted run stopped
-euclid-cli esm verify-objects --bucket file-delivery --after-key "DLI145/9783170359529_COVER_IMAGE_30102026044444425.jpg"
+euclid-cli esm verify-objects --bucket file-delivery --after-key "USER123/9783170359529.jpg"
 .fi
 .RE
 .SH SEE ALSO

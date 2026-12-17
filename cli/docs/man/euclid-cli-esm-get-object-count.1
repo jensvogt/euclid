@@ -71,7 +71,7 @@ or
 An expression that starts with
 .B ^
 and a literal, such as
-.BR ^DLI417/ ,
+.BR ^USER123/ ,
 can be narrowed with the key index; any other looks at every key in the
 bucket, which takes a while on one of millions. An expression that does
 not compile is refused with HTTP 400. Not together with
@@ -121,8 +121,8 @@ euclid-cli esm get-object-count --bucket dropbox --exact
 # Just one supplier's inbox
 euclid-cli esm get-object-count --bucket dropbox --prefix jvo/incoming/
 
-# DLI417's week-29 files
-euclid-cli esm get-object-count --bucket file-delivery --regex '^DLI417/.*_wk29_'
+# USER123's week-29 files
+euclid-cli esm get-object-count --bucket file-delivery --regex '^USER123/.*_wk29_'
 
 # Every .xml key, anywhere in the bucket
 euclid-cli esm get-object-count --bucket transfer-server --regex '\e.xml$'

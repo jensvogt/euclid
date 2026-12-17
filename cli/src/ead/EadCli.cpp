@@ -66,7 +66,7 @@ namespace Euclid::CLI {
 
     int EadCli::listEvents(const std::vector<std::string> &args) const {
 
-        po::options_description desc("list audit events");
+        po::options_description desc("list audit events", kHelpLineLength);
         addFilterOptions(desc);
         desc.add_options()
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
@@ -118,7 +118,7 @@ namespace Euclid::CLI {
 
     int EadCli::countEvents(const std::vector<std::string> &args) const {
 
-        po::options_description desc("count audit events");
+        po::options_description desc("count audit events", kHelpLineLength);
         addFilterOptions(desc);
 
         if (IsHelpRequest(args)) {
@@ -157,7 +157,7 @@ namespace Euclid::CLI {
 
     int EadCli::purgeEvents(const std::vector<std::string> &args) const {
 
-        po::options_description desc("purge audit events");
+        po::options_description desc("purge audit events", kHelpLineLength);
         desc.add_options()
                 ("older-than-days,d", po::value<long>()->required(), "remove entries older than this many days");
 

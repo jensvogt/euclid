@@ -165,7 +165,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getMessage(const std::vector<std::string> &args) const {
-        po::options_description desc("get message options");
+        po::options_description desc("get message options", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "id of the message");
 
@@ -208,7 +208,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getTopic(const std::vector<std::string> &args) const {
-        po::options_description desc("get topic options");
+        po::options_description desc("get topic options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace");
 
@@ -355,7 +355,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::createTopic(const std::vector<std::string> &args) const {
-        po::options_description desc("create topic options");
+        po::options_description desc("create topic options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "name")
                 ("max-length,l", po::value<long>()->default_value(1024 * 1024), "maximal message length");
@@ -395,7 +395,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::listMessages(const std::vector<std::string> &args) const {
-        po::options_description desc("lists a topic's messages without receiving them");
+        po::options_description desc("lists a topic's messages without receiving them", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("page-size,s", po::value<long>()->default_value(10), "page size")
@@ -443,7 +443,7 @@ namespace Euclid::CLI {
 
     int EnsCli::existsTopic(const std::vector<std::string> &args) const {
 
-        po::options_description desc("exists topic options");
+        po::options_description desc("exists topic options", kHelpLineLength);
         desc.add_options()("topic,t", po::value<std::string>()->required(), "topic name or ERN");
 
         if (IsHelpRequest(args)) {
@@ -479,7 +479,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getTopicErn(const std::vector<std::string> &args) const {
-        po::options_description desc("get topic ern options");
+        po::options_description desc("get topic ern options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "name");
 
         if (IsHelpRequest(args)) {
@@ -516,7 +516,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::listTopics(const std::vector<std::string> &args) const {
-        po::options_description desc("list topics options");
+        po::options_description desc("list topics options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "queue name prefix")
                 ("page-size,s", po::value<long>()->default_value(-1), "page size")
@@ -565,7 +565,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getTopicCount(const std::vector<std::string> &args) const {
-        po::options_description desc("get topic count options");
+        po::options_description desc("get topic count options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only count topics whose name starts with this")
                 ("regex,r", po::value<std::string>(), "only count topics whose name matches this regular expression (MongoDB/PCRE syntax), "
@@ -639,7 +639,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::purgeTopic(const std::vector<std::string> &args) const {
-        po::options_description desc("purge topic options");
+        po::options_description desc("purge topic options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace");
 
@@ -675,7 +675,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::purgeAllTopic(const std::vector<std::string> &args) const {
-        po::options_description desc("purge all topics options");
+        po::options_description desc("purge all topics options", kHelpLineLength);
         desc.add_options()
                 ("region,r", po::value<std::string>()->required(), "region")
                 ("accountId,a", po::value<std::string>()->required(), "account ID")
@@ -718,7 +718,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getTopicMetadata(const std::vector<std::string> &args) const {
-        po::options_description desc("returns the metadata of a topic");
+        po::options_description desc("returns the metadata of a topic", kHelpLineLength);
         desc.add_options()("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace");
 
         if (IsHelpRequest(args)) {
@@ -755,7 +755,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::deleteTopic(const std::vector<std::string> &args) const {
-        po::options_description desc("delete topic options");
+        po::options_description desc("delete topic options", kHelpLineLength);
         desc.add_options()("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace");
 
         if (IsHelpRequest(args)) {
@@ -790,7 +790,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::publishMessage(const std::vector<std::string> &args) const {
-        po::options_description desc("publish message options");
+        po::options_description desc("publish message options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("body,b", po::value<std::string>()->required(), "message body")
@@ -840,7 +840,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getMessageCount(const std::vector<std::string> &args) const {
-        po::options_description desc("returns the message count");
+        po::options_description desc("returns the message count", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace");
 
@@ -878,7 +878,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::getMessageAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("returns a message attribute by name");
+        po::options_description desc("returns a message attribute by name", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("key,k", po::value<std::string>()->required(), "attribute key");
@@ -918,7 +918,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::updateMessageBody(const std::vector<std::string> &args) const {
-        po::options_description desc("update message body options");
+        po::options_description desc("update message body options", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("body,b", po::value<std::string>()->required(), "new message body");
@@ -965,7 +965,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::setMessageAttribute(const std::vector<std::string> &args) const {
-        po::options_description desc("sets the value of a message attribute");
+        po::options_description desc("sets the value of a message attribute", kHelpLineLength);
         desc.add_options()
                 ("message-id,m", po::value<std::string>()->required(), "message ID")
                 ("key,k", po::value<std::string>()->required(), "attribute key")
@@ -1010,7 +1010,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::addTopicTag(const std::vector<std::string> &args) const {
-        po::options_description desc("add topic tag options");
+        po::options_description desc("add topic tag options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key")
@@ -1050,7 +1050,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::setTopicTag(const std::vector<std::string> &args) const {
-        po::options_description desc("set topic tag options");
+        po::options_description desc("set topic tag options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key")
@@ -1090,7 +1090,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::setTopicRetention(const std::vector<std::string> &args) const {
-        po::options_description desc("set topic retention options");
+        po::options_description desc("set topic retention options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("retention-period,r", po::value<std::string>()->required(),
@@ -1150,7 +1150,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::setTopicMaxMessageLength(const std::vector<std::string> &args) const {
-        po::options_description desc("set topic max message length options");
+        po::options_description desc("set topic max message length options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("max-length,m", po::value<std::string>()->required(),
@@ -1207,7 +1207,7 @@ namespace Euclid::CLI {
 
     int EnsCli::setTopicDeleteAfterDelivery(const std::vector<std::string> &args) const {
 
-        po::options_description desc("set topic delete after delivery options");
+        po::options_description desc("set topic delete after delivery options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("enabled,e", po::value<bool>()->required(),
@@ -1259,7 +1259,7 @@ namespace Euclid::CLI {
 
     int EnsCli::resendMessages(const std::vector<std::string> &args) const {
 
-        po::options_description desc("resend messages options");
+        po::options_description desc("resend messages options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("message-id,m", po::value<std::string>()->default_value(""), "resend only this message, as list-messages reports its id")
@@ -1328,7 +1328,7 @@ namespace Euclid::CLI {
 
         const std::string action = delivering ? "start-topic" : "stop-topic";
 
-        po::options_description desc(action + " options");
+        po::options_description desc(action + " options", kHelpLineLength);
         desc.add_options()("topic,t", po::value<std::string>()->required(),
                            "topic name; a full ERN also works and is what reaches another namespace");
 
@@ -1376,7 +1376,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::deleteTopicTag(const std::vector<std::string> &args) const {
-        po::options_description desc("delete topic tag options");
+        po::options_description desc("delete topic tag options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
                 ("key,k", po::value<std::string>()->required(), "tag key");
@@ -1414,7 +1414,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::subscribe(const std::vector<std::string> &args) const {
-        po::options_description desc("subscribe options");
+        po::options_description desc("subscribe options", kHelpLineLength);
         desc.add_options()
                 ("source-ern,s", po::value<std::string>()->required(), "source topic ERN")
                 ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type (only SQS is supported for now)")
@@ -1458,7 +1458,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::unsubscribe(const std::vector<std::string> &args) const {
-        po::options_description desc("unsubscribe options");
+        po::options_description desc("unsubscribe options", kHelpLineLength);
         desc.add_options()
                 ("subscription,s", po::value<std::string>()->required(), "subscription ERN");
 
@@ -1495,7 +1495,7 @@ namespace Euclid::CLI {
     }
 
     int EnsCli::listSubscriptions(const std::vector<std::string> &args) const {
-        po::options_description desc("list subscriptions options");
+        po::options_description desc("list subscriptions options", kHelpLineLength);
         desc.add_options()
                 ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace");
 

@@ -90,7 +90,7 @@ namespace Euclid::CLI {
     }
 
     int EtsCli::createServer(const std::vector<std::string> &args) const {
-        po::options_description desc("create a new transfer server");
+        po::options_description desc("create a new transfer server", kHelpLineLength);
         desc.add_options()
                 ("server-id,n", po::value<std::string>()->required(), "name identifying the server, unique across the installation")
                 ("protocol,P", po::value<std::string>()->default_value("SFTP"), "transfer protocol, FTP or SFTP")
@@ -171,7 +171,7 @@ namespace Euclid::CLI {
     }
 
     int EtsCli::updateServer(const std::vector<std::string> &args) const {
-        po::options_description desc("update an existing transfer server");
+        po::options_description desc("update an existing transfer server", kHelpLineLength);
         desc.add_options()
                 ("server-id,n", po::value<std::string>()->required(), "name of the server to change")
                 ("port,p", po::value<long>(), "TCP port to listen on")
@@ -243,7 +243,7 @@ namespace Euclid::CLI {
     }
 
     int EtsCli::listServers(const std::vector<std::string> &args) const {
-        po::options_description desc("list transfer servers");
+        po::options_description desc("list transfer servers", kHelpLineLength);
         desc.add_options()
                 ("prefix,x", po::value<std::string>()->default_value(""), "only list servers whose ID starts with this prefix");
 
@@ -281,7 +281,7 @@ namespace Euclid::CLI {
     }
 
     int EtsCli::getServer(const std::vector<std::string> &args) const {
-        po::options_description desc("show a transfer server");
+        po::options_description desc("show a transfer server", kHelpLineLength);
         desc.add_options()
                 ("server-id,n", po::value<std::string>()->required(), "name of the server to show");
 
@@ -318,7 +318,7 @@ namespace Euclid::CLI {
     }
 
     int EtsCli::deleteServer(const std::vector<std::string> &args) const {
-        po::options_description desc("delete a transfer server");
+        po::options_description desc("delete a transfer server", kHelpLineLength);
         desc.add_options()
                 ("server-id,n", po::value<std::string>()->required(), "name of the server to delete");
 
@@ -359,7 +359,7 @@ namespace Euclid::CLI {
     int EtsCli::setServerState(const std::string &action, const std::vector<std::string> &args) const {
         const bool starting = action == "start-server";
 
-        po::options_description desc(starting ? "start a transfer server" : "stop a transfer server");
+        po::options_description desc(starting ? "start a transfer server" : "stop a transfer server", kHelpLineLength);
         desc.add_options()
                 ("server-id,n", po::value<std::string>()->required(), starting ? "name of the server to start" : "name of the server to stop");
 

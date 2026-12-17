@@ -131,8 +131,8 @@ namespace Euclid::Database::Entity::ESM {
          * an object at the bucket's root.
          *
          * @par
-         * "DEMODLI/sub/a.jpg" has the parent "DEMODLI/sub/"; "a.jpg" has none. A directory marker
-         * is a key in its own right, so "DEMODLI/sub/" has the parent "DEMODLI/".
+         * "USER/sub/a.jpg" has the parent "USER/sub/"; "a.jpg" has none. A directory marker
+         * is a key in its own right, so "USER/sub/" has the parent "USER/".
          *
          * @par
          * Derivable from the key, and stored anyway, for the reason @ref directory is: a listing

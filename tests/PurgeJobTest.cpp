@@ -56,9 +56,9 @@ namespace {
         }
     }
 
-}// namespace
+} // namespace
 
-BOOST_AUTO_TEST_CASE(AFreshJobIsClaimable) {
+BOOST_AUTO_TEST_CASE (AFreshJobIsClaimable) {
 
     auto repo = freshRepository();
     std::ignore = jobOf(repo, "job-1");
@@ -72,7 +72,7 @@ BOOST_AUTO_TEST_CASE(AFreshJobIsClaimable) {
     BOOST_TEST(claimed->claimedBy == "esm-0");
 }
 
-BOOST_AUTO_TEST_CASE(OnlyOneWorkerGetsAJob) {
+BOOST_AUTO_TEST_CASE (OnlyOneWorkerGetsAJob) {
 
     // The reason the claim is one operation rather than a read and a write. Two instances sweeping
     // in the same second would otherwise both take it and remove the same objects twice - harmless
@@ -88,13 +88,13 @@ BOOST_AUTO_TEST_CASE(OnlyOneWorkerGetsAJob) {
     BOOST_TEST(!second.has_value());
 }
 
-BOOST_AUTO_TEST_CASE(NothingToClaimAnswersNothing) {
+BOOST_AUTO_TEST_CASE (NothingToClaimAnswersNothing) {
 
     auto repo = freshRepository();
     BOOST_TEST(!repo.claimPurgeJob("esm-0", kStale).has_value());
 }
 
-BOOST_AUTO_TEST_CASE(AWorkerThatStoppedHasItsJobTakenOver) {
+BOOST_AUTO_TEST_CASE (AWorkerThatStoppedHasItsJobTakenOver) {
 
     // The case the whole mechanism exists for: the instance was scaled down mid-purge.
     auto repo = freshRepository();
@@ -109,7 +109,7 @@ BOOST_AUTO_TEST_CASE(AWorkerThatStoppedHasItsJobTakenOver) {
     BOOST_TEST(resumed->claimedBy == "esm-1");
 }
 
-BOOST_AUTO_TEST_CASE(AWorkerThatIsMerelySlowKeepsItsJob) {
+BOOST_AUTO_TEST_CASE (AWorkerThatIsMerelySlowKeepsItsJob) {
 
     // The other half, and the reason the heartbeat is refreshed per page rather than set once at
     // the start: a purge of a large bucket is legitimately long, and stealing it from a worker that
@@ -125,7 +125,7 @@ BOOST_AUTO_TEST_CASE(AWorkerThatIsMerelySlowKeepsItsJob) {
     BOOST_TEST(!repo.claimPurgeJob("esm-1", kStale).has_value());
 }
 
-BOOST_AUTO_TEST_CASE(AHeartbeatFromSomebodyElsesWorkerIsRefused) {
+BOOST_AUTO_TEST_CASE (AHeartbeatFromSomebodyElsesWorkerIsRefused) {
 
     // What tells a worker whose job was taken while it was stalled to stop, rather than carry on
     // removing objects another worker is also removing and counting.
@@ -138,7 +138,7 @@ BOOST_AUTO_TEST_CASE(AHeartbeatFromSomebodyElsesWorkerIsRefused) {
     BOOST_TEST(!repo.heartbeatPurgeJob("no-such-job", "esm-0", 25, 2500));
 }
 
-BOOST_AUTO_TEST_CASE(ProgressAccumulatesAcrossWorkers) {
+BOOST_AUTO_TEST_CASE (ProgressAccumulatesAcrossWorkers) {
 
     // Written down because it is what the answer to "how far has it got" is made of, and because a
     // job that changed hands has had two workers contribute to it.
@@ -159,7 +159,7 @@ BOOST_AUTO_TEST_CASE(ProgressAccumulatesAcrossWorkers) {
     BOOST_TEST(jobs.front().removedSize == 6000L);
 }
 
-BOOST_AUTO_TEST_CASE(AFinishedJobIsGoneAndNoLongerClaimable) {
+BOOST_AUTO_TEST_CASE (AFinishedJobIsGoneAndNoLongerClaimable) {
 
     auto repo = freshRepository();
     std::ignore = jobOf(repo, "job-1");
@@ -171,7 +171,7 @@ BOOST_AUTO_TEST_CASE(AFinishedJobIsGoneAndNoLongerClaimable) {
     BOOST_TEST(!repo.claimPurgeJob("esm-1", kStale).has_value());
 }
 
-BOOST_AUTO_TEST_CASE(SeveralJobsAreHandedOutOneEach) {
+BOOST_AUTO_TEST_CASE (SeveralJobsAreHandedOutOneEach) {
 
     auto repo = freshRepository();
     std::ignore = jobOf(repo, "job-1", "incoming/");
@@ -189,7 +189,7 @@ BOOST_AUTO_TEST_CASE(SeveralJobsAreHandedOutOneEach) {
 
 // ── The choice not to announce outlives the process that made it ────────────
 
-BOOST_AUTO_TEST_CASE(AJobAnnouncesItsRemovalsByDefault) {
+BOOST_AUTO_TEST_CASE (AJobAnnouncesItsRemovalsByDefault) {
 
     // What a purge has always done, and what a job written before the field existed has to keep
     // doing: a subscriber keeping an index of keys needs to be told which ones went.
@@ -199,7 +199,7 @@ BOOST_AUTO_TEST_CASE(AJobAnnouncesItsRemovalsByDefault) {
     BOOST_TEST(stored.notify);
 }
 
-BOOST_AUTO_TEST_CASE(ASilentJobIsStillSilentWhenAnotherWorkerPicksItUp) {
+BOOST_AUTO_TEST_CASE (ASilentJobIsStillSilentWhenAnotherWorkerPicksItUp) {
 
     // The reason this lives on the job rather than in the handler. An --async purge is answered at
     // once and worked by whichever instance claims it - possibly a different one, possibly after a
@@ -222,7 +222,7 @@ BOOST_AUTO_TEST_CASE(ASilentJobIsStillSilentWhenAnotherWorkerPicksItUp) {
     BOOST_TEST(!taken->notify);
 }
 
-BOOST_AUTO_TEST_CASE(SilenceIsPerJobAndDoesNotLeakToTheNextOne) {
+BOOST_AUTO_TEST_CASE (SilenceIsPerJobAndDoesNotLeakToTheNextOne) {
 
     auto repo = freshRepository();
 
@@ -243,7 +243,7 @@ BOOST_AUTO_TEST_CASE(SilenceIsPerJobAndDoesNotLeakToTheNextOne) {
 
 // ── A pattern is still a pattern when another worker picks the job up ───────
 
-BOOST_AUTO_TEST_CASE(AJobWithoutAMatchTypeIsAPrefix) {
+BOOST_AUTO_TEST_CASE (AJobWithoutAMatchTypeIsAPrefix) {
 
     // What every job stored before the field existed was, and what it has to read back as.
     auto repo = freshRepository();
@@ -253,10 +253,10 @@ BOOST_AUTO_TEST_CASE(AJobWithoutAMatchTypeIsAPrefix) {
     BOOST_TEST(stored.prefix == "incoming/");
 }
 
-BOOST_AUTO_TEST_CASE(ARegexJobIsStillARegexWhenAnotherWorkerPicksItUp) {
+BOOST_AUTO_TEST_CASE (ARegexJobIsStillARegexWhenAnotherWorkerPicksItUp) {
 
     // The same reason notify lives on the job. Read back without its match type, the pattern
-    // "\.tmp$" would be taken as a literal prefix - matching nothing here, but "^DLI" would be a
+    // "\.tmp$" would be taken as a literal prefix - matching nothing here, but "^USER" would be a
     // prefix of its own, and a removal must never be resumed as something other than what was asked.
     auto repo = freshRepository();
 

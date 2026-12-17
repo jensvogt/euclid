@@ -82,7 +82,7 @@ namespace Euclid::CLI {
 
     int EdsCli::createZone(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds create-zone options");
+        po::options_description desc("eds create-zone options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "the zone's apex, e.g. example.com")
                 ("ttl", po::value<long>(), "TTL in seconds of records that name none, and of negative answers; default 300")
@@ -106,7 +106,7 @@ namespace Euclid::CLI {
 
     int EdsCli::getZone(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds get-zone options");
+        po::options_description desc("eds get-zone options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "the zone's apex");
 
         if (IsHelpRequest(args)) {
@@ -119,7 +119,7 @@ namespace Euclid::CLI {
 
     int EdsCli::listZones(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds list-zones options");
+        po::options_description desc("eds list-zones options", kHelpLineLength);
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only zones whose name starts with this")
                 ("page-size", po::value<long>(), "most to return")
@@ -141,7 +141,7 @@ namespace Euclid::CLI {
 
     int EdsCli::updateZone(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds update-zone options");
+        po::options_description desc("eds update-zone options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "the zone's apex")
                 ("ttl", po::value<long>(), "new TTL in seconds, 1 or more")
@@ -170,7 +170,7 @@ namespace Euclid::CLI {
 
     int EdsCli::deleteZone(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds delete-zone options");
+        po::options_description desc("eds delete-zone options", kHelpLineLength);
         desc.add_options()("name,n", po::value<std::string>()->required(), "the zone's apex");
 
         if (IsHelpRequest(args)) {
@@ -188,7 +188,7 @@ namespace Euclid::CLI {
 
     int EdsCli::putRecord(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds put-record options");
+        po::options_description desc("eds put-record options", kHelpLineLength);
         desc.add_options()
                 ("zone,z", po::value<std::string>()->required(), "the zone's apex")
                 ("name,n", po::value<std::string>()->default_value("@"), "owner: relative (www), fully qualified (www.example.com.), @ for the apex, or *.dev")
@@ -219,7 +219,7 @@ namespace Euclid::CLI {
 
     int EdsCli::updateRecord(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds update-record options");
+        po::options_description desc("eds update-record options", kHelpLineLength);
         desc.add_options()
                 ("zone,z", po::value<std::string>()->required(), "the zone's apex")
                 ("name,n", po::value<std::string>()->default_value("@"), "owner name, as for put-record")
@@ -264,7 +264,7 @@ namespace Euclid::CLI {
 
     int EdsCli::deleteRecord(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds delete-record options");
+        po::options_description desc("eds delete-record options", kHelpLineLength);
         desc.add_options()
                 ("zone,z", po::value<std::string>()->required(), "the zone's apex")
                 ("name,n", po::value<std::string>()->default_value("@"), "owner name, as for put-record")
@@ -283,7 +283,7 @@ namespace Euclid::CLI {
 
     int EdsCli::listRecords(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds list-records options");
+        po::options_description desc("eds list-records options", kHelpLineLength);
         desc.add_options()
                 ("zone,z", po::value<std::string>()->required(), "the zone's apex")
                 ("name,n", po::value<std::string>(), "only records at this name")
@@ -308,7 +308,7 @@ namespace Euclid::CLI {
 
     int EdsCli::getAnswer(const std::vector<std::string> &args) const {
 
-        po::options_description desc("eds get-answer options");
+        po::options_description desc("eds get-answer options", kHelpLineLength);
         desc.add_options()
                 ("name,n", po::value<std::string>()->required(), "the name to look up")
                 ("type,t", po::value<std::string>()->default_value("A"), "record type");
