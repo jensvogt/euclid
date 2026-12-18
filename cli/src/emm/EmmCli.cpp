@@ -115,6 +115,8 @@ namespace Euclid::CLI {
         static const std::vector<std::pair<std::string, std::string> > kActions = {
                 {"create-backup", "Starts a backup now, as the nightly one would write it"},
                 {"export", "Exports a module's MongoDB collections to a JSON file"},
+                {"get-log-level", "Shows the level a module's own output is logged at"},
+                {"get-server-version", "Shows the version of the euclid-mgr the endpoint is served by"},
                 {"import", "Imports a JSON file written by \"emm export\" back into MongoDB"},
                 {"list-backups", "Lists the nightly backups EMM has written"},
                 {"list-modules", "List modules known to the manager"},
@@ -152,6 +154,9 @@ namespace Euclid::CLI {
         if (action == "list-backups") {
             return listBackups(args);
         }
+        if (action == "get-server-version") {
+            return getServerVersion(args);
+        }
         if (action == "create-backup") {
             return createBackup(args);
         }
@@ -163,6 +168,9 @@ namespace Euclid::CLI {
         }
         if (action == "set-log-level") {
             return setLogLevel(args);
+        }
+        if (action == "get-log-level") {
+            return getLogLevel(args);
         }
         if (action == "stop-module") {
             return setModuleStopped(args, true);
@@ -197,6 +205,32 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("emm", "list-modules", boost::json::object{});
             if (!response.IsSuccess()) {
                 std::cerr << "error: list-modules failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EmmCli::getServerVersion(const std::vector<std::string> &args) const {
+        const po::options_description desc("get server version options", kHelpLineLength);
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("emm", "get-server-version", "",
+                                   "Shows the version of the euclid-mgr the endpoint is served by, as {version}. That is the "
+                                   "manager's own version, which after a package upgrade that has not restarted it can differ "
+                                   "from what is installed - and from this CLI's, which \"euclid-cli --version\" shows.",
+                                   desc);
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("emm", "get-server-version", boost::json::object{});
+            if (!response.IsSuccess()) {
+                std::cerr << "error: get-server-version failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);
@@ -713,6 +747,45 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("emm", "import", fileJson);
             if (!response.IsSuccess()) {
                 std::cerr << "error: import failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EmmCli::getLogLevel(const std::vector<std::string> &args) const {
+        po::options_description desc("get log level options", kHelpLineLength);
+        desc.add_options()
+                ("module,m", po::value<std::string>()->required(), "module to show the log level of, e.g. esm");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("emm", "get-log-level", "--module <module>",
+                                   "Shows the level a module's own output is logged at by the manager, on its channel "
+                                   "\"module.<module>\". Prints {name, logLevel, effectiveLevel, source, channel}: logLevel is "
+                                   "what \"emm set-log-level\" recorded, empty when nothing is, and effectiveLevel the level in "
+                                   "force - the recorded one, or without it the one euclid.logging.channels gives the channel, "
+                                   "which source says.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("emm", "get-log-level", boost::json::object{{"name", vm["module"].as<std::string>()}});
+            if (!response.IsSuccess()) {
+                std::cerr << "error: get-log-level failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);

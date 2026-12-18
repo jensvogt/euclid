@@ -1,0 +1,93 @@
+.TH EUCLID-CLI-EMM-GET-LOG-LEVEL 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-emm-get-log-level \- show the level a module's output is logged at
+.SH SYNOPSIS
+.B euclid-cli emm get-log-level
+.BR \-\-module | \-m
+.I MODULE
+.SH DESCRIPTION
+Shows the level the manager logs a module's own output at. The manager
+reads back what a module writes and logs it on a channel of its own,
+.BI module. MODULE\fR;
+this is that channel's level, the one
+.BR euclid-cli-emm-set-log-level (1)
+changes.
+.PP
+A module nobody has set a level for has none recorded, and follows
+.I euclid.logging.channels
+in the configuration: an entry for
+.BI module. MODULE
+if there is one, otherwise the one for
+.BR module ,
+which is
+.B info
+unless the configuration says otherwise. The answer gives both what is
+recorded and the level actually in force, so an empty setting does not
+have to be worked out by hand.
+.PP
+Requires an administrator session, like every
+.B emm
+command.
+.SH OPTIONS
+.TP
+.BR \-m ", " \-\-module " " \fIMODULE\fR
+The module, e.g.
+.BR esm .
+Matched as given and then in lower case, so
+.B ESM
+finds
+.BR esm .
+.SH OUTPUT
+A JSON object:
+.TP
+.B name
+The module.
+.TP
+.B logLevel
+The level
+.B set-log-level
+recorded, or empty when none is.
+.TP
+.B effectiveLevel
+The level in force:
+.BR trace ,
+.BR debug ,
+.BR info ,
+.BR warning ,
+.BR error ,
+.B fatal
+or
+.BR off .
+.TP
+.B source
+.B set-log-level
+when the level was set for the module,
+.B configuration
+when it comes from
+.IR euclid.logging.channels .
+.TP
+.B channel
+The log channel the module's output is written on.
+.SH EXIT STATUS
+.TP
+.B 0
+The level is printed as JSON.
+.TP
+.B 1
+Invalid arguments, no administrator session, an unknown module, the
+server could not be reached, or the server rejected the request.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli emm get-log-level --module esm
+
+# Just the level in force
+euclid-cli --pretty 0 emm get-log-level -m esm | jq -r .effectiveLevel
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-emm (1),
+.BR euclid-cli-emm-set-log-level (1),
+.BR euclid-cli-emm-list-modules (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

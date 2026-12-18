@@ -5,6 +5,8 @@
 // C++ includes
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -13,6 +15,9 @@
 #include <sstream>
 #include <thread>
 #include <unordered_set>
+
+// Boost includes
+#include <boost/log/trivial.hpp>
 
 // Mongo includes
 #include <bsoncxx/builder/basic/array.hpp>
@@ -26,6 +31,7 @@
 #include <euclid/core/CryptoUtils.h>
 #include <euclid/core/DateTimeUtils.h>
 #include <euclid/core/JsonUtils.h>
+#include <euclid/core/Version.h>
 #include <euclid/database/Database.h>
 #include <EmmServer.h>
 #include <Backup.h>
@@ -386,6 +392,23 @@ namespace Euclid::EMM {
     }
 
     // ── Action handlers ──────────────────────────────────────────────────────
+
+    static response<string_body> handleGetServerVersion(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-server-version");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        // The version of the euclid-mgr that started this process, which it hands every module in
+        // EUCLID_MANAGER_VERSION. This module's own build number is the fallback for a process
+        // something else started - a test, or a module run by hand - and is the same package's
+        // version in every installation where nothing has been upgraded underneath the manager.
+        const char *manager = std::getenv("EUCLID_MANAGER_VERSION");
+        const std::string version = manager != nullptr && *manager != '\0' ? manager : APP_VERSION;
+
+        return EmmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{{"version", version}}));
+    }
 
     static response<string_body> handleListModules(const request<string_body> &req) {
 
@@ -838,6 +861,58 @@ namespace Euclid::EMM {
                                        }));
     }
 
+    // The other half of set-log-level: what is recorded for a module, and the level its output is
+    // passed on at because of it. Both, because the recorded level is empty for a module nobody
+    // has set one for, and "empty" does not tell anybody what the module is logged at.
+    static response<string_body> handleGetLogLevel(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-log-level");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EmmServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EmmServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        auto name = obj.contains("name") && obj.at("name").is_string() ? std::string(obj.at("name").as_string()) : std::string();
+        if (name.empty()) return EmmServer::ErrorResponse(req, status::bad_request, "name is required");
+
+        // Looked up the way set-log-level does: exactly as given, then in lower case.
+        const auto repo = Database::RepositoryFactory::instance().emmRepository();
+        auto module = repo->findByName(name);
+        if (!module.has_value()) {
+            auto lowered = name;
+            std::ranges::transform(lowered, lowered.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            module = repo->findByName(lowered);
+            if (!module.has_value()) {
+                return EmmServer::ErrorResponse(req, status::not_found, "Module not found, name: " + name);
+            }
+        }
+
+        // Without a recorded level the manager leaves the module's channel to the configuration,
+        // which this process has read too. It resolves the same way in both: "module.<name>" if
+        // the configuration names it, else "module", which LogStream always seeds - so never the
+        // process-wide level, which is the one thing that can differ between this process and the
+        // manager. And nothing here overrides a module channel the way the manager does.
+        const auto channel = std::string(Core::LogStream::kModuleChannel) + "." + module->name;
+        std::string effective = module->logLevel;
+        if (effective.empty()) {
+            const auto configured = Core::LogStream::SeverityFor(channel);
+            effective = configured.has_value() ? boost::log::trivial::to_string(*configured) : "off";
+        }
+
+        return EmmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
+                                               {"name", module->name},
+                                               // What set-log-level recorded; empty when nothing is.
+                                               {"logLevel", module->logLevel},
+                                               {"effectiveLevel", effective},
+                                               {"source", module->logLevel.empty() ? "configuration" : "set-log-level"},
+                                               {"channel", channel},
+                                       }));
+    }
+
     // Shared by stop-module and start-module, which differ only in the state they record and in
     // what they refuse: the same body, the same lookup, the same answer.
     static response<string_body> handleSetStopped(const request<string_body> &req, const bool stopped) {
@@ -963,8 +1038,10 @@ namespace Euclid::EMM {
             Export,
             Import,
             SetLogLevel,
+            GetLogLevel,
             ListBackups,
-            CreateBackup
+            CreateBackup,
+            GetServerVersion
         };
     }
 
@@ -977,6 +1054,7 @@ namespace Euclid::EMM {
         if (action == "set-instances") return Command::SetInstances;
         if (action == "set-threads") return Command::SetThreads;
         if (action == "set-log-level") return Command::SetLogLevel;
+        if (action == "get-log-level") return Command::GetLogLevel;
         if (action == "stop-module") return Command::StopModule;
         if (action == "start-module") return Command::StartModule;
         if (action == "restart-module") return Command::RestartModule;
@@ -984,6 +1062,7 @@ namespace Euclid::EMM {
         if (action == "import") return Command::Import;
         if (action == "list-backups") return Command::ListBackups;
         if (action == "create-backup") return Command::CreateBackup;
+        if (action == "get-server-version") return Command::GetServerVersion;
         return Command::Unknown;
     }
 
@@ -1009,6 +1088,9 @@ namespace Euclid::EMM {
             case Command::SetLogLevel:
                 return handleSetLogLevel(req);
 
+            case Command::GetLogLevel:
+                return handleGetLogLevel(req);
+
             case Command::StopModule:
                 return handleStopModule(req);
 
@@ -1029,6 +1111,9 @@ namespace Euclid::EMM {
 
             case Command::CreateBackup:
                 return handleCreateBackup(req);
+
+            case Command::GetServerVersion:
+                return handleGetServerVersion(req);
 
             case Command::Unknown:
             default:

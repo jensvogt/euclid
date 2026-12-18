@@ -73,6 +73,15 @@ namespace Euclid::CLI {
         int listModules(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Shows the version of the euclid-mgr the endpoint is served by.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getServerVersion(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Lists the backups EMM has written, newest first, and how the nightly backup is
          * configured.
          *
@@ -126,6 +135,15 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int setLogLevel(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Shows the level a module's own output is logged at, and where that level comes from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getLogLevel(const std::vector<std::string> &args) const;
 
         /**
          * @brief Stops a module and keeps it stopped, or lets it run again.

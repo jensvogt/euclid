@@ -35,6 +35,7 @@
 #include <euclid/core/HttpActionServer.h>
 #include <euclid/core/JwtUtils.h>
 #include <euclid/core/LogStream.h>
+#include <euclid/core/Version.h>
 #include <euclid/core/monitoring/MetricEventBus.h>
 #include <euclid/database/entity/RuntimeName.h>
 #include <euclid/database/entity/eap/ApplicationIdentity.h>
@@ -348,6 +349,12 @@ namespace Euclid::main {
         // same place.
         svc->config.environment["EUCLID_INSTANCE_ID"] = svc->instanceId;
 
+        // This manager's own version, for "emm get-server-version". The module's binary carries a
+        // version too, but it is the one on disk when the module started: after a package upgrade
+        // that has not restarted the manager, the two differ, and the question asked is about the
+        // manager.
+        svc->config.environment["EUCLID_MANAGER_VERSION"] = APP_VERSION;
+
         // And forget what the last process in this slot said about itself, before the next one is
         // in a position to say anything. instanceId is stable across restarts, so those figures
         // are inherited otherwise - and backgroundTasks in particular can never correct itself:
@@ -450,6 +457,12 @@ namespace Euclid::main {
         // the config - each ModuleProcess holds one - so both spawn paths pick it up from the
         // same place.
         svc->config.environment["EUCLID_INSTANCE_ID"] = svc->instanceId;
+
+        // This manager's own version, for "emm get-server-version". The module's binary carries a
+        // version too, but it is the one on disk when the module started: after a package upgrade
+        // that has not restarted the manager, the two differ, and the question asked is about the
+        // manager.
+        svc->config.environment["EUCLID_MANAGER_VERSION"] = APP_VERSION;
 
         // And forget what the last process in this slot said about itself, before the next one is
         // in a position to say anything. instanceId is stable across restarts, so those figures
