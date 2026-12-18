@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.9](https://github.com/jensvogt/euclid/compare/2.6.8...v2.6.9) (2026-12-18)
+
+
+### Bug Fixes
+
+* EMM monitoring kind ([ac79276](https://github.com/jensvogt/euclid/commit/ac79276898b0e92a65dff9f494c769c9b6edd5ec))
+
 ## [2.6.8](https://github.com/jensvogt/euclid/compare/2.6.7...v2.6.8) (2026-12-18)
 
 
