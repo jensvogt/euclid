@@ -786,11 +786,13 @@ namespace Euclid::EMM {
 
         const auto minSet = module->desiredMinInstances >= 0;
         const auto maxSet = module->desiredMaxInstances >= 0;
+        // The same limits EMO records as module-min-instances/module-max-instances.
+        const auto load = Database::Entity::SummarisePool(*module);
 
         return EmmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                                {"name", module->name},
-                                               {"minInstances", minSet ? module->desiredMinInstances : module->minInstances},
-                                               {"maxInstances", maxSet ? module->desiredMaxInstances : module->maxInstances},
+                                               {"minInstances", load.minInstances},
+                                               {"maxInstances", load.maxInstances},
                                                {"minInstancesSource", minSet ? "set-instances" : "configuration"},
                                                {"maxInstancesSource", maxSet ? "set-instances" : "configuration"},
                                                // How many there are now, which the manager keeps within

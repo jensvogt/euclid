@@ -288,6 +288,26 @@ BOOST_AUTO_TEST_CASE(APoolThatReportsNothingStillHasACount) {
     BOOST_TEST(load.utilisation == 0.0);
 }
 
+// The limits EMO records as module-min-instances / module-max-instances, beside the count.
+BOOST_AUTO_TEST_CASE(TheLimitsAreTheConfiguredOnesUntilSomebodySetsThem) {
+
+    Module module = moduleOf();
+    auto load = Euclid::Database::Entity::SummarisePool(module);
+    BOOST_TEST(load.minInstances == 1L);
+    BOOST_TEST(load.maxInstances == 10L);
+
+    // set-instances on the ceiling only: the floor stays the configured one.
+    module.desiredMaxInstances = 4;
+    load = Euclid::Database::Entity::SummarisePool(module);
+    BOOST_TEST(load.minInstances == 1L);
+    BOOST_TEST(load.maxInstances == 4L);
+
+    // A floor of zero is a limit somebody set, not "nothing set".
+    module.desiredMinInstances = 0;
+    load = Euclid::Database::Entity::SummarisePool(module);
+    BOOST_TEST(load.minInstances == 0L);
+}
+
 BOOST_AUTO_TEST_CASE(AnEmptyPoolSummarisesToNothing) {
 
     const auto load = Euclid::Database::Entity::SummarisePool(moduleOf());

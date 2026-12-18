@@ -521,6 +521,21 @@ namespace Euclid::Database::Entity {
          * @brief Total work waiting across the reporting instances.
          */
         long backlog{};
+
+        /**
+         * @brief The floor the pool is kept at: a limit set through EMM's set-instances if there
+         * is one, otherwise the configured one.
+         */
+        long minInstances{};
+
+        /**
+         * @brief The ceiling the pool may grow to, decided the same way as minInstances.
+         *
+         * @par
+         * What `running` is read against: a pool at its ceiling under load is one that cannot
+         * grow further, which a count on its own does not show.
+         */
+        long maxInstances{};
     };
 
     /**
@@ -537,7 +552,7 @@ namespace Euclid::Database::Entity {
      * Treating it as zero would let a module that does not report at all read as an idle one.
      *
      * @param module the module record.
-     * @return the summary; `reporting == 0` means only `running` is meaningful.
+     * @return the summary; `reporting == 0` means only `running` and the limits are meaningful.
      */
     inline PoolLoad SummarisePool(const Module &module) {
 
@@ -555,6 +570,11 @@ namespace Euclid::Database::Entity {
         }
 
         if (load.reporting > 0) load.utilisation = utilisationSum / static_cast<double>(load.reporting);
+
+        // The rule EMM's set-instances checks a new limit against: the one asked for at runtime
+        // wins, since minInstances/maxInstances on the record are rewritten from the configuration.
+        load.minInstances = module.desiredMinInstances >= 0 ? module.desiredMinInstances : module.minInstances;
+        load.maxInstances = module.desiredMaxInstances >= 0 ? module.desiredMaxInstances : module.maxInstances;
         return load;
     }
 

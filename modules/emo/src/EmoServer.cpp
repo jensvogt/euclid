@@ -33,6 +33,7 @@
 #include <euclid/database/PeriodicClaim.h>
 #include <euclid/core/SystemUtils.h>
 #include <euclid/database/entity/eam/User.h>
+#include <euclid/database/entity/ets/TransferServer.h>
 
 namespace Euclid::Monitoring {
 
@@ -1484,21 +1485,51 @@ namespace Euclid::Monitoring {
 
     void EmoServer::collectModuleInstances() {
 
+        // Which pools are transfer servers, by the name ETS runs them under - read once per pass
+        // rather than looked up per pool. Everything else that is not core is an EAP application.
+        //
+        // A failed read costs only the distinction, not the counts: the pools are still recorded,
+        // with every runtime one called an application for this pass.
+        std::set<std::string> transferServers;
+        try {
+            for (const auto &server: Database::RepositoryFactory::instance().etsRepository()->listAllServers("")) {
+                transferServers.insert(Database::Entity::ETS::RuntimeName(server));
+            }
+        } catch (const std::exception &e) {
+            log_warning << "Monitoring module-instances could not list transfer servers, error: " << e.what();
+        }
+
         for (const auto &module: Database::RepositoryFactory::instance().emmRepository()->findAll()) {
 
             // The mean-and-total rule lives with the entity so it can be tested - see Entity::SummarisePool().
             const auto load = Database::Entity::SummarisePool(module);
 
+            // What kind of pool this is, beside its name, so a dashboard can chart the
+            // installation's own modules apart from what was created at runtime: a pool's name
+            // alone does not say - "protocolizing" may as well be an application as a module.
+            // On every series below, so a gauge reading module-max-instances as its ceiling
+            // finds it under the same labels as the count it is read against.
+            const std::map<std::string, std::string> labels{
+                    {"module", module.name},
+                    {"kind", module.core ? "module"
+                                         : (transferServers.contains(module.name) ? "transfer-server" : "application")}};
+
             // Recorded even at zero, and this is the one that has to be: a pool that has scaled to
             // nothing is exactly what somebody reading the graph is looking for, and a series that
             // simply stops saying anything is indistinguishable from a collector that died.
-            recordSample("module-instances", "module", module.name, static_cast<double>(load.running), MetricType::GAUGE);
+            recordSample("module-instances", labels, static_cast<double>(load.running), MetricType::GAUGE);
+
+            // The limits the count moves between, under the same label, so a gauge can put the
+            // count against its ceiling and a chart can draw both. Recorded every time rather than
+            // once: set-instances changes them while everything runs.
+            recordSample("module-min-instances", labels, static_cast<double>(load.minInstances), MetricType::GAUGE);
+            recordSample("module-max-instances", labels, static_cast<double>(load.maxInstances), MetricType::GAUGE);
 
             // Nothing reported, so there is no load to record - as distinct from a load of zero.
             if (load.reporting == 0) continue;
 
-            recordSample("module-utilisation", "module", module.name, load.utilisation, MetricType::GAUGE);
-            recordSample("module-backlog", "module", module.name, static_cast<double>(load.backlog), MetricType::GAUGE);
+            recordSample("module-utilisation", labels, load.utilisation, MetricType::GAUGE);
+            recordSample("module-backlog", labels, static_cast<double>(load.backlog), MetricType::GAUGE);
         }
     }
 
