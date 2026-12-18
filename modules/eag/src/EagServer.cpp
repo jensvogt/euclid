@@ -708,6 +708,45 @@ namespace Euclid::EAG {
         return EagServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{{"routes", routes}}));
     }
 
+    static response<string_body> handleGetRouteCount(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-route-count");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EagServer::ParseJsonBody(req, jv)) return *err;
+
+        // The filter list-routes takes, read the same way, so a count and the list it stands for
+        // agree. A count rather than list-routes' length because list-routes is not paged: counting
+        // that way would send every route back to learn one number.
+        std::string prefix, matchTypeName;
+        if (jv.is_object()) {
+            prefix = stringField(jv.as_object(), "prefix");
+            matchTypeName = stringField(jv.as_object(), "matchType");
+        }
+        Database::MatchType matchType{};
+        if (const auto error = Database::ParseMatch(prefix, matchTypeName, matchType)) {
+            return EagServer::ErrorResponse(req, status::bad_request, *error);
+        }
+
+        const auto count = Database::RepositoryFactory::instance().eagRepository()->countRoutes(
+                auth.user->accountId, std::string(req["x-euclid-namespace"]), prefix, matchType);
+        if (count < 0) {
+            return EagServer::ErrorResponse(req, status::internal_server_error, "Routes could not be counted");
+        }
+
+        // The filter echoed back, because a bare number does not say what it counted.
+        boost::json::object result;
+        if (!prefix.empty()) {
+            result["prefix"] = prefix;
+            result["matchType"] = matchTypeName.empty() ? "prefix" : matchTypeName;
+        }
+        result["count"] = count;
+        return EagServer::JsonResponse(req, status::ok, boost::json::serialize(result));
+    }
+
     static response<string_body> handleGetRoute(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-route");
@@ -768,6 +807,7 @@ namespace Euclid::EAG {
         if (action == "rename-route") return handleRenameRoute(req);
         if (action == "list-routes") return handleListRoutes(req);
         if (action == "get-route") return handleGetRoute(req);
+        if (action == "get-route-count") return handleGetRouteCount(req);
         if (action == "delete-route") return handleDeleteRoute(req);
         if (action == "get-metrics") return EagServer::MetricsResponse(req);
 

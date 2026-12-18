@@ -1,0 +1,46 @@
+.TH EUCLID-CLI-EMM-GET-SERVER-VERSION 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-emm-get-server-version \- show the version of the euclid manager
+.SH SYNOPSIS
+.B euclid-cli emm get-server-version
+.SH DESCRIPTION
+Shows the version of the
+.B euclid-mgr
+process the endpoint is served by.
+.PP
+It is the running manager's own version, not what is installed: after a
+package upgrade that has not restarted the manager, the two differ, and
+this shows the one actually answering. It is also not this CLI's
+version, which
+.B euclid-cli --version
+shows.
+.PP
+Requires an administrator session, like every
+.B emm
+command.
+.SH OPTIONS
+None.
+.SH EXIT STATUS
+.TP
+.B 0
+The version is printed as JSON:
+.RI { "version" }.
+.TP
+.B 1
+No administrator session, the server could not be reached, or the server
+rejected the request.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli emm get-server-version
+
+# Just the number
+euclid-cli --pretty 0 emm get-server-version | jq -r .version
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli (1),
+.BR euclid-cli-emm (1),
+.BR euclid-cli-emm-list-modules (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

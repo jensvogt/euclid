@@ -73,6 +73,15 @@ namespace Euclid::CLI {
         int listModules(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Shows the version of the euclid-mgr the endpoint is served by.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getServerVersion(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Lists the backups EMM has written, newest first, and how the nightly backup is
          * configured.
          *
@@ -106,6 +115,24 @@ namespace Euclid::CLI {
         int setInstances(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Shows the instance limits in force for one module, and where each comes from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getInstances(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Shows the number of worker threads a module's processes run, and where it comes from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getThreads(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Sets the number of worker threads one module's processes serve requests with.
          *
          * The setting is persisted and takes precedence over euclid.json. A thread count is fixed
@@ -126,6 +153,15 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int setLogLevel(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Shows the level a module's own output is logged at, and where that level comes from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getLogLevel(const std::vector<std::string> &args) const;
 
         /**
          * @brief Stops a module and keeps it stopped, or lets it run again.

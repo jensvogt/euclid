@@ -1,0 +1,69 @@
+.TH EUCLID-CLI-EMM-GET-INSTANCES 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-emm-get-instances \- show a module's minimum and maximum instance count
+.SH SYNOPSIS
+.B euclid-cli emm get-instances
+.BR \-\-module | \-m
+.I MODULE
+.SH DESCRIPTION
+Shows the instance limits the autoscaler works within for one module:
+the minimum it keeps running at all times and the maximum it may scale
+up to under load.
+.PP
+Each limit is the one
+.BR euclid-cli-emm-set-instances (1)
+set, or, where none was set, the one the module's configuration in
+.I euclid.json
+gives. The two limits are reported separately with their source,
+because either can be set on its own.
+.PP
+Requires an administrator session, like every
+.B emm
+command.
+.SH OPTIONS
+.TP
+.BR \-m ", " \-\-module " " \fIMODULE\fR
+The module, e.g.
+.BR esm .
+Matched as given and then in lower case.
+.SH OUTPUT
+A JSON object:
+.TP
+.B name
+The module.
+.TP
+.BR minInstances ", " maxInstances
+The limits in force.
+.TP
+.BR minInstancesSource ", " maxInstancesSource
+.B set-instances
+for a limit set at runtime,
+.B configuration
+for one taken from
+.IR euclid.json .
+.TP
+.B runningInstances
+How many instances the module has now.
+.SH EXIT STATUS
+.TP
+.B 0
+The limits are printed as JSON.
+.TP
+.B 1
+Invalid arguments, no administrator session, an unknown module, the
+server could not be reached, or the server rejected the request.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli emm get-instances --module esm
+
+# Just the ceiling
+euclid-cli --pretty 0 emm get-instances -m esm | jq .maxInstances
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-emm (1),
+.BR euclid-cli-emm-set-instances (1),
+.BR euclid-cli-emm-list-modules (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

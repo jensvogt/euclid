@@ -41,12 +41,13 @@ namespace Euclid::Core {
                 "ead:list-events",
                 "ead:purge-events",
 
-                // eag - 8 actions
+                // eag - 9 actions
                 "eag:copy-route",
                 "eag:create-route",
                 "eag:delete-route",
                 "eag:get-metrics",
                 "eag:get-route",
+                "eag:get-route-count",
                 "eag:list-routes",
                 "eag:rename-route",
                 "eag:update-route",

@@ -449,6 +449,10 @@ Removes a route, taking its path out of service. See
 Shows one route's definition. See
 .BR euclid-cli-eag-get-route (1).
 .TP
+.B get-route-count
+Counts routes, optionally by route ID prefix or regular expression. See
+.BR euclid-cli-eag-get-route-count (1).
+.TP
 .B list-listeners
 Lists the ports the gateway answers on, what each speaks, and the
 certificate an HTTPS one serves. See
@@ -691,6 +695,7 @@ euclid-cli eag update-route --route-id resource --active true
 .BR euclid-cli-eag-list-routes (1),
 .BR euclid-cli-eag-list-listeners (1),
 .BR euclid-cli-eag-get-route (1),
+.BR euclid-cli-eag-get-route-count (1),
 .BR euclid-cli-eag-delete-route (1),
 .BR euclid-cli-eap (1),
 .BR euclid-cli-emm (1),

@@ -1,0 +1,75 @@
+.TH EUCLID-CLI-EAG-GET-ROUTE-COUNT 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eag-get-route-count \- count gateway routes, optionally by route ID prefix or regular expression
+.SH SYNOPSIS
+.B euclid-cli eag get-route-count
+[\fB\-\-prefix\fR|\fB\-p\fR \fIROUTE-ID\fR | \fB\-\-regex\fR \fIPATTERN\fR]
+.SH DESCRIPTION
+Counts the routes of your session's account and namespace, optionally
+only those whose route ID starts with a prefix or matches a regular
+expression.
+.PP
+It counts what
+.BR euclid-cli-eag-list-routes (1)
+lists, with the same filter, so the two always agree. Inactive routes
+are counted too.
+.PP
+Requires an administrator session, like every
+.B eag
+action.
+.SH OPTIONS
+.TP
+.BR \-p ", " \-\-prefix " " \fIROUTE-ID\fR
+Only count routes whose route ID starts with this prefix.
+.TP
+.BR \-\-regex " " \fIPATTERN\fR
+Only count routes whose route ID matches this regular expression,
+matched by MongoDB (PCRE). It matches anywhere in the ID unless anchored
+with
+.B ^
+or
+.BR $ .
+Cannot be combined with
+.BR \-\-prefix ;
+anchor the expression instead (\fI^prefix...\fR). There is no short
+form:
+.B \-r
+is
+.B \-\-route-id
+everywhere else in
+.BR eag .
+.SH EXIT STATUS
+.TP
+.B 0
+A summary
+.RI ( "{prefix, matchType, count}" )
+is printed as JSON. The filter is echoed back because a bare number does
+not say what it counted; with no filter, prefix and matchType are left
+out.
+.TP
+.B 1
+Invalid arguments, no administrator session, the server could not be
+reached, or the server rejected the request \- an expression that is not
+a valid regular expression among them.
+.SH EXAMPLES
+.RS
+.nf
+# Every route in the namespace
+euclid-cli eag get-route-count
+
+# The ones whose route ID starts with shop
+euclid-cli eag get-route-count --prefix shop
+
+# The ones whose route ID ends in api
+euclid-cli eag get-route-count --regex 'api$'
+
+# Just the number
+euclid-cli --pretty 0 eag get-route-count | jq .count
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eag (1),
+.BR euclid-cli-eag-list-routes (1),
+.BR euclid-cli-eag-get-route (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>
