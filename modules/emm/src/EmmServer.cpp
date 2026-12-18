@@ -32,6 +32,8 @@
 #include <euclid/core/DateTimeUtils.h>
 #include <euclid/core/JsonUtils.h>
 #include <euclid/core/Version.h>
+#include <euclid/core/Configuration.h>
+#include <euclid/core/UnixSocketServer.h>
 #include <euclid/database/Database.h>
 #include <EmmServer.h>
 #include <Backup.h>
@@ -752,6 +754,104 @@ namespace Euclid::EMM {
                                        }));
     }
 
+    // The limits set-instances works on, read the way it reads them: a limit asked for at runtime
+    // where there is one, otherwise the one the manager has from its configuration. Which of the
+    // two each limit is comes back with it, because the floor can be set and the ceiling not.
+    static response<string_body> handleGetInstances(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-instances");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EmmServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EmmServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto name = obj.contains("name") && obj.at("name").is_string() ? std::string(obj.at("name").as_string()) : std::string();
+        if (name.empty()) return EmmServer::ErrorResponse(req, status::bad_request, "name is required");
+
+        // Exactly as given, then in lower case - see set-log-level.
+        const auto repo = Database::RepositoryFactory::instance().emmRepository();
+        auto module = repo->findByName(name);
+        if (!module.has_value()) {
+            auto lowered = name;
+            std::ranges::transform(lowered, lowered.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            module = repo->findByName(lowered);
+            if (!module.has_value()) {
+                return EmmServer::ErrorResponse(req, status::not_found, "Module not found, name: " + name);
+            }
+        }
+
+        const auto minSet = module->desiredMinInstances >= 0;
+        const auto maxSet = module->desiredMaxInstances >= 0;
+
+        return EmmServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
+                                               {"name", module->name},
+                                               {"minInstances", minSet ? module->desiredMinInstances : module->minInstances},
+                                               {"maxInstances", maxSet ? module->desiredMaxInstances : module->maxInstances},
+                                               {"minInstancesSource", minSet ? "set-instances" : "configuration"},
+                                               {"maxInstancesSource", maxSet ? "set-instances" : "configuration"},
+                                               // How many there are now, which the manager keeps within
+                                               // the limits above.
+                                               {"runningInstances", static_cast<long>(module->instances.size())},
+                                       }));
+    }
+
+    // The worker threads a module's processes run, decided the way the module decides it as it
+    // starts - see Core::HttpActionServer::ConfiguredWorkerThreads(): set-threads first, then
+    // euclid.modules.<name>.threads, clamped alike. One number rather than a range: a module runs a
+    // fixed pool, and nothing scales it between limits the way instances are.
+    static response<string_body> handleGetThreads(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-threads");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EmmServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EmmServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto name = obj.contains("name") && obj.at("name").is_string() ? std::string(obj.at("name").as_string()) : std::string();
+        if (name.empty()) return EmmServer::ErrorResponse(req, status::bad_request, "name is required");
+
+        // Exactly as given, then in lower case - see set-log-level.
+        const auto repo = Database::RepositoryFactory::instance().emmRepository();
+        auto module = repo->findByName(name);
+        if (!module.has_value()) {
+            auto lowered = name;
+            std::ranges::transform(lowered, lowered.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            module = repo->findByName(lowered);
+            if (!module.has_value()) {
+                return EmmServer::ErrorResponse(req, status::not_found, "Module not found, name: " + name);
+            }
+        }
+
+        boost::json::object result{{"name", module->name}};
+        const auto key = "euclid.modules." + module->name + ".threads";
+        if (module->desiredThreads > 0) {
+            result["threads"] = Core::UnixSocketServer::ClampWorkerThreads(module->desiredThreads);
+            result["source"] = "set-threads";
+        } else if (Core::Configuration::instance().has(key)) {
+            result["threads"] = Core::UnixSocketServer::ClampWorkerThreads(Core::Configuration::instance().getOr<long>(key, 1));
+            result["source"] = "configuration";
+        } else {
+            // Neither says anything, so the module uses the default its own main() passes - 8 for
+            // some, 2 for most - which is compiled into that module and not knowable from here.
+            // Null rather than a guess that would be wrong for a third of them.
+            result["threads"] = nullptr;
+            result["source"] = "module default";
+        }
+        // A thread count is fixed when a process starts, so instances started before the last
+        // set-threads still run the old one until the manager has cycled them.
+        result["runningInstances"] = static_cast<long>(module->instances.size());
+
+        return EmmServer::JsonResponse(req, status::ok, boost::json::serialize(result));
+    }
+
     static response<string_body> handleSetThreads(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "set-threads");
@@ -1039,6 +1139,8 @@ namespace Euclid::EMM {
             Import,
             SetLogLevel,
             GetLogLevel,
+            GetInstances,
+            GetThreads,
             ListBackups,
             CreateBackup,
             GetServerVersion
@@ -1052,7 +1154,9 @@ namespace Euclid::EMM {
     static Command commandFromString(const std::string &action) {
         if (action == "list-modules") return Command::ListModules;
         if (action == "set-instances") return Command::SetInstances;
+        if (action == "get-instances") return Command::GetInstances;
         if (action == "set-threads") return Command::SetThreads;
+        if (action == "get-threads") return Command::GetThreads;
         if (action == "set-log-level") return Command::SetLogLevel;
         if (action == "get-log-level") return Command::GetLogLevel;
         if (action == "stop-module") return Command::StopModule;
@@ -1082,8 +1186,14 @@ namespace Euclid::EMM {
             case Command::SetInstances:
                 return handleSetInstances(req);
 
+            case Command::GetInstances:
+                return handleGetInstances(req);
+
             case Command::SetThreads:
                 return handleSetThreads(req);
+
+            case Command::GetThreads:
+                return handleGetThreads(req);
 
             case Command::SetLogLevel:
                 return handleSetLogLevel(req);

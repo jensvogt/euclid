@@ -1,0 +1,84 @@
+.TH EUCLID-CLI-EMM-GET-THREADS 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-emm-get-threads \- show the number of worker threads a module runs
+.SH SYNOPSIS
+.B euclid-cli emm get-threads
+.BR \-\-module | \-m
+.I MODULE
+.SH DESCRIPTION
+Shows the number of worker threads each of a module's processes runs.
+.PP
+It is one number, not a range. A module runs a fixed pool of threads,
+set when a process starts; what the autoscaler varies is the number of
+instances, which
+.BR euclid-cli-emm-get-instances (1)
+shows.
+.PP
+The count is decided the way the module decides it as it starts: the one
+.BR euclid-cli-emm-set-threads (1)
+set, otherwise
+.I euclid.modules.MODULE.threads
+in
+.IR euclid.json ,
+limited to 1 to 256. When neither says anything the module uses a
+default compiled into it, and the answer says so instead of guessing at
+it.
+.PP
+Requires an administrator session, like every
+.B emm
+command.
+.SH OPTIONS
+.TP
+.BR \-m ", " \-\-module " " \fIMODULE\fR
+The module, e.g.
+.BR eqs .
+Matched as given and then in lower case.
+.SH OUTPUT
+A JSON object:
+.TP
+.B name
+The module.
+.TP
+.B threads
+The worker threads per process, or
+.B null
+when the module's built-in default applies.
+.TP
+.B source
+.B set-threads
+for a count set at runtime,
+.B configuration
+for one from
+.IR euclid.json ,
+or
+.B module default
+when neither sets one.
+.TP
+.B runningInstances
+How many instances the module has now. Instances started before the
+last
+.B set-threads
+keep their old count until the manager has restarted them.
+.SH EXIT STATUS
+.TP
+.B 0
+The count is printed as JSON.
+.TP
+.B 1
+Invalid arguments, no administrator session, an unknown module, the
+server could not be reached, or the server rejected the request.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli emm get-threads --module eqs
+
+# Just the number
+euclid-cli --pretty 0 emm get-threads -m eqs | jq .threads
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-emm (1),
+.BR euclid-cli-emm-set-threads (1),
+.BR euclid-cli-emm-get-instances (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

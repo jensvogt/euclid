@@ -37,6 +37,13 @@ Starts a backup now, written exactly as the nightly one would be, and
 returns once it has started. See
 .BR euclid-cli-emm-create-backup (1).
 .TP
+.B get-instances
+Shows the minimum and maximum number of instances in force for one
+module, and whether each was set with
+.B set-instances
+or comes from the configuration. See
+.BR euclid-cli-emm-get-instances (1).
+.TP
 .B get-log-level
 Shows the level a module's own output is logged at, and whether it was
 set with
@@ -47,6 +54,13 @@ or comes from the configuration. See
 .B get-server-version
 Shows the version of the euclid-mgr the endpoint is served by. See
 .BR euclid-cli-emm-get-server-version (1).
+.TP
+.B get-threads
+Shows the number of worker threads a module's processes run, and
+whether it was set with
+.B set-threads
+or comes from the configuration. See
+.BR euclid-cli-emm-get-threads (1).
 .TP
 .B list-backups
 Lists the nightly backups in EMM's backup directory, newest first,
@@ -277,8 +291,10 @@ euclid-cli --endpoint http://localhost:5566 emm import --file eqs-backup.json
 .BR euclid-cli-eap (1),
 .BR euclid-cli-eam-login (1),
 .BR euclid-cli-emm-create-backup (1),
+.BR euclid-cli-emm-get-instances (1),
 .BR euclid-cli-emm-get-log-level (1),
 .BR euclid-cli-emm-get-server-version (1),
+.BR euclid-cli-emm-get-threads (1),
 .BR euclid-cli-emm-list-backups (1),
 .BR euclid-cli-emm-list-modules (1),
 .BR euclid-cli-emm-set-instances (1),

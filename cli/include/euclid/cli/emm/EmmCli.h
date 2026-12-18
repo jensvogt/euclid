@@ -115,6 +115,24 @@ namespace Euclid::CLI {
         int setInstances(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Shows the instance limits in force for one module, and where each comes from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getInstances(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Shows the number of worker threads a module's processes run, and where it comes from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int getThreads(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Sets the number of worker threads one module's processes serve requests with.
          *
          * The setting is persisted and takes precedence over euclid.json. A thread count is fixed
