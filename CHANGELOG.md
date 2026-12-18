@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.6.8](https://github.com/jensvogt/euclid/compare/2.6.7...v2.6.8) (2026-12-18)
+
+
+### Bug Fixes
+
+* EAG route count ([ca140be](https://github.com/jensvogt/euclid/commit/ca140be153e20c8ea054ab03dbbdbad94f76b919))
+* EMM server version, EMM get-log-level ([fa53910](https://github.com/jensvogt/euclid/commit/fa53910d430f543b999c3efb4c37e264d02d5922))
+* EMM server version, get-log-level, get-instances, get-threads ([e12bcf7](https://github.com/jensvogt/euclid/commit/e12bcf73d7eb9c19ca0bba8b34c45b3da53f9d33))
+
 ## [2.6.7](https://github.com/jensvogt/euclid/compare/2.6.6...v2.6.7) (2026-12-17)
 
 
