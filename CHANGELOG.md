@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.10](https://github.com/jensvogt/euclid/compare/2.6.9...v2.6.10) (2026-12-19)
+
+
+### Bug Fixes
+
+* readme ([9a94db8](https://github.com/jensvogt/euclid/commit/9a94db8b0084e5df3b7d915279ea0d21760a6dec))
+
 ## [2.6.9](https://github.com/jensvogt/euclid/compare/2.6.8...v2.6.9) (2026-12-18)
 
 
