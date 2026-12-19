@@ -53,7 +53,7 @@ LocalStack, not this.
 
 Everything is driven through `euclid-cli`, a single client binary with one subcommand set per module
 (`euclid-cli eqs ...`, `euclid-cli eam ...`), through the desktop UI, or from a program through the
-Java, Python, Node.js or C++ client libraries - see [Related projects](#related-projects).
+Java, Python, Node.js or C++ client libraries - see [Client libraries](#client-libraries).
 
 ---
 
@@ -1034,10 +1034,18 @@ runs the application: an application on another worker node has its file on that
 
 ## Related projects
 
-| Project                                                    | What it is                                                                                     |
+| Project                                              | What it is                                                                      |
+|------------------------------------------------------|---------------------------------------------------------------------------------|
+| [euclid-rui](https://github.com/jensvogt/euclid-rui) | Rich client UI (Qt/QML) - browse and administer Euclid                          |
+| [euclid-web](https://github.com/jensvogt/euclid-web) | Angular admin UI - browser and administer Euclid                                |
+| [euclid-amo](https://github.com/jensvogt/euclid-amo) | Monitoring dashboards (Qt/QML) - a wall of charts and gauges over EMO's metrics |
+
+---
+
+## Client libraries
+
+| Library                                                    | What it is                                                                                     |
 |------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| [euclid-rui](https://github.com/jensvogt/euclid-rui)       | Rich client UI (Qt/QML) - browse and administer Euclid                                         |
-| [euclid-web](https://github.com/jensvogt/euclid-web)       | Angular admin UI - browser and administer Euclid                                               |
 | [euclid-jdk](https://github.com/jensvogt/euclid-jdk)       | Java SDK - client library for every module                                                     |
 | [euclid-spring](https://github.com/jensvogt/euclid-spring) | Spring Boot starter - Spring annotations, plus autoconfiguration                               |
 | [euclid-pdk](https://github.com/jensvogt/euclid-pdk)       | Python client library - client library für Python, no dependencies beyond the standard library |
