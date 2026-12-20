@@ -73,6 +73,7 @@ Every field other than `name` is a setting of the object:
 | | `methods` | HTTP methods it answers for | all |
 | | `authentication` | `NONE`, `EUCLID` or `BASIC` | `NONE` |
 | | `timeout` | seconds the application has to answer, 0–3600; 0 is the gateway's | 0 |
+| | `allowedSources` | client addresses or CIDR ranges allowed to call it, e.g. `["10.0.0.0/8", "2001:db8::/32"]`; anybody else is answered 403 | anywhere |
 
 A setting is applied when the object is made, and again on every apply to the object as it is: an
 existing queue whose file says `"visibility": 900` is brought to 900. A setting the file leaves out

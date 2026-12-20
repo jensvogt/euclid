@@ -35,6 +35,8 @@ euclid-cli-eag-update-route \- change an existing gateway route
 .IR none | euclid | basic ]
 .RB [ \-\-timeout | \-T
 .IR SECONDS ]
+.RB [ \-\-allowed\-sources
+.IR LIST ]
 .RB [ \-\-active
 .IR true | false ]
 .SH DESCRIPTION
@@ -132,6 +134,13 @@ How long the backend has to answer a request on this route, 1 to 3600;
 puts the route back on the gateway's default,
 .IR euclid.gateway.http.backend\-timeout .
 See
+.BR euclid-cli-eag-create-route (1).
+.TP
+.BR \-\-allowed\-sources " " \fILIST\fR
+Comma-separated client addresses or CIDR ranges that may call the route.
+Replaces the whole list;
+.B \-\-allowed\-sources ''
+opens the route to every address again. See
 .BR euclid-cli-eag-create-route (1).
 .TP
 .BR \-\-active " " \fItrue\fR|\fIfalse\fR

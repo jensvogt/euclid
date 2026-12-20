@@ -652,6 +652,16 @@ BOOST_AUTO_TEST_SUITE(InfrastructureDeclarationTest)
         BOOST_TEST(!Read(parse(R"({"version":1,"creates":{"routes":[{"name":"r","path":"/a","timeout":7200}]}})")).error.empty());
     }
 
+    BOOST_AUTO_TEST_CASE(ARouteMayNameTheAddressesAllowedToCallIt) {
+        const auto read = Read(parse(R"({"version":1,"creates":{"routes":[
+            {"name":"r","path":"/a","allowedSources":["10.0.0.0/8","192.168.1.7","2001:db8::/32"]}]}})"));
+        BOOST_TEST_REQUIRE(read.error.empty(), read.error);
+        BOOST_TEST(Read(parse(R"({"version":1,"creates":{"routes":[{"name":"r","path":"/a","allowedSources":[]}]}})")).error.empty());
+        BOOST_TEST(!Read(parse(R"({"version":1,"creates":{"routes":[{"name":"r","path":"/a","allowedSources":"10.0.0.0/8"}]}})")).error.empty());
+        BOOST_TEST(!Read(parse(R"({"version":1,"creates":{"routes":[{"name":"r","path":"/a","allowedSources":["10.0.0.1/8"]}]}})")).error.empty());
+        BOOST_TEST(!Read(parse(R"({"version":1,"creates":{"routes":[{"name":"r","path":"/a","allowedSources":[42]}]}})")).error.empty());
+    }
+
     // A route is published by the application it reaches.
     BOOST_AUTO_TEST_CASE(ARouteIsNotSomethingAnApplicationUses) {
         const auto read = Read(parse(R"({"version":1,"uses":{"routes":[{"name":"r","access":"read"}]}})"));
