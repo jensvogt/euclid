@@ -44,6 +44,20 @@ namespace Euclid::CLI {
             return false;
         }
 
+        // Splits a comma-separated list of addresses or CIDR ranges, e.g. "10.0.0.0/8, 2001:db8::/32".
+        // Kept as typed: the server parses and canonicalises them, and its error names the bad one.
+        boost::json::array SplitSources(const std::string &value) {
+            boost::json::array sources;
+            std::stringstream ss(value);
+            for (std::string part; std::getline(ss, part, ',');) {
+                const auto first = part.find_first_not_of(" \t");
+                const auto last = part.find_last_not_of(" \t");
+                if (first == std::string::npos) continue;
+                sources.push_back(boost::json::string(part.substr(first, last - first + 1)));
+            }
+            return sources;
+        }
+
         // Splits a comma-separated method list into upper-cased entries, e.g. "get, post" -> two.
         // Empty stays empty, which is what the server reads as "every method".
         boost::json::array SplitMethods(const std::string &value) {
@@ -103,6 +117,7 @@ namespace Euclid::CLI {
                     ("namespace,N", po::value<std::string>(), "namespace requests on this route act in")
                     ("authentication,A", po::value<std::string>(), "none, euclid or basic")
                     ("timeout,T", po::value<std::int64_t>(), "seconds the backend has to answer, 1 to 3600; 0 to go back to the gateway's default")
+                    ("allowed-sources", po::value<std::string>(), "comma-separated client addresses or CIDR ranges allowed to call the route, e.g. 10.0.0.0/8,192.168.1.7; an empty string for anywhere")
                     ("active", po::value<bool>(), "true to put the route into service, false to take it out");
         }
 
@@ -140,6 +155,7 @@ namespace Euclid::CLI {
                 request["authentication"] = authentication;
             }
             if (vm.contains("timeout")) request["timeout"] = vm["timeout"].as<std::int64_t>();
+            if (vm.contains("allowed-sources")) request["allowedSources"] = SplitSources(vm["allowed-sources"].as<std::string>());
             if (vm.contains("active")) request["active"] = vm["active"].as<bool>();
             return true;
         }
@@ -223,6 +239,7 @@ namespace Euclid::CLI {
                 ("namespace,N", po::value<std::string>(), "namespace requests on this route act in; defaults to the one you are working in")
                 ("authentication,A", po::value<std::string>()->default_value("none"), "none (anybody may call it), euclid (a bearer token, RFC 9421 signature or SigV4) or basic (HTTP Basic against a euclid user password)")
                 ("timeout,T", po::value<std::int64_t>(), "seconds the backend has to answer, 1 to 3600; omit or 0 for the gateway's default (euclid.gateway.http.backend-timeout)")
+                ("allowed-sources", po::value<std::string>(), "comma-separated client addresses or CIDR ranges allowed to call the route, e.g. 10.0.0.0/8,2001:db8::/32; omit for anywhere. Others get 403 Forbidden")
                 ("inactive,i", po::bool_switch(), "create the route but leave it out of service until update-route activates it");
 
         if (IsHelpRequest(args)) {
@@ -231,7 +248,7 @@ namespace Euclid::CLI {
                                    "(--application <name> | --module <name> --action <name> | --type upload --bucket <ern>) "
                                    "[--methods <list>] [--region <name>] [--namespace <name>] "
                                    "[--authentication none|euclid|basic] [--key-prefix <prefix>] [--max-bytes <n>] "
-                                   "[--part-size <n>] [--content-types <list>] [--timeout <seconds>] [--inactive]",
+                                   "[--part-size <n>] [--content-types <list>] [--timeout <seconds>] [--allowed-sources <list>] [--inactive]",
                                    "Publishes a path prefix on the gateway's port and sends everything beneath it to "
                                    "an application, one instance at a time in turn. The path is forwarded unchanged, "
                                    "so a route on /resource reaches the application as "
@@ -368,6 +385,7 @@ namespace Euclid::CLI {
         if (vm.contains("region")) request["region"] = vm["region"].as<std::string>();
         if (vm.contains("namespace")) request["namespace"] = vm["namespace"].as<std::string>();
         if (vm.contains("timeout")) request["timeout"] = vm["timeout"].as<std::int64_t>();
+        if (vm.contains("allowed-sources")) request["allowedSources"] = SplitSources(vm["allowed-sources"].as<std::string>());
 
         if (type == "upload") {
             request["bucket"] = vm["bucket"].as<std::string>();
@@ -389,13 +407,15 @@ namespace Euclid::CLI {
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eag", "update-route",
                                    "--route-id <id> [--path <prefix>] [--application <name>] [--methods <list>] "
-                                   "[--authentication none|euclid|basic] [--timeout <seconds>] [--active true|false]",
+                                   "[--authentication none|euclid|basic] [--timeout <seconds>] [--allowed-sources <list>] [--active true|false]",
                                    "Changes an existing route. Anything not named is left as it is, so one setting can "
                                    "be changed without restating the rest. "
                                    "The gateway re-reads its routes every few seconds, so a change takes effect "
                                    "shortly after this returns rather than at the next restart. "
                                    "--methods replaces the whole list rather than adding to it, and \"--methods ''\" "
                                    "puts the route back to answering for every method. "
+                                   "--allowed-sources replaces the whole list too, and \"--allowed-sources ''\" "
+                                   "opens the route to every address again. "
                                    "--active false is the way to take a path out of service without losing its "
                                    "definition: the gateway stops carrying it and answers 404, and --active true puts "
                                    "it back exactly as it was. "

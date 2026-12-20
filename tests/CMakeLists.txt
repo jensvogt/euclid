@@ -320,6 +320,14 @@ target_link_libraries(${ROUTE_MATCH_BINARY} PRIVATE eucliddb Boost::unit_test_fr
 
 add_test(NAME ${ROUTE_MATCH_BINARY} COMMAND ${ROUTE_MATCH_BINARY})
 
+set(SOURCE_RANGE_BINARY euclid-eag-source-range-tests)
+
+add_executable(${SOURCE_RANGE_BINARY} SourceRangeTest.cpp)
+set_target_properties(${SOURCE_RANGE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+target_link_libraries(${SOURCE_RANGE_BINARY} PRIVATE eucliddb Boost::unit_test_framework)
+
+add_test(NAME ${SOURCE_RANGE_BINARY} COMMAND ${SOURCE_RANGE_BINARY})
+
 # ---------------------------------------------------------------------------------------------
 # EAG route type
 # ---------------------------------------------------------------------------------------------

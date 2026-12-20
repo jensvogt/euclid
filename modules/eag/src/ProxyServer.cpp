@@ -31,6 +31,7 @@
 #include <euclid/core/LogStream.h>
 #include <euclid/core/monitoring/MetricEventBus.h>
 #include <euclid/database/RepositoryFactory.h>
+#include <euclid/database/entity/eag/SourceRange.h>
 
 namespace Euclid::EAG {
 
@@ -385,6 +386,23 @@ namespace Euclid::EAG {
             return;
         }
         const auto &match = *found.route;
+
+        // The route's source allow-list, ahead of everything else it asks of a request -
+        // authentication included, so a valid credential from the wrong network gets no further
+        // than an invalid one. The connection's own peer, not X-Forwarded-For: that header is the
+        // caller's to write. A connection that has already gone has no address and nobody to
+        // answer, so it is simply not served.
+        if (!match.allowedSources.empty()) {
+            const auto peer = stream->RemoteEndpoint();
+            if (!peer.has_value()) return;
+            if (!Database::Entity::EAG::SourceAllowed(match.allowedSources, peer->address())) {
+                // Debug, like a 404: a scanner hammering a closed route would otherwise fill the log.
+                log_debug << "Source " << peer->address().to_string() << " refused by route " << match.routeId << " for " << path;
+                respond(stream, std::make_shared<http::response<http::string_body> >(
+                                        errorResponse(headers, http::status::forbidden, "this route does not accept requests from your address")));
+                return;
+            }
+        }
 
         if (match.type == Database::Entity::EAG::RouteType::UPLOAD) {
             serveUpload(stream, buffer, header, match);

@@ -33,6 +33,8 @@ euclid-cli-eag-create-route \- publish a path through the API gateway
 .IR none | euclid | basic ]
 .RB [ \-\-timeout | \-T
 .IR SECONDS ]
+.RB [ \-\-allowed\-sources
+.IR LIST ]
 .RB [ \-\-inactive | \-i ]
 .SH DESCRIPTION
 Publishes a path prefix on the API gateway's port and sends everything
@@ -208,6 +210,34 @@ gateway, which puts its own limit on the call it makes to the module:
 A module route therefore waits no longer than that, whatever
 \fB\-\-timeout\fR says. Raise that setting as well if a module action
 needs more time.
+.RE
+.TP
+.BR \-\-allowed\-sources " " \fILIST\fR
+Comma-separated client addresses or CIDR ranges that may call the route,
+IPv4 or IPv6, for example
+.BR 10.0.0.0/8,192.168.1.7,2001:db8::/32 .
+A plain address stands for itself alone (/32 or /128). Omit it and the
+route accepts requests from anywhere.
+.RS
+.PP
+A request from any other address is answered 403 Forbidden before
+anything else is looked at: before authentication, so a refused caller
+learns nothing about the route's credentials, and before the backend or
+bucket is touched. Refusals are logged at debug level only, as unknown
+paths are, so a scanner cannot fill the log.
+.PP
+The address checked is the TCP peer of the connection to the gateway,
+never an
+.B X\-Forwarded\-For
+header, which any caller can write. A gateway behind a load balancer or
+another proxy therefore sees that proxy's address, and it is the proxy
+that must be listed. An IPv4 caller reaching an IPv6 socket
+(::ffff:192.0.2.1) is matched against the IPv4 ranges.
+.PP
+Each entry is checked when the route is saved: an address that does not
+parse, a prefix out of range, or a range with bits set past its prefix
+(10.0.0.1/8 \- did you mean 10.0.0.0/8 or 10.0.0.1?) is refused with 400.
+Entries are stored in canonical form, duplicates removed.
 .RE
 .TP
 .BR \-i ", " \-\-inactive

@@ -20,6 +20,8 @@
 
 // Boost includes
 #include <boost/json.hpp>
+// Euclid includes
+#include <euclid/database/entity/eag/SourceRange.h>
 
 namespace Euclid::Database::Entity::EAP {
 
@@ -314,8 +316,9 @@ namespace Euclid::Database::Entity::EAP {
         struct SettingRule {
             std::string_view key;
             /// Whole number between minimum and maximum; one of `choices`; a resource name; an
-            /// attribute name (an EKV key); a path starting with "/"; or a list of HTTP methods.
-            enum class Type { Integer, Choice, Name, Attribute, Path, Methods } type;
+            /// attribute name (an EKV key); a path starting with "/"; a list of HTTP methods; or a
+            /// list of client addresses and CIDR ranges.
+            enum class Type { Integer, Choice, Name, Attribute, Path, Methods, Sources } type;
             long minimum{};
             long maximum{};
             std::vector<std::string_view> choices;
@@ -372,6 +375,8 @@ namespace Euclid::Database::Entity::EAP {
                     {"methods", T::Methods, 0, 0, {}},
                     {"authentication", T::Choice, 0, 0, {"NONE", "EUCLID", "BASIC"}},
                     {"timeout", T::Integer, 0, 3600, {}},
+                    // Client addresses or CIDR ranges allowed to call it; absent or empty for anywhere.
+                    {"allowedSources", T::Sources, 0, 0, {}},
             };
             static const std::vector<SettingRule> kNone;
             if (kind == "queues") return kQueues;
@@ -435,6 +440,17 @@ namespace Euclid::Database::Entity::EAP {
                             std::ranges::transform(upper, upper.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
                             if (!kMethods.contains(upper)) return where + ": " + boost::json::serialize(method) + " is not an HTTP method";
                         }
+                        break;
+                    }
+                    case SettingRule::Type::Sources: {
+                        if (!value.is_array()) return where + " has to be a list of addresses or CIDR ranges";
+                        std::vector<std::string> sources;
+                        for (const auto &source: value.as_array()) {
+                            if (!source.is_string()) return where + ": " + boost::json::serialize(source) + " is not an address or CIDR range";
+                            sources.emplace_back(source.as_string());
+                        }
+                        std::string error;
+                        if (!Euclid::Database::Entity::EAG::NormaliseSourceRanges(sources, error)) return where + ": " + error;
                         break;
                     }
                 }

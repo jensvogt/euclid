@@ -22,6 +22,9 @@ namespace Euclid::Database::Entity::EAG {
         bsoncxx::builder::basic::array methodArray;
         for (const auto &method: methods) methodArray.append(method);
 
+        bsoncxx::builder::basic::array sourceArray;
+        for (const auto &source: allowedSources) sourceArray.append(source);
+
         bsoncxx::builder::basic::array contentTypeArray;
         for (const auto &contentType: upload.contentTypes) contentTypeArray.append(contentType);
 
@@ -52,6 +55,7 @@ namespace Euclid::Database::Entity::EAG {
                 bsoncxx::builder::basic::kvp("moduleTarget", moduleTarget),
                 bsoncxx::builder::basic::kvp("moduleAction", moduleAction),
                 bsoncxx::builder::basic::kvp("methods", methodArray),
+                bsoncxx::builder::basic::kvp("allowedSources", sourceArray),
                 bsoncxx::builder::basic::kvp("authentication", RouteAuthenticationToString(authentication)),
                 bsoncxx::builder::basic::kvp("timeout", static_cast<std::int64_t>(timeout)),
                 bsoncxx::builder::basic::kvp("active", active),
@@ -76,6 +80,13 @@ namespace Euclid::Database::Entity::EAG {
             else if (key == "methods") {
                 for (const auto &method: field.get_array().value) {
                     route.methods.emplace_back(method.get_string().value);
+                }
+            }
+            // Absent on every route written before it existed: empty, which admits everybody - what
+            // those routes have always done.
+            else if (key == "allowedSources") {
+                for (const auto &source: field.get_array().value) {
+                    route.allowedSources.emplace_back(source.get_string().value);
                 }
             }
             else if (key == "type") {

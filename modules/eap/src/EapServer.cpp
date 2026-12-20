@@ -821,6 +821,22 @@ namespace Euclid::EAP {
                     changes.push_back("timeout " + std::to_string(route.timeout) + " -> " + std::to_string(timeout->as_int64()));
                     route.timeout = static_cast<long>(timeout->as_int64());
                 }
+                // Checked by SettingsProblem before the plan is made, so a failure here is not expected;
+                // canonical form, so "10.0.0.1/32" in the file and "10.0.0.1" stored are no change.
+                if (const auto *sources = resource.settings.if_contains("allowedSources")) {
+                    std::vector<std::string> given;
+                    for (const auto &source: sources->as_array()) given.emplace_back(source.as_string());
+                    std::string error;
+                    if (const auto wanted = Database::Entity::EAG::NormaliseSourceRanges(given, error); wanted.has_value() && *wanted != route.allowedSources) {
+                        const auto join = [](const std::vector<std::string> &v) {
+                            std::string all;
+                            for (const auto &s: v) all += (all.empty() ? "" : ",") + s;
+                            return all.empty() ? std::string("anywhere") : all;
+                        };
+                        changes.push_back("allowedSources " + join(route.allowedSources) + " -> " + join(*wanted));
+                        route.allowedSources = *wanted;
+                    }
+                }
 
                 const auto claim = decide(found.has_value(), tags, ern, found.has_value() ? changes : std::vector<std::string>{});
                 if (!claim.has_value()) return {};

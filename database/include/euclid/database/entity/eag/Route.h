@@ -206,6 +206,24 @@ namespace Euclid::Database::Entity::EAG {
         std::vector<std::string> methods;
 
         /**
+         * @brief The networks a caller may connect from, in CIDR notation - "10.0.0.0/8",
+         * "2001:db8::/32", or one address as "192.168.1.7/32". Empty means anywhere.
+         *
+         * @par
+         * Checked before anything else about the request, authentication included: a caller from
+         * outside the list is refused with 403 whatever credential it carries, so a leaked key is
+         * still useless from the wrong network. Matched against the connection's own peer address,
+         * never an X-Forwarded-For header the caller could write themselves - so a gateway behind
+         * another proxy sees that proxy, and the list has to name it.
+         *
+         * @par
+         * Stored canonical (see SourceRange): checked and normalised when the route is written,
+         * so the gateway only ever reads entries it can parse - and one it somehow cannot admits
+         * nobody, see SourceAllowed().
+         */
+        std::vector<std::string> allowedSources;
+
+        /**
          * @brief What a caller must present before a request is forwarded.
          */
         RouteAuthentication authentication = RouteAuthentication::NONE;

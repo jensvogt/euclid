@@ -125,7 +125,7 @@ namespace Euclid::CLI {
      * @brief Every action this module takes, with the one-line summary each is listed by.
      *
      * @par
-     * A table rather than an initialiser inside the help branch, because two things read
+     * A table rather than an initializer inside the help branch, because two things read
      * it now: "help", and tab completion. An action listed in one and not the other is an
      * action somebody cannot find.
      */
@@ -569,7 +569,7 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("prefix,p", po::value<std::string>(), "only count topics whose name starts with this")
                 ("regex,r", po::value<std::string>(), "only count topics whose name matches this regular expression (MongoDB/PCRE syntax), "
-                                                      "anywhere in the name unless anchored with ^ or $; not together with --prefix");
+                 "anywhere in the name unless anchored with ^ or $; not together with --prefix");
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("ens", "get-topic-count", "[--prefix <prefix> | --regex <pattern>]",

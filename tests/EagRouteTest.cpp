@@ -376,4 +376,51 @@ BOOST_FIXTURE_TEST_SUITE(EagRoute, Fixture)
         BOOST_TEST(call("get-route-count", {{"prefix", "x"}, {"matchType", "sideways"}}).first == 400);
     }
 
+    // ── allowed sources ────────────────────────────────────────────────────
+
+    BOOST_AUTO_TEST_CASE(ARouteOpenToAnywhereHasAnEmptyList) {
+        source("open-route", "/api/open");
+        const auto route = get("open-route");
+        BOOST_TEST_REQUIRE(route.as_object().contains("allowedSources"));
+        BOOST_TEST(route.at("allowedSources").as_array().empty());
+    }
+
+    BOOST_AUTO_TEST_CASE(TheAllowedSourcesAreStoredCanonicalAndReplacedWhole) {
+        const auto [status, created] = call("create-route", {{"routeId", "fenced"},
+                                                             {"path", "/api/fenced"},
+                                                             {"applicationId", "orders"},
+                                                             {"allowedSources", boost::json::array{"10.0.0.0/8", "192.168.1.7", "192.168.1.7/32", "2001:DB8::/32"}}});
+        BOOST_TEST_REQUIRE(status == 200);
+        BOOST_TEST(get("fenced").at("allowedSources") == (boost::json::array{"10.0.0.0/8", "192.168.1.7/32", "2001:db8::/32"}));
+
+        // Replaced, not merged.
+        BOOST_TEST_REQUIRE(call("update-route", {{"routeId", "fenced"}, {"allowedSources", boost::json::array{"172.16.0.0/12"}}}).first == 200);
+        BOOST_TEST(get("fenced").at("allowedSources") == (boost::json::array{"172.16.0.0/12"}));
+
+        // An update that does not name it leaves it alone; a copy carries it.
+        BOOST_TEST_REQUIRE(call("update-route", {{"routeId", "fenced"}, {"timeout", 30}}).first == 200);
+        BOOST_TEST(get("fenced").at("allowedSources") == (boost::json::array{"172.16.0.0/12"}));
+        BOOST_TEST_REQUIRE(call("copy-route", {{"routeId", "fenced"}, {"newRouteId", "fenced-copy"}, {"path", "/api/fenced-copy"}}).first == 200);
+        BOOST_TEST(get("fenced-copy").at("allowedSources") == (boost::json::array{"172.16.0.0/12"}));
+
+        // An empty list opens it again.
+        BOOST_TEST_REQUIRE(call("update-route", {{"routeId", "fenced"}, {"allowedSources", boost::json::array{}}}).first == 200);
+        BOOST_TEST(get("fenced").at("allowedSources").as_array().empty());
+    }
+
+    BOOST_AUTO_TEST_CASE(AnUnreadableSourceIsRefusedAndNothingChanges) {
+        const auto base = boost::json::object{{"routeId", "bad-fence"}, {"path", "/api/bad-fence"}, {"applicationId", "orders"}};
+        for (const auto &bad: {boost::json::value(boost::json::array{"10.0.0.1/8"}), boost::json::value(boost::json::array{"example.com"}),
+                               boost::json::value(boost::json::array{42}), boost::json::value("10.0.0.0/8")}) {
+            auto request = base;
+            request["allowedSources"] = bad;
+            BOOST_TEST(call("create-route", request).first == 400, boost::json::serialize(bad));
+        }
+        BOOST_TEST(call("get-route", {{"routeId", "bad-fence"}}).first == 404);
+
+        source("fence-later", "/api/fence-later");
+        BOOST_TEST(call("update-route", {{"routeId", "fence-later"}, {"allowedSources", boost::json::array{"10.0.0.0/33"}}}).first == 400);
+        BOOST_TEST(get("fence-later").at("allowedSources").as_array().empty());
+    }
+
 BOOST_AUTO_TEST_SUITE_END()

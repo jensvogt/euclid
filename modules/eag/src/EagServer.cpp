@@ -21,6 +21,7 @@
 #include <euclid/core/DateTimeUtils.h>
 #include <euclid/core/ErnUtils.h>
 #include <euclid/core/monitoring/MonitoringTimer.h>
+#include <euclid/database/entity/eag/SourceRange.h>
 #include <euclid/database/entity/eam/User.h>
 #include <euclid/database/entity/ekm/Certificate.h>
 
@@ -120,6 +121,34 @@ namespace Euclid::EAG {
             return methods;
         }
 
+        // A route's "allowedSources": nothing when it is not named, the list checked and in
+        // canonical form when it is, or an error. An entry that is not a network is refused rather
+        // than dropped - an allow-list that quietly lost the one entry its author cared about
+        // would lock them out, or, if it was the only entry, open the route to everybody.
+        std::optional<std::vector<std::string> > sourcesField(const boost::json::object &obj, std::string &error) {
+            const auto *value = obj.if_contains("allowedSources");
+            if (!value) return std::nullopt;
+            if (!value->is_array()) {
+                error = "allowedSources must be a list of IP addresses or CIDR networks";
+                return std::nullopt;
+            }
+            std::vector<std::string> given;
+            for (const auto &entry: value->as_array()) {
+                if (!entry.is_string()) {
+                    error = "allowedSources: not an IP address or network: " + boost::json::serialize(entry);
+                    return std::nullopt;
+                }
+                given.emplace_back(entry.as_string());
+            }
+            std::string invalid;
+            auto canonical = Database::Entity::EAG::NormaliseSourceRanges(given, invalid);
+            if (!canonical.has_value()) {
+                error = "allowedSources: " + invalid;
+                return std::nullopt;
+            }
+            return canonical;
+        }
+
         // Whether another route already answers for this path *and* one of these methods.
         //
         // Two routes may share a path as long as their methods do not overlap - that is what lets
@@ -191,6 +220,7 @@ namespace Euclid::EAG {
                     {"moduleTarget", route.moduleTarget},
                     {"moduleAction", route.moduleAction},
                     {"methods", boost::json::array(route.methods.begin(), route.methods.end())},
+                    {"allowedSources", boost::json::array(route.allowedSources.begin(), route.allowedSources.end())},
                     {"authentication", RouteAuthenticationToString(route.authentication)},
                     {"timeout", route.timeout},
                     {"active", route.active},
@@ -384,6 +414,11 @@ namespace Euclid::EAG {
         if (!timeoutError.empty()) return EagServer::ErrorResponse(req, status::bad_request, timeoutError);
         route.timeout = timeout.value_or(0);
 
+        std::string sourcesError;
+        const auto sources = sourcesField(obj, sourcesError);
+        if (!sourcesError.empty()) return EagServer::ErrorResponse(req, status::bad_request, sourcesError);
+        route.allowedSources = sources.value_or(std::vector<std::string>{});
+
         if (const auto *active = obj.if_contains("active"); active && active->is_bool()) route.active = active->as_bool();
 
         // A route that was not stored must not come back looking as though it was - the caller
@@ -458,6 +493,13 @@ namespace Euclid::EAG {
         if ((obj.contains("applicationId") || obj.contains("namespace")) && !route.applicationId.empty()
             && !Database::RepositoryFactory::instance().eapRepository()->findApplicationByApplicationId(route.accountId, route.nameSpace, route.applicationId).has_value()) {
             return EagServer::ErrorResponse(req, status::not_found, "Application not found in namespace '" + route.nameSpace + "', applicationId: " + route.applicationId);
+        }
+        if (obj.contains("allowedSources")) {
+            // The whole list, as with methods: an empty one opens the route to every address again.
+            std::string sourcesError;
+            const auto sources = sourcesField(obj, sourcesError);
+            if (!sourcesError.empty()) return EagServer::ErrorResponse(req, status::bad_request, sourcesError);
+            route.allowedSources = *sources;
         }
         if (obj.contains("authentication")) {
             // Refused rather than defaulted: somebody asking for EUCLID and silently getting NONE
