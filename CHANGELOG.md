@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.11](https://github.com/jensvogt/euclid/compare/2.6.10...v2.6.11) (2026-12-20)
+
+
+### Bug Fixes
+
+* add IP ranges for EAG routes ([7be93b8](https://github.com/jensvogt/euclid/commit/7be93b8c400958b8d6929cbf3b556a6e7b1f264e))
+* add/remove/list allowed sources ([3e11192](https://github.com/jensvogt/euclid/commit/3e11192be1f47b036621cbf84d4211add695c031))
+
 ## [2.6.10](https://github.com/jensvogt/euclid/compare/2.6.9...v2.6.10) (2026-12-19)
 
 
