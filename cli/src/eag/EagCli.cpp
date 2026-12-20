@@ -174,13 +174,16 @@ namespace Euclid::CLI {
      */
     const std::vector<std::pair<std::string, std::string> > &EagCli::Actions() {
         static const std::vector<std::pair<std::string, std::string> > kActions = {
+                {"add-allowed-source", "Allow more client addresses or CIDR ranges to call a route"},
                 {"copy-route", "Create a route from an existing one, changing only what is named"},
                 {"create-route", "Publish a path through the gateway, pointing it at an application"},
                 {"delete-route", "Remove a route, taking its path out of service"},
                 {"get-route", "Show one route's definition"},
                 {"get-route-count", "Count routes, optionally by route ID prefix or regex"},
+                {"list-allowed-sources", "List the client addresses and CIDR ranges a route accepts requests from"},
                 {"list-listeners", "List the ports the gateway answers on and what each speaks"},
                 {"list-routes", "List the configured routes"},
+                {"remove-allowed-source", "Stop allowing client addresses or CIDR ranges to call a route"},
                 {"rename-route", "Give a route another name, leaving everything else as it is"},
                 {"update-route", "Change an existing route's path, application or authentication"},
         };
@@ -213,6 +216,9 @@ namespace Euclid::CLI {
         if (action == "list-routes") return listRoutes(args);
         if (action == "get-route") return getRoute(args);
         if (action == "get-route-count") return getRouteCount(args);
+        if (action == "list-allowed-sources") return listAllowedSources(args);
+        if (action == "add-allowed-source") return addAllowedSource(args);
+        if (action == "remove-allowed-source") return removeAllowedSource(args);
         if (action == "delete-route") return deleteRoute(args);
         if (action == "list-listeners") return listListeners(args);
 
@@ -638,6 +644,104 @@ namespace Euclid::CLI {
         }
 
         return Send(_endpoint, _authentication, _caCertPath, _pretty, "get-route-count", request);
+    }
+
+    int EagCli::listAllowedSources(const std::vector<std::string> &args) const {
+        po::options_description desc("list a route's allowed sources", kHelpLineLength);
+        desc.add_options()
+                ("route-id,r", po::value<std::string>()->required(), "route whose allowed sources to list");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eag", "list-allowed-sources", "--route-id <id>",
+                                   "Lists the client addresses and CIDR ranges a route accepts requests from, in the canonical "
+                                   "form they are stored in (a single address as /32 or /128). Prints {routeId, allowedSources, "
+                                   "count, restricted}. An empty list means the route is open to every address, and restricted "
+                                   "says so as false. Change it with add-allowed-source and remove-allowed-source, or replace it with update-route --allowed-sources.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        return Send(_endpoint, _authentication, _caCertPath, _pretty, "list-allowed-sources",
+                    boost::json::object{{"routeId", vm["route-id"].as<std::string>()}});
+    }
+
+    int EagCli::addAllowedSource(const std::vector<std::string> &args) const {
+        po::options_description desc("allow more addresses to call a route", kHelpLineLength);
+        desc.add_options()
+                ("route-id,r", po::value<std::string>()->required(), "route to change")
+                ("source,s", po::value<std::string>()->required(), "comma-separated client addresses or CIDR ranges to allow, e.g. 192.168.178.0/24,fd00::/8");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eag", "add-allowed-source", "--route-id <id> --source <list>",
+                                   "Adds client addresses or CIDR ranges to the ones a route accepts requests from, keeping those "
+                                   "already listed; an entry that is listed already is left as it is. "
+                                   "Careful with a route that has no list yet: it is open to every address, and after this it "
+                                   "accepts only the entries added - the answer's restricted turns true. "
+                                   "Prints the route's list as list-allowed-sources does, with the entries that were new as added.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        auto sources = SplitSources(vm["source"].as<std::string>());
+        if (sources.empty()) {
+            std::cerr << "error: add-allowed-source failed: --source names no address" << std::endl;
+            return 1;
+        }
+        return Send(_endpoint, _authentication, _caCertPath, _pretty, "add-allowed-source",
+                    boost::json::object{{"routeId", vm["route-id"].as<std::string>()}, {"sources", std::move(sources)}});
+    }
+
+    int EagCli::removeAllowedSource(const std::vector<std::string> &args) const {
+        po::options_description desc("stop allowing addresses to call a route", kHelpLineLength);
+        desc.add_options()
+                ("route-id,r", po::value<std::string>()->required(), "route to change")
+                ("source,s", po::value<std::string>()->required(), "comma-separated client addresses or CIDR ranges to remove, as listed or in any equivalent form")
+                ("open", po::bool_switch(), "allow removing the last entry, which opens the route to every address");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eag", "remove-allowed-source", "--route-id <id> --source <list> [--open]",
+                                   "Removes client addresses or CIDR ranges from the ones a route accepts requests from. "
+                                   "Each has to be listed - 192.168.1.7 removes 192.168.1.7/32 - and if one is not, nothing is "
+                                   "removed and the error names it. A range is removed as listed, never split: removing "
+                                   "10.0.0.5 from a route that allows 10.0.0.0/8 is an error, not a hole in the range. "
+                                   "Removing the last entry would open the route to every address, so it is refused unless "
+                                   "--open is given.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        auto sources = SplitSources(vm["source"].as<std::string>());
+        if (sources.empty()) {
+            std::cerr << "error: remove-allowed-source failed: --source names no address" << std::endl;
+            return 1;
+        }
+        boost::json::object request{{"routeId", vm["route-id"].as<std::string>()}, {"sources", std::move(sources)}};
+        if (vm["open"].as<bool>()) request["open"] = true;
+        return Send(_endpoint, _authentication, _caCertPath, _pretty, "remove-allowed-source", request);
     }
 
     int EagCli::deleteRoute(const std::vector<std::string> &args) const {

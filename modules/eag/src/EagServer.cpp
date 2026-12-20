@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 // Euclid includes
@@ -125,17 +126,18 @@ namespace Euclid::EAG {
         // canonical form when it is, or an error. An entry that is not a network is refused rather
         // than dropped - an allow-list that quietly lost the one entry its author cared about
         // would lock them out, or, if it was the only entry, open the route to everybody.
-        std::optional<std::vector<std::string> > sourcesField(const boost::json::object &obj, std::string &error) {
-            const auto *value = obj.if_contains("allowedSources");
+        std::optional<std::vector<std::string> > sourcesField(const boost::json::object &obj, std::string &error,
+                                                              const std::string &key = "allowedSources") {
+            const auto *value = obj.if_contains(key);
             if (!value) return std::nullopt;
             if (!value->is_array()) {
-                error = "allowedSources must be a list of IP addresses or CIDR networks";
+                error = key + " must be a list of IP addresses or CIDR networks";
                 return std::nullopt;
             }
             std::vector<std::string> given;
             for (const auto &entry: value->as_array()) {
                 if (!entry.is_string()) {
-                    error = "allowedSources: not an IP address or network: " + boost::json::serialize(entry);
+                    error = key + ": not an IP address or network: " + boost::json::serialize(entry);
                     return std::nullopt;
                 }
                 given.emplace_back(entry.as_string());
@@ -143,7 +145,7 @@ namespace Euclid::EAG {
             std::string invalid;
             auto canonical = Database::Entity::EAG::NormaliseSourceRanges(given, invalid);
             if (!canonical.has_value()) {
-                error = "allowedSources: " + invalid;
+                error = key + ": " + invalid;
                 return std::nullopt;
             }
             return canonical;
@@ -812,6 +814,157 @@ namespace Euclid::EAG {
         return EagServer::JsonResponse(req, status::ok, boost::json::serialize(toJson(*route)));
     }
 
+    // What list-, add- and remove-allowed-source answer with.
+    static boost::json::object sourcesJson(const Database::Entity::EAG::Route &route) {
+        boost::json::array sources;
+        for (const auto &source: route.allowedSources) sources.emplace_back(source);
+        return {
+                {"routeId", route.routeId},
+                {"allowedSources", std::move(sources)},
+                {"count", route.allowedSources.size()},
+                {"restricted", !route.allowedSources.empty()},
+        };
+    }
+
+    // One route's allowed sources alone, as {routeId, allowedSources, count}. An empty list is a
+    // route open to every address - said in the answer as well, so nobody reads [] as "nobody".
+    static response<string_body> handleListAllowedSources(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "list-allowed-sources");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EagServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EagServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+
+        const auto routeId = stringField(jv.as_object(), "routeId");
+        if (routeId.empty()) return EagServer::ErrorResponse(req, status::bad_request, "routeId is required");
+
+        const auto route = Database::RepositoryFactory::instance().eagRepository()->findRouteByRouteId(
+                auth.user->accountId, std::string(req["x-euclid-namespace"]), routeId);
+        if (!route.has_value()) {
+            return EagServer::ErrorResponse(req, status::not_found, "Route not found, routeId: " + routeId);
+        }
+
+        return EagServer::JsonResponse(req, status::ok, boost::json::serialize(sourcesJson(*route)));
+    }
+
+    // The entries named in "sources", canonical, for add- and remove-allowed-source; a 400 when
+    // there are none or one does not parse, so nothing is half-applied.
+    static std::variant<std::vector<std::string>, response<string_body> > namedSources(const request<string_body> &req, const boost::json::object &obj) {
+        std::string error;
+        auto sources = sourcesField(obj, error, "sources");
+        if (!error.empty()) return EagServer::ErrorResponse(req, status::bad_request, error);
+        if (!sources.has_value() || sources->empty()) {
+            return EagServer::ErrorResponse(req, status::bad_request, "sources is required: one or more IP addresses or CIDR networks");
+        }
+        return std::move(*sources);
+    }
+
+    // Adds entries to a route's allowed sources, leaving the ones there. An entry already listed is
+    // no error - adding is "make sure it is in". Adding to an empty list closes the route to every
+    // other address, which is said in the log; the caller asked for exactly that.
+    static response<string_body> handleAddAllowedSource(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "add-allowed-source");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EagServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EagServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto routeId = stringField(obj, "routeId");
+        if (routeId.empty()) return EagServer::ErrorResponse(req, status::bad_request, "routeId is required");
+        auto named = namedSources(req, obj);
+        if (auto *refused = std::get_if<response<string_body> >(&named)) return std::move(*refused);
+        const auto &sources = std::get<std::vector<std::string> >(named);
+
+        const auto repository = Database::RepositoryFactory::instance().eagRepository();
+        auto route = repository->findRouteByRouteId(auth.user->accountId, std::string(req["x-euclid-namespace"]), routeId);
+        if (!route.has_value()) return EagServer::ErrorResponse(req, status::not_found, "Route not found, routeId: " + routeId);
+
+        const bool wasOpen = route->allowedSources.empty();
+        boost::json::array added;
+        for (const auto &source: sources) {
+            if (std::ranges::contains(route->allowedSources, source)) continue;
+            route->allowedSources.push_back(source);
+            added.emplace_back(source);
+        }
+
+        if (!added.empty()) {
+            if (!repository->upsertRoute(*route).has_value()) {
+                return EagServer::ErrorResponse(req, status::internal_server_error, "Route could not be stored, routeId: " + routeId);
+            }
+            log_info << "EAG route allowed sources added, routeId: " << routeId << ", added: " << boost::json::serialize(added)
+                     << (wasOpen ? " - the route no longer accepts requests from other addresses" : "");
+        }
+
+        auto body = sourcesJson(*route);
+        body["added"] = std::move(added);
+        return EagServer::JsonResponse(req, status::ok, boost::json::serialize(body));
+    }
+
+    // Removes entries from a route's allowed sources. All or nothing: an entry that is not listed
+    // is a 404 naming it, and nothing is removed - a typo in a removal should not pass as done.
+    // Removing the last entry opens the route to every address, so it has to be asked for with
+    // "open": true; update-route --allowed-sources '' does the same on purpose.
+    static response<string_body> handleRemoveAllowedSource(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "remove-allowed-source");
+
+        AuthResult auth;
+        if (const auto denied = requireAdmin(req, auth)) return *denied;
+
+        boost::json::value jv;
+        if (const auto err = EagServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EagServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
+        const auto &obj = jv.as_object();
+
+        const auto routeId = stringField(obj, "routeId");
+        if (routeId.empty()) return EagServer::ErrorResponse(req, status::bad_request, "routeId is required");
+        auto named = namedSources(req, obj);
+        if (auto *refused = std::get_if<response<string_body> >(&named)) return std::move(*refused);
+        const auto &sources = std::get<std::vector<std::string> >(named);
+        const auto *open = obj.if_contains("open");
+        const bool mayOpen = open != nullptr && open->is_bool() && open->as_bool();
+
+        const auto repository = Database::RepositoryFactory::instance().eagRepository();
+        auto route = repository->findRouteByRouteId(auth.user->accountId, std::string(req["x-euclid-namespace"]), routeId);
+        if (!route.has_value()) return EagServer::ErrorResponse(req, status::not_found, "Route not found, routeId: " + routeId);
+
+        std::string missing;
+        for (const auto &source: sources) {
+            if (!std::ranges::contains(route->allowedSources, source)) missing += (missing.empty() ? "" : ", ") + source;
+        }
+        if (!missing.empty()) {
+            return EagServer::ErrorResponse(req, status::not_found, "Not an allowed source of route " + routeId + ": " + missing);
+        }
+
+        std::erase_if(route->allowedSources, [&](const std::string &listed) { return std::ranges::contains(sources, listed); });
+        if (route->allowedSources.empty() && !mayOpen) {
+            return EagServer::ErrorResponse(req, status::conflict,
+                                            "Removing the last allowed source would open route " + routeId
+                                                    + " to every address; ask for that with open (--open), or keep one");
+        }
+
+        if (!repository->upsertRoute(*route).has_value()) {
+            return EagServer::ErrorResponse(req, status::internal_server_error, "Route could not be stored, routeId: " + routeId);
+        }
+        boost::json::array removed;
+        for (const auto &source: sources) removed.emplace_back(source);
+        log_info << "EAG route allowed sources removed, routeId: " << routeId << ", removed: " << boost::json::serialize(removed)
+                 << (route->allowedSources.empty() ? " - the route now accepts requests from every address" : "");
+
+        auto body = sourcesJson(*route);
+        body["removed"] = std::move(removed);
+        return EagServer::JsonResponse(req, status::ok, boost::json::serialize(body));
+    }
+
     static response<string_body> handleDeleteRoute(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "delete-route");
@@ -850,6 +1003,9 @@ namespace Euclid::EAG {
         if (action == "list-routes") return handleListRoutes(req);
         if (action == "get-route") return handleGetRoute(req);
         if (action == "get-route-count") return handleGetRouteCount(req);
+        if (action == "list-allowed-sources") return handleListAllowedSources(req);
+        if (action == "add-allowed-source") return handleAddAllowedSource(req);
+        if (action == "remove-allowed-source") return handleRemoveAllowedSource(req);
         if (action == "delete-route") return handleDeleteRoute(req);
         if (action == "get-metrics") return EagServer::MetricsResponse(req);
 

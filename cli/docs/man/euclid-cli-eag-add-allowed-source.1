@@ -1,0 +1,74 @@
+.TH EUCLID-CLI-EAG-ADD-ALLOWED-SOURCE 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eag-add-allowed-source \- allow more client addresses to call a gateway route
+.SH SYNOPSIS
+.B euclid-cli eag add-allowed-source
+\fB\-\-route-id\fR|\fB\-r\fR \fIID\fR
+\fB\-\-source\fR|\fB\-s\fR \fILIST\fR
+.SH DESCRIPTION
+Adds client addresses or CIDR ranges, IPv4 or IPv6, to the ones a route
+accepts requests from. The entries already listed stay; an entry that is
+listed already, in any spelling, is left as it is.
+.PP
+.B A route without a list is open to every address.
+Adding to it closes it to everybody but the entries added. That is
+usually the point, but check the route is not one that others call.
+.PP
+Every entry is checked before anything changes: if one does not parse,
+has a prefix out of range or has bits set past its prefix, the request
+is refused and nothing is added.
+.PP
+Requires an administrator session, like every
+.B eag
+action.
+.SH OPTIONS
+.TP
+.BR \-r ", " \-\-route-id " " \fIID\fR
+The route to change. Required.
+.TP
+.BR \-s ", " \-\-source " " \fILIST\fR
+Comma-separated addresses or CIDR ranges, for example
+.BR 192.168.178.0/24,fd00::/8 .
+A plain address stands for itself alone (/32 or /128). Required.
+.SH OUTPUT
+The route's list as
+.BR euclid-cli-eag-list-allowed-sources (1)
+prints it, with the entries that were new as
+.BR added :
+.RS
+.nf
+{
+  "routeId": "shop-api",
+  "allowedSources": ["192.168.178.0/24", "fd00::/8"],
+  "count": 2,
+  "restricted": true,
+  "added": ["fd00::/8"]
+}
+.fi
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+The list was changed, or already had every entry.
+.TP
+.B 1
+Invalid arguments, an entry that is not an address or range, no
+administrator session, the server could not be reached, or there is no
+route with that ID in the namespace.
+.SH EXAMPLES
+.RS
+.nf
+# Only the home network may call shop-api
+euclid-cli eag add-allowed-source -r shop-api -s 192.168.178.0/24
+
+# And one outside host
+euclid-cli eag add-allowed-source -r shop-api -s 203.0.113.17
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eag (1),
+.BR euclid-cli-eag-remove-allowed-source (1),
+.BR euclid-cli-eag-list-allowed-sources (1),
+.BR euclid-cli-eag-update-route (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

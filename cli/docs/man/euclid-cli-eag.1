@@ -432,6 +432,11 @@ momentary outage there does not become an outage of every application
 behind the gateway.
 .SH ACTIONS
 .TP
+.B add-allowed-source
+Allows more client addresses or CIDR ranges to call a route, keeping
+those already listed. See
+.BR euclid-cli-eag-add-allowed-source (1).
+.TP
 .B copy-route
 Creates a route from an existing one, changing only what is named \- the
 same path for another namespace, other methods on the same path. See
@@ -453,6 +458,11 @@ Shows one route's definition. See
 Counts routes, optionally by route ID prefix or regular expression. See
 .BR euclid-cli-eag-get-route-count (1).
 .TP
+.B list-allowed-sources
+Lists the client addresses and CIDR ranges a route accepts requests
+from. See
+.BR euclid-cli-eag-list-allowed-sources (1).
+.TP
 .B list-listeners
 Lists the ports the gateway answers on, what each speaks, and the
 certificate an HTTPS one serves. See
@@ -461,6 +471,10 @@ certificate an HTTPS one serves. See
 .B list-routes
 Lists the configured routes. See
 .BR euclid-cli-eag-list-routes (1).
+.TP
+.B remove-allowed-source
+Stops allowing client addresses or CIDR ranges to call a route. See
+.BR euclid-cli-eag-remove-allowed-source (1).
 .TP
 .B rename-route
 Gives a route another name, leaving everything else as it is. See
@@ -696,6 +710,9 @@ euclid-cli eag update-route --route-id resource --active true
 .BR euclid-cli-eag-list-listeners (1),
 .BR euclid-cli-eag-get-route (1),
 .BR euclid-cli-eag-get-route-count (1),
+.BR euclid-cli-eag-list-allowed-sources (1),
+.BR euclid-cli-eag-add-allowed-source (1),
+.BR euclid-cli-eag-remove-allowed-source (1),
 .BR euclid-cli-eag-delete-route (1),
 .BR euclid-cli-eap (1),
 .BR euclid-cli-emm (1),
