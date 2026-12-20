@@ -7,6 +7,7 @@
 
 // C++ includes
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <random>
 #include <string>
@@ -421,6 +422,73 @@ BOOST_FIXTURE_TEST_SUITE(EagRoute, Fixture)
         source("fence-later", "/api/fence-later");
         BOOST_TEST(call("update-route", {{"routeId", "fence-later"}, {"allowedSources", boost::json::array{"10.0.0.0/33"}}}).first == 400);
         BOOST_TEST(get("fence-later").at("allowedSources").as_array().empty());
+    }
+
+    BOOST_AUTO_TEST_CASE(ListAllowedSourcesShowsTheListAndWhetherItRestricts) {
+        source("listed-open", "/api/listed-open");
+        const auto [openStatus, open] = call("list-allowed-sources", {{"routeId", "listed-open"}});
+        BOOST_TEST_REQUIRE(openStatus == 200);
+        BOOST_TEST(open.at("routeId").as_string() == "listed-open");
+        BOOST_TEST(open.at("allowedSources").as_array().empty());
+        BOOST_TEST(open.at("count").to_number<std::int64_t>() == 0);
+        BOOST_TEST(!open.at("restricted").as_bool());
+
+        BOOST_TEST_REQUIRE(call("update-route", {{"routeId", "listed-open"}, {"allowedSources", boost::json::array{"192.168.178.0/24", "FD00::/8"}}}).first == 200);
+        const auto [status, fenced] = call("list-allowed-sources", {{"routeId", "listed-open"}});
+        BOOST_TEST_REQUIRE(status == 200);
+        BOOST_TEST(fenced.at("allowedSources") == (boost::json::array{"192.168.178.0/24", "fd00::/8"}));
+        BOOST_TEST(fenced.at("count").to_number<std::int64_t>() == 2);
+        BOOST_TEST(fenced.at("restricted").as_bool());
+
+        BOOST_TEST(call("list-allowed-sources", {{"routeId", "no-such-route"}}).first == 404);
+        BOOST_TEST(call("list-allowed-sources", {}).first == 400);
+        // Namespaced like get-route: the route is not visible from integration.
+        BOOST_TEST(call("list-allowed-sources", {{"routeId", "listed-open"}}, kIntegration).first == 404);
+    }
+
+    BOOST_AUTO_TEST_CASE(AddingKeepsWhatIsListedAndIgnoresWhatIsThere) {
+        source("added-to", "/api/added-to");
+        const auto [status, first] = call("add-allowed-source", {{"routeId", "added-to"}, {"sources", boost::json::array{"192.168.178.0/24"}}});
+        BOOST_TEST_REQUIRE(status == 200);
+        BOOST_TEST(first.at("restricted").as_bool());
+        BOOST_TEST(first.at("added") == (boost::json::array{"192.168.178.0/24"}));
+
+        // Already there in another spelling, plus one new: only the new one is added.
+        const auto [again, second] = call("add-allowed-source", {{"routeId", "added-to"}, {"sources", boost::json::array{"192.168.178.0/24", "FD00::/8"}}});
+        BOOST_TEST_REQUIRE(again == 200);
+        BOOST_TEST(second.at("added") == (boost::json::array{"fd00::/8"}));
+        BOOST_TEST(get("added-to").at("allowedSources") == (boost::json::array{"192.168.178.0/24", "fd00::/8"}));
+
+        // Nothing is half-applied: one bad entry refuses the lot.
+        BOOST_TEST(call("add-allowed-source", {{"routeId", "added-to"}, {"sources", boost::json::array{"10.0.0.0/8", "10.0.0.1/8"}}}).first == 400);
+        BOOST_TEST(get("added-to").at("allowedSources").as_array().size() == 2);
+        BOOST_TEST(call("add-allowed-source", {{"routeId", "added-to"}, {"sources", boost::json::array{}}}).first == 400);
+        BOOST_TEST(call("add-allowed-source", {{"routeId", "added-to"}}).first == 400);
+        BOOST_TEST(call("add-allowed-source", {{"routeId", "no-such-route"}, {"sources", boost::json::array{"10.0.0.0/8"}}}).first == 404);
+    }
+
+    BOOST_AUTO_TEST_CASE(RemovingIsAllOrNothingAndTheLastNeedsOpen) {
+        source("removed-from", "/api/removed-from");
+        BOOST_TEST_REQUIRE(call("update-route", {{"routeId", "removed-from"},
+                                                 {"allowedSources", boost::json::array{"10.0.0.0/8", "192.168.1.7", "fd00::/8"}}}).first == 200);
+
+        // 10.0.0.5 is inside 10.0.0.0/8 but is not an entry: nothing is removed, not even fd00::/8.
+        BOOST_TEST(call("remove-allowed-source", {{"routeId", "removed-from"}, {"sources", boost::json::array{"fd00::/8", "10.0.0.5"}}}).first == 404);
+        BOOST_TEST(get("removed-from").at("allowedSources").as_array().size() == 3);
+
+        // Any spelling of a listed entry removes it.
+        const auto [status, body] = call("remove-allowed-source", {{"routeId", "removed-from"}, {"sources", boost::json::array{"192.168.1.7/32", "FD00::/8"}}});
+        BOOST_TEST_REQUIRE(status == 200);
+        BOOST_TEST(body.at("allowedSources") == (boost::json::array{"10.0.0.0/8"}));
+        BOOST_TEST(body.at("removed") == (boost::json::array{"192.168.1.7/32", "fd00::/8"}));
+
+        // The last one would open the route: refused unless asked for.
+        BOOST_TEST(call("remove-allowed-source", {{"routeId", "removed-from"}, {"sources", boost::json::array{"10.0.0.0/8"}}}).first == 409);
+        BOOST_TEST(get("removed-from").at("allowedSources") == (boost::json::array{"10.0.0.0/8"}));
+        const auto [opened, open] = call("remove-allowed-source", {{"routeId", "removed-from"}, {"sources", boost::json::array{"10.0.0.0/8"}}, {"open", true}});
+        BOOST_TEST_REQUIRE(opened == 200);
+        BOOST_TEST(!open.at("restricted").as_bool());
+        BOOST_TEST(get("removed-from").at("allowedSources").as_array().empty());
     }
 
 BOOST_AUTO_TEST_SUITE_END()

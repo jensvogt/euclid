@@ -102,6 +102,33 @@ namespace Euclid::CLI {
         int getRouteCount(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Lists the client addresses and CIDR ranges one route accepts requests from.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int listAllowedSources(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Adds client addresses or CIDR ranges to a route's allowed sources.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int addAllowedSource(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Removes client addresses or CIDR ranges from a route's allowed sources.
+         *
+         * @param args command line arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int removeAllowedSource(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Shows one route's definition.
          *
          * @param args command line arguments

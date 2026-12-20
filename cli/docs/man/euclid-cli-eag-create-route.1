@@ -238,6 +238,8 @@ Each entry is checked when the route is saved: an address that does not
 parse, a prefix out of range, or a range with bits set past its prefix
 (10.0.0.1/8 \- did you mean 10.0.0.0/8 or 10.0.0.1?) is refused with 400.
 Entries are stored in canonical form, duplicates removed.
+.BR euclid-cli-eag-list-allowed-sources (1)
+shows the list.
 .RE
 .TP
 .BR \-i ", " \-\-inactive

@@ -1,0 +1,77 @@
+.TH EUCLID-CLI-EAG-REMOVE-ALLOWED-SOURCE 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eag-remove-allowed-source \- stop allowing client addresses to call a gateway route
+.SH SYNOPSIS
+.B euclid-cli eag remove-allowed-source
+\fB\-\-route-id\fR|\fB\-r\fR \fIID\fR
+\fB\-\-source\fR|\fB\-s\fR \fILIST\fR
+.RB [ \-\-open ]
+.SH DESCRIPTION
+Removes client addresses or CIDR ranges from the ones a route accepts
+requests from.
+.PP
+Each entry has to be listed. Any equivalent spelling finds it:
+.B 192.168.1.7
+removes
+.BR 192.168.1.7/32 .
+If one is not listed, nothing is removed and the error names it, so a
+typo does not pass as done.
+.PP
+A range is removed as it is listed and is never split. Removing
+.B 10.0.0.5
+from a route that allows
+.B 10.0.0.0/8
+is an error, not a hole in the range. To shut out one host inside a
+range, list the parts of the range that remain with
+.BR euclid-cli-eag-update-route (1).
+.PP
+Removing the last entry would open the route to every address. That is
+refused unless
+.B \-\-open
+is given.
+.PP
+Requires an administrator session, like every
+.B eag
+action.
+.SH OPTIONS
+.TP
+.BR \-r ", " \-\-route-id " " \fIID\fR
+The route to change. Required.
+.TP
+.BR \-s ", " \-\-source " " \fILIST\fR
+Comma-separated addresses or CIDR ranges to remove. Required.
+.TP
+.B \-\-open
+Allow removing the last entry, which opens the route to every address.
+.SH OUTPUT
+The route's list as
+.BR euclid-cli-eag-list-allowed-sources (1)
+prints it, with the entries taken out as
+.BR removed .
+.SH EXIT STATUS
+.TP
+.B 0
+The entries were removed.
+.TP
+.B 1
+Invalid arguments, an entry that is not listed, the last entry without
+.BR \-\-open ,
+no administrator session, the server could not be reached, or there is
+no route with that ID in the namespace.
+.SH EXAMPLES
+.RS
+.nf
+# The outside host no longer
+euclid-cli eag remove-allowed-source -r shop-api -s 203.0.113.17
+
+# Remove the last entry: shop-api is open to everybody again
+euclid-cli eag remove-allowed-source -r shop-api -s 192.168.178.0/24 --open
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eag (1),
+.BR euclid-cli-eag-add-allowed-source (1),
+.BR euclid-cli-eag-list-allowed-sources (1),
+.BR euclid-cli-eag-update-route (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

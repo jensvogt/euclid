@@ -1,0 +1,84 @@
+.TH EUCLID-CLI-EAG-LIST-ALLOWED-SOURCES 1 "December 2026" "euclid-cli 2.6.5" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eag-list-allowed-sources \- list the client addresses a gateway route accepts requests from
+.SH SYNOPSIS
+.B euclid-cli eag list-allowed-sources
+\fB\-\-route-id\fR|\fB\-r\fR \fIID\fR
+.SH DESCRIPTION
+Lists the client addresses and CIDR ranges, IPv4 and IPv6, that a route
+in your session's namespace accepts requests from. A request from any
+other address is answered 403 Forbidden before authentication.
+.PP
+Entries are shown in the canonical form they are stored in: a single
+address as /32 (IPv4) or /128 (IPv6), IPv6 in lower case and shortened.
+.PP
+An empty list means the route is open to every address.
+.B restricted
+says so explicitly, so an empty list is not read as "nobody".
+.PP
+Entries are added and removed one at a time with
+.BR euclid-cli-eag-add-allowed-source (1)
+and
+.BR euclid-cli-eag-remove-allowed-source (1).
+The whole list is set with
+.B \-\-allowed\-sources
+on
+.BR euclid-cli-eag-create-route (1),
+.BR euclid-cli-eag-update-route (1)
+and
+.BR euclid-cli-eag-copy-route (1),
+or with
+.B allowedSources
+on a route declared in an application's
+.I euclid/
+folder.
+.PP
+Requires an administrator session, like every
+.B eag
+action.
+.SH OPTIONS
+.TP
+.BR \-r ", " \-\-route-id " " \fIID\fR
+The route whose allowed sources to list. Required.
+.SH OUTPUT
+.RS
+.nf
+{
+  "routeId": "shop-api",
+  "allowedSources": ["192.168.178.0/24", "fd00::/8"],
+  "count": 2,
+  "restricted": true
+}
+.fi
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+The list is printed as JSON.
+.TP
+.B 1
+Invalid arguments, no administrator session, the server could not be
+reached, or there is no route with that ID in the namespace.
+.SH EXAMPLES
+.RS
+.nf
+# The addresses allowed to call shop-api
+euclid-cli eag list-allowed-sources --route-id shop-api
+
+# One per line
+euclid-cli --pretty 0 eag list-allowed-sources -r shop-api | jq -r '.allowedSources[]'
+
+# Restrict it to the home network, then check
+euclid-cli eag update-route -r shop-api --allowed-sources 192.168.178.0/24
+euclid-cli eag list-allowed-sources -r shop-api
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eag (1),
+.BR euclid-cli-eag-add-allowed-source (1),
+.BR euclid-cli-eag-remove-allowed-source (1),
+.BR euclid-cli-eag-get-route (1),
+.BR euclid-cli-eag-update-route (1),
+.BR euclid-cli-eag-create-route (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>
