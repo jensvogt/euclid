@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.12](https://github.com/jensvogt/euclid/compare/2.6.11...v2.6.12) (2026-12-21)
+
+
+### Bug Fixes
+
+* add/remove/list allowed sources ([b35f311](https://github.com/jensvogt/euclid/commit/b35f311457304995eba2f58a1f0d98337338566d))
+
 ## [2.6.11](https://github.com/jensvogt/euclid/compare/2.6.10...v2.6.11) (2026-12-20)
 
 
