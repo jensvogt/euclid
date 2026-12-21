@@ -19,7 +19,7 @@ to, a place to keep a password, something to check who is calling, and something
 endpoint. Assembling that yourself means running MinIO, RabbitMQ, Vault, Keycloak and nginx, and
 keeping five sets of concepts, credentials and configuration in your head.
 
-euclid is those things as one thing. A single gateway process authenticates every request and routes
+Euclid is those things as one thing. A single gateway process authenticates every request and routes
 it over a Unix socket to the module that owns that service; the modules are separate processes it
 starts, supervises and restarts. It will also run **your** applications the same way - Java, Python,
 Node.js, Rust or C++ - scale them, hand them their credentials, and publish them through its own API
@@ -28,11 +28,9 @@ gateway.
 It is small enough to run on a laptop, a build agent or an industrial PC, and self-contained enough
 to run somewhere with no internet at all.
 
-**It is not an AWS emulator.** The AWS SDKs will not talk to it - euclid speaks its own API, with its
-own CLI and its own Java, Python, Node.js and C++ clients. What it borrows from the large providers
-is the *shape* of the services and the way resources are named, because those ideas are good and
-widely understood. If what you want is to point an existing AWS SDK somewhere local, you want
-LocalStack, not this.
+Euclid speaks its own API, with its own CLI and its own Java, Python, Node.js and C++ clients. What
+it borrows from the large providers is the *shape* of the services and the way resources are named,
+because those ideas are good and widely understood.
 
 | Module  | What it does                                                                                    | Familiar as      | Status |
 |---------|-------------------------------------------------------------------------------------------------|------------------|--------|
@@ -41,7 +39,7 @@ LocalStack, not this.
 | **ens** | Notifications: publish/subscribe topics fanning out to queues                                   | SNS              | ✅     |
 | **esm** | Storage: buckets and objects, multipart transfer, encryption at rest                            | S3               | ✅     |
 | **ekv** | Key/value store: tables of JSON items, looked up by key and queried by sort-key range           | DynamoDB         | ✅     |
-| **eds** | Domain name service: DNS zones and records, plus names for every application and node          | Route 53         | ✅     |
+| **eds** | Domain name service: DNS zones and records, plus names for every application and node           | Route 53         | ✅     |
 | **ess** | Secrets store: passwords and connection details, encrypted under an EKM key                     | Secrets Manager  | ✅     |
 | **ekm** | Key management: cryptographic keys, encrypt/decrypt, TLS certificates                           | KMS              | ✅     |
 | **eap** | Applications: Java, Python, Node.js, Rust or C++ processes euclid runs, scales and supervises   | ECS / App Runner | ✅     |
@@ -100,11 +98,11 @@ services:
   euclid:
     image: jensvogt/euclid:latest
     hostname: euclid            # the generated gateway certificate is issued to the host name
-    ports: ["5566:5566", "2121:2121", "8080:8080"]
+    ports: [ "5566:5566", "2121:2121", "8080:8080" ]
 
   wrk-1:
     image: jensvogt/euclid-wrk:latest
-    depends_on: [euclid]
+    depends_on: [ euclid ]
     restart: unless-stopped
     environment:
       EUCLID_ENDPOINT: https://euclid:5566
@@ -879,8 +877,8 @@ appended. List every zone you create here, then restart `systemd-resolved`:
 ```ini
 # /etc/systemd/resolved.conf.d/euclid.conf
 [Resolve]
-DNS=127.0.0.1:1053
-Domains=~euclid.internal ~corp.example
+DNS = 127.0.0.1:1053
+Domains = ~euclid.internal ~corp.example
 ```
 
 Check it with `resolvectl query manager.euclid.internal`, or `getent hosts manager.euclid.internal` to see what
@@ -890,7 +888,9 @@ programs see.
 `euclid.modules.eds`:
 
 ```json
-"forwarders": ["192.168.178.1"]
+"forwarders": [
+  "192.168.178.1"
+]
 ```
 
 Then other names are answered too, for clients in `allow-recursion` (loopback and private ranges by default; keep it
