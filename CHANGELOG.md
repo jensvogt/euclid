@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.14](https://github.com/jensvogt/euclid/compare/2.6.13...v2.6.14) (2026-12-22)
+
+
+### Bug Fixes
+
+* ESM bucket versioning ([f2ac312](https://github.com/jensvogt/euclid/commit/f2ac31214e42de42b06fab7531c83f02d02b799f))
+* ESM bucket versioning ([1941603](https://github.com/jensvogt/euclid/commit/194160333a199b068a3dacf46a049ace343729e9))
+
 ## [2.6.13](https://github.com/jensvogt/euclid/compare/2.6.12...v2.6.13) (2026-12-22)
 
 
