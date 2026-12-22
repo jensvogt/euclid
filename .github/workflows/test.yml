@@ -67,6 +67,12 @@ jobs:
           vcpkgJsonGlob: 'vcpkg.json'
           runVcpkgInstall: false
 
+      # libssh's port downloads from www.libssh.org alone, and an outage there fails the whole
+      # configure step. See the script for why a mirror copy is safe to hand vcpkg.
+      - name: Seed the libssh source tarball
+        shell: bash
+        run: bash .github/scripts/seed-libssh-download.sh "${{ env.VCPKG_ROOT }}"
+
       - name: Set g++-14 as default
         run: |
           sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 14

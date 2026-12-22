@@ -149,6 +149,12 @@ jobs:
           vcpkgJsonGlob: 'vcpkg.json'
           runVcpkgInstall: false
 
+      # libssh's port downloads from www.libssh.org alone, and an outage there fails the whole
+      # build. See .github/scripts/seed-libssh-download.sh for why a mirror copy is safe.
+      - name: Seed the libssh source tarball
+        shell: bash
+        run: bash .github/scripts/seed-libssh-download.sh "${{ env.VCPKG_ROOT }}"
+
       - name: Build (Backend)
         shell: cmd
         run: |
@@ -369,6 +375,12 @@ jobs:
         with:
           vcpkgDirectory: ${{ env.VCPKG_ROOT }}
           vcpkgJsonGlob: 'vcpkg.json'
+
+      # libssh's port downloads from www.libssh.org alone, and an outage there fails the whole
+      # build. See .github/scripts/seed-libssh-download.sh for why a mirror copy is safe.
+      - name: Seed the libssh source tarball
+        shell: bash
+        run: bash .github/scripts/seed-libssh-download.sh "${{ env.VCPKG_ROOT }}"
 
       - name: Build (Backend)
         run: |
@@ -765,6 +777,12 @@ jobs:
         with:
           vcpkgDirectory: ${{ env.VCPKG_ROOT }}
           vcpkgJsonGlob: 'vcpkg.json'
+
+      # libssh's port downloads from www.libssh.org alone, and an outage there fails the whole
+      # build. See .github/scripts/seed-libssh-download.sh for why a mirror copy is safe.
+      - name: Seed the libssh source tarball
+        shell: bash
+        run: bash .github/scripts/seed-libssh-download.sh "${{ env.VCPKG_ROOT }}"
 
       - name: Set g++-14 as default
         run: |
