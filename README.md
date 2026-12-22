@@ -28,9 +28,9 @@ gateway.
 It is small enough to run on a laptop, a build agent or an industrial PC, and self-contained enough
 to run somewhere with no internet at all.
 
-Euclid speaks its own API, with its own CLI and its own Java, Python, Node.js and C++ clients. What
-it borrows from the large providers is the *shape* of the services and the way resources are named,
-because those ideas are good and widely understood.
+Euclid speaks its own API, with its own CLI and its own Java, Python, Node.js, Rust and C++ clients.
+What it borrows from the large providers is the *shape* of the services and the way resources are
+named, because those ideas are good and widely understood.
 
 | Module  | What it does                                                                                    | Familiar as      | Status |
 |---------|-------------------------------------------------------------------------------------------------|------------------|--------|
