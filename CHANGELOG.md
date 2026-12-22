@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.13](https://github.com/jensvogt/euclid/compare/2.6.12...v2.6.13) (2026-12-22)
+
+
+### Bug Fixes
+
+* EAM get-namespace CLI command ([ebf8d01](https://github.com/jensvogt/euclid/commit/ebf8d0100aa0e343b320e8bd06a02641d5053c2f))
+* EAM get-namespace CLI command ([2e9f4e1](https://github.com/jensvogt/euclid/commit/2e9f4e1204bde43aac249e36bcc74d14a74b4156))
+
 ## [2.6.12](https://github.com/jensvogt/euclid/compare/2.6.11...v2.6.12) (2026-12-21)
 
 
