@@ -33,6 +33,7 @@
 #include <euclid/dto/eam/CheckPermissionRequest.h>
 #include <euclid/dto/eam/CreateRoleRequest.h>
 #include <euclid/dto/eam/DeleteRoleRequest.h>
+#include <euclid/dto/eam/GetNamespaceRequest.h>
 #include <euclid/dto/eam/GetRoleRequest.h>
 #include <euclid/dto/eam/GrantRoleRequest.h>
 #include <euclid/dto/eam/ListGrantsRequest.h>
@@ -451,6 +452,15 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int createNamespace(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Shows one namespace, by account ID and name or by ERN
+         *
+         * @param args action arguments
+         * @return 0 on success, 1 on failure
+         */
+        [[nodiscard]]
+        int getNamespace(const std::vector<std::string> &args) const;
 
         /**
          * @brief Lists namespaces under an account

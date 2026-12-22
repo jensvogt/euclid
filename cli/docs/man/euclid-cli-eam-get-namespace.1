@@ -1,0 +1,85 @@
+.TH EUCLID-CLI-EAM-GET-NAMESPACE 1 "December 2026" "euclid-cli 1.0.53" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eam-get-namespace \- show one namespace's definition
+.SH SYNOPSIS
+.B euclid-cli eam get-namespace
+.BR \-\-account | \-a
+.I ACCOUNT_ID
+.BR \-\-name | \-n
+.I NAME
+.br
+.B euclid-cli eam get-namespace
+.BR \-\-name | \-n
+.I ERN
+.SH DESCRIPTION
+Prints one namespace as JSON: the account it belongs to, its name, its
+ERN, its description, and when it was created and last changed.
+.PP
+This is the same description
+.BR euclid-cli-eam-list-namespaces (1)
+gives of each of its own, for a single namespace.
+.PP
+A namespace's name is unique only within its account, so a namespace is
+named by its account ID and name together, or by its ERN, which carries
+both.
+.PP
+The caller must be authenticated (see
+.BR euclid-cli-eam-login (1))
+and hold
+.I eam:get-namespace
+in the session's namespace. The answer covers the namespaces the caller
+may work in, as
+.BR euclid-cli-eam-list-namespaces (1)
+does: an administrator of the account sees every one, anybody else only
+those a grant in that account names or covers with
+.IR * .
+Any other namespace is reported as not found, exactly like one that does
+not exist.
+.SH OPTIONS
+.TP
+.BR \-a ", " \-\-account " " \fIACCOUNT_ID\fR
+The account the namespace belongs to. Required unless
+.B \-\-name
+is a full ERN.
+.TP
+.BR \-n ", " \-\-name " " \fINAME\fR|\fIERN\fR
+The namespace name. Required. A full ERN is accepted too and names the
+namespace on its own, for example
+.IR ern:eam:eu-central-1:000000000000:namespace:dev .
+.SH EXIT STATUS
+.TP
+.B 0
+The namespace is printed as JSON.
+.TP
+.B 1
+Missing/invalid arguments, the server could not be reached, no such
+namespace exists or the caller may not see it, or the caller is not
+authenticated. If the failure was an expired or invalid session
+(\fIHTTP 401\fR), the stored credentials file is removed; run
+.B euclid-cli eam login
+again before retrying.
+.SH EXAMPLES
+.PP
+By account ID and name:
+.RS
+.nf
+euclid-cli eam get-namespace --account 000000000000 --name dev
+.fi
+.RE
+.PP
+By ERN, which names the same namespace:
+.RS
+.nf
+euclid-cli eam get-namespace \\
+    --name ern:eam:eu-central-1:000000000000:namespace:dev
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eam (1),
+.BR euclid-cli-eam-login (1),
+.BR euclid-cli-eam-list-namespaces (1),
+.BR euclid-cli-eam-create-namespace (1),
+.BR euclid-cli-eam-delete-namespace (1),
+.BR euclid-cli-eam-change-namespace (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

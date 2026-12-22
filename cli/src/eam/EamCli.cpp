@@ -431,6 +431,7 @@ namespace Euclid::CLI {
                 {"delete-role", "Delete a role"},
                 {"delete-user-group", "Delete an existing user group"},
                 {"get-account", "Show one account"},
+                {"get-namespace", "Show one namespace"},
                 {"get-role", "Show one role and what it grants"},
                 {"get-user", "Show one user"},
                 {"get-user-group", "Show one user group and who is in it"},
@@ -562,6 +563,9 @@ namespace Euclid::CLI {
         }
         if (action == "create-namespace") {
             return createNamespace(args);
+        }
+        if (action == "get-namespace") {
+            return getNamespace(args);
         }
         if (action == "list-namespaces") {
             return listNamespaces(args);
@@ -2007,6 +2011,64 @@ namespace Euclid::CLI {
 
             if (!response.IsSuccess()) {
                 reportFailure("create-namespace", response);
+                return 1;
+            }
+
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EamCli::getNamespace(const std::vector<std::string> &args) const {
+        po::options_description desc("eam get-namespace options", kHelpLineLength);
+        desc.add_options()
+                ("account,a", po::value<std::string>(), "account ID; not needed when --name is a full ERN")
+                ("name,n", po::value<std::string>()->required(), "namespace name; a full ERN also works");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eam", "get-namespace", "--account <accountId> --name <name> | --name <ern>",
+                                   "Shows one namespace as JSON: its account, name, ERN, description and when it was "
+                                   "created and last changed.\n\n"
+                                   "The same description \"list-namespaces\" gives of each of its own, for one namespace. "
+                                   "A namespace's name is unique only within its account, so it is named by account ID "
+                                   "and name together, or by its ERN alone.\n\n"
+                                   "Answers for the namespaces you may work in: an account administrator sees every one, "
+                                   "anybody else those a grant in the account names. Any other namespace is reported as "
+                                   "not found.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        const auto name = vm["name"].as<std::string>();
+        Dto::EAM::GetNamespaceRequest request;
+        if (name.starts_with("ern:")) {
+            request.ern = name;
+        } else {
+            if (!vm.contains("account")) {
+                std::cerr << "error: --account is required unless --name is a full ERN\n\n" << desc << std::endl;
+                return 1;
+            }
+            request.accountId = vm["account"].as<std::string>();
+            request.name = name;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eam", "get-namespace", boost::json::value_from(request));
+
+            if (!response.IsSuccess()) {
+                reportFailure("get-namespace", response);
                 return 1;
             }
 

@@ -33,6 +33,8 @@
 #include <euclid/dto/eam/DeleteUserGroupRequest.h>
 #include <euclid/dto/eam/GetAccountRequest.h>
 #include <euclid/dto/eam/GetAccountResponse.h>
+#include <euclid/dto/eam/GetNamespaceRequest.h>
+#include <euclid/dto/eam/GetNamespaceResponse.h>
 #include <euclid/dto/eam/ListAccountsRequest.h>
 #include <euclid/dto/eam/ListAccountsResponse.h>
 #include <euclid/dto/eam/ListMyAccountsResponse.h>
@@ -2044,6 +2046,57 @@ namespace Euclid::EAM {
         return EamServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::value_from(response)));
     }
 
+    // Reads one namespace, by account ID and name or by ERN. Answers for the namespaces
+    // list-namespaces would show this caller and no others: an account administrator sees every
+    // one, anybody else those a grant in the account names (or covers with "*"). The gate has
+    // already checked "eam:get-namespace" - but against x-euclid-namespace, the namespace the
+    // session is in, not the one in the body, so that second question is asked here.
+    static response<string_body> handleGetNamespace(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "get-namespace");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EamServer::ParseJsonBody(req, jv)) return *err;
+
+        const auto request = boost::json::value_to<Dto::EAM::GetNamespaceRequest>(jv);
+        const bool byErn = request.accountId.empty() && request.name.empty();
+        if (byErn && request.ern.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "Either accountId and name, or ern, is required");
+        }
+        if (!byErn && (request.accountId.empty() || request.name.empty())) {
+            return EamServer::ErrorResponse(req, status::bad_request, "accountId and name are required together");
+        }
+
+        const auto repo = Database::RepositoryFactory::instance().eamRepository();
+        const auto ns = byErn ? repo->findNamespaceByErn(request.ern)
+                              : repo->findNamespaceByName(request.accountId, request.name);
+
+        // One the caller may not see is answered exactly like one that does not exist, so that
+        // asking cannot be used to find out which namespaces an account has.
+        const auto visible = [&] {
+            if (!ns.has_value()) return false;
+            if (isAccountAdmin(*auth.user, ns->accountId)) return true;
+            return std::ranges::any_of(Database::CachedGrantsOf(*auth.user), [&](const auto &grant) {
+                return grant.accountId == ns->accountId &&
+                       (std::ranges::contains(grant.namespaces, "*") || std::ranges::contains(grant.namespaces, ns->name));
+            });
+        }();
+        if (!visible) {
+            return EamServer::ErrorResponse(req, status::not_found,
+                                            byErn ? "Namespace not found, ern: " + request.ern
+                                                  : "Namespace not found, accountId: " + request.accountId + ", name: " + request.name);
+        }
+
+        log_debug << "EAM GetNamespace, accountId: " << ns->accountId << ", name: " << ns->name << ", user: " << auth.user->userId;
+
+        Dto::EAM::GetNamespaceResponse response;
+        response.ns = Dto::EAM::EamMapper::toDto(*ns);
+        return EamServer::JsonResponse(req, status::ok, response.toJson());
+    }
+
     static response<string_body> handleDeleteNamespace(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "delete-namespace");
@@ -2675,6 +2728,7 @@ namespace Euclid::EAM {
             ListMyAccounts,
             DeleteAccount,
             CreateNamespace,
+            GetNamespace,
             ListNamespaces,
             DeleteNamespace,
             ChangeNamespace,
@@ -2729,6 +2783,7 @@ namespace Euclid::EAM {
         if (action == "list-my-accounts") return Action::ListMyAccounts;
         if (action == "delete-account") return Action::DeleteAccount;
         if (action == "create-namespace") return Action::CreateNamespace;
+        if (action == "get-namespace") return Action::GetNamespace;
         if (action == "list-namespaces") return Action::ListNamespaces;
         if (action == "delete-namespace") return Action::DeleteNamespace;
         if (action == "change-namespace") return Action::ChangeNamespace;
@@ -2848,6 +2903,9 @@ namespace Euclid::EAM {
 
             case Action::CreateNamespace:
                 return handleCreateNamespace(req);
+
+            case Action::GetNamespace:
+                return handleGetNamespace(req);
 
             case Action::ListNamespaces:
                 return handleListNamespaces(req);

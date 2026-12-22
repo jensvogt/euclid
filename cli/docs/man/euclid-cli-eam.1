@@ -157,6 +157,12 @@ Creates a new namespace under an account. Requires administrator
 privileges on that account. See
 .BR euclid-cli-eam-create-namespace (1).
 .TP
+.B get-namespace
+Shows one namespace by account ID and name, or by ERN: its description,
+ERN and when it was created. Answers only for namespaces the caller may
+work in. See
+.BR euclid-cli-eam-get-namespace (1).
+.TP
 .B list-namespaces
 Lists the namespaces under an account, optionally filtered by name
 prefix, paged and sorted. Requires administrator privileges on that
@@ -498,6 +504,7 @@ euclid-cli --endpoint http://localhost:5566 eam change-namespace \e
 .BR euclid-cli-eam-list-accounts (1),
 .BR euclid-cli-eam-delete-account (1),
 .BR euclid-cli-eam-create-namespace (1),
+.BR euclid-cli-eam-get-namespace (1),
 .BR euclid-cli-eam-list-namespaces (1),
 .BR euclid-cli-eam-delete-namespace (1),
 .BR euclid-cli-eam-change-namespace (1),

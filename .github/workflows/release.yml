@@ -2132,6 +2132,27 @@ jobs:
         with:
           path: public
 
+      # deploy-pages finds the artifact through the run's artifact listing, and that listing can
+      # lag the upload by a moment. Deploying in the same second as the upload found 19 of the
+      # run's 20 artifacts - every one but github-pages - and failed with "No artifacts named
+      # github-pages were found", although it was there by the time anybody looked. So wait until
+      # the listing shows it, and fail here with a plain message if it never does.
+      - name: Wait for the github-pages artifact to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 30); do
+            found=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.name == "github-pages")] | length')
+            if [ "${found:-0}" -gt 0 ]; then
+              echo "github-pages artifact listed after $attempt attempt(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::the github-pages artifact was uploaded but never appeared in the run's artifact listing"
+          exit 1
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
