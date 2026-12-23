@@ -5,6 +5,8 @@
 #include <euclid/cli/ens/EnsCli.h>
 
 // C++ includes
+#include <algorithm>
+#include <cctype>
 #include <limits>
 
 namespace Euclid::CLI {
@@ -143,6 +145,7 @@ namespace Euclid::CLI {
                 {"get-topic-count", "Count topics, optionally by name prefix or regex"},
                 {"get-topic-ern", "Returns the ERN for a topic"},
                 {"get-topic-metadata", "Returns the metadata of a topics"},
+                {"list-emails", "Lists the emails a topic's EMAIL subscriptions have not sent yet, or could not"},
                 {"list-messages", "List available messages"},
                 {"list-subscriptions", "Lists the subscriptions of a topic"},
                 {"list-topics", "List all available topics"},
@@ -157,7 +160,7 @@ namespace Euclid::CLI {
                 {"set-topic-tag", "Sets the value of an existing topic tag"},
                 {"start-topic", "Starts delivering to a topic's subscribers, handing over what it held"},
                 {"stop-topic", "Stops delivering to a topic's subscribers; publishes are still stored"},
-                {"subscribe", "Subscribes a target resource (an EQS queue) to a topic"},
+                {"subscribe", "Subscribes an EQS queue or an email address to a topic"},
                 {"unsubscribe", "Deletes a subscription"},
                 {"update-message-body", "Replaces the body of a message already published to a topic"},
         };
@@ -346,6 +349,9 @@ namespace Euclid::CLI {
         }
         if (action == "unsubscribe") {
             return unsubscribe(args);
+        }
+        if (action == "list-emails") {
+            return listEmails(args);
         }
         if (action == "list-subscriptions") {
             return listSubscriptions(args);
@@ -1417,14 +1423,18 @@ namespace Euclid::CLI {
         po::options_description desc("subscribe options", kHelpLineLength);
         desc.add_options()
                 ("source-ern,s", po::value<std::string>()->required(), "source topic ERN")
-                ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type (only SQS is supported for now)")
-                ("target-ern,q", po::value<std::string>()->required(), "target ERN (an EQS queue ERN)");
+                ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type: SQS (an EQS queue) or EMAIL (an email address)")
+                ("target-ern,q", po::value<std::string>()->required(), "target: an EQS queue name or ERN for SQS, an email address for EMAIL");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("ens", "subscribe", "--source-ern <topicErn> --target-ern <queueErn> [--type SQS]",
-                                   "Subscribes a target resource to a topic, so messages published to the topic are also "
-                                   "delivered to the target. Only type SQS is supported for now, so --target-ern must be "
-                                   "the ERN of an EQS queue; --type defaults to SQS.",
+            return PrintActionHelp("ens", "subscribe", "--source-ern <topicErn> --target-ern <queueErn|address> [--type SQS|EMAIL]",
+                                   "Subscribes a target to a topic, so messages published to the topic are also delivered "
+                                   "to the target. With --type SQS, the default, --target-ern is an EQS queue. With --type "
+                                   "EMAIL it is an email address, and every message is sent to it as a plain-text email "
+                                   "through the mail server configured under euclid.modules.ens.smtp - its subject is the "
+                                   "message's 'subject' attribute, or the topic's name. EMAIL is refused unless the "
+                                   "installation has email enabled, and for domains it does not allow. See list-emails "
+                                   "for emails that are waiting or could not be sent.",
                                    desc);
         }
 
@@ -1440,6 +1450,7 @@ namespace Euclid::CLI {
         Dto::ENS::SubscribeRequest request;
         request.sourceErn = vm["source-ern"].as<std::string>();
         request.type = vm["type"].as<std::string>();
+        std::ranges::transform(request.type, request.type.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
         request.targetErn = vm["target-ern"].as<std::string>();
 
         try {
@@ -1531,4 +1542,49 @@ namespace Euclid::CLI {
             return 1;
         }
     }
+
+    int EnsCli::listEmails(const std::vector<std::string> &args) const {
+        po::options_description desc("list emails options", kHelpLineLength);
+        desc.add_options()
+                ("topic,t", po::value<std::string>()->required(), "topic name; a full ERN also works and is what reaches another namespace")
+                ("status,s", po::value<std::string>()->default_value(""), "only PENDING, SENDING or FAILED emails; all of them by default")
+                ("limit,l", po::value<long>()->default_value(100), "most emails to list, newest first, up to 1000");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("ens", "list-emails", "--topic <name|ern> [--status PENDING|SENDING|FAILED] [--limit <n>]",
+                                   "Lists the emails a topic's EMAIL subscriptions still have to send, or gave up on. A sent "
+                                   "email is deleted, so an empty list means everything went out. PENDING emails wait for "
+                                   "their next attempt (nextAttemptAt), after the mail server refused them for now or could "
+                                   "not be reached; SENDING ones are being sent; FAILED ones were refused for good or ran out "
+                                   "of attempts, and are kept until expireAt with the reason in lastError.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        boost::json::object request{{"topicErn", vm["topic"].as<std::string>()}, {"limit", vm["limit"].as<long>()}};
+        if (const auto &status = vm["status"].as<std::string>(); !status.empty()) request["status"] = status;
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("ens", "list-emails", request);
+            if (!response.IsSuccess()) {
+                std::cerr << "error: list-emails failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
 }// namespace Euclid::CLI

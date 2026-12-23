@@ -214,7 +214,7 @@ namespace Euclid::Core {
                 "emo:save-dashboard",
                 "emo:update-alert-rule",
 
-                // ens - 26 actions
+                // ens - 27 actions
                 "ens:add-topic-tag",
                 "ens:create-topic",
                 "ens:delete-topic",
@@ -225,6 +225,7 @@ namespace Euclid::Core {
                 "ens:get-topic",
                 "ens:get-topic-ern",
                 "ens:get-topic-metadata",
+                "ens:list-emails",
                 "ens:list-messages",
                 "ens:list-subscriptions",
                 "ens:list-topics",

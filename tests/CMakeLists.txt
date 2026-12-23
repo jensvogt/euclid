@@ -1300,3 +1300,24 @@ set_target_properties(${WS_CLIENT_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 target_link_libraries(${WS_CLIENT_BINARY} PRIVATE euclidclient euclidcore Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
 
 add_test(NAME ${WS_CLIENT_BINARY} COMMAND ${WS_CLIENT_BINARY})
+
+# The SMTP client EMAIL subscriptions send through, against a scripted server on loopback.
+set(SMTP_CLIENT_BINARY euclid-smtp-client-tests)
+
+add_executable(${SMTP_CLIENT_BINARY} SmtpClientTest.cpp)
+set_target_properties(${SMTP_CLIENT_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${SMTP_CLIENT_BINARY} PRIVATE euclidcore Boost::unit_test_framework)
+
+add_test(NAME ${SMTP_CLIENT_BINARY} COMMAND ${SMTP_CLIENT_BINARY})
+
+# ENS's email outbox: queueing on publish, and sending, failing and retrying what is queued.
+set(ENS_EMAIL_BINARY euclid-ens-email-tests)
+
+add_executable(${ENS_EMAIL_BINARY} EnsEmailTest.cpp ${CMAKE_SOURCE_DIR}/modules/ens/src/EnsEmail.cpp)
+set_target_properties(${ENS_EMAIL_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${ENS_EMAIL_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/ens/include)
+target_link_libraries(${ENS_EMAIL_BINARY} PRIVATE eucliddb Boost::unit_test_framework Boost::thread)
+
+add_test(NAME ${ENS_EMAIL_BINARY} COMMAND ${ENS_EMAIL_BINARY})

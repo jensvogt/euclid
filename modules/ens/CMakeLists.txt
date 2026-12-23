@@ -1,6 +1,6 @@
 set(BINARY euclid-ens)
 
-add_executable(${BINARY} src/main.cpp src/EnsServer.cpp)
+add_executable(${BINARY} src/main.cpp src/EnsServer.cpp src/EnsEmail.cpp)
 
 set_target_properties(${BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 

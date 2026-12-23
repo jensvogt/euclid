@@ -359,6 +359,15 @@ namespace Euclid::CLI {
         int listSubscriptions(const std::vector<std::string> &args) const;
 
         /**
+         * @brief Lists the emails a topic's EMAIL subscriptions have not sent.
+         *
+         * @param args action arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int listEmails(const std::vector<std::string> &args) const;
+
+        /**
          * @brief Euclid endpoint
          */
         std::string _endpoint;

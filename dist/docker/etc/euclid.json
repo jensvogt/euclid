@@ -149,7 +149,23 @@
         "minInstances": 1,
         "maxInstances": 4,
         "retention-period": 1209600,
-        "threads": 64
+        "threads": 64,
+        "smtp": {
+          "enabled": false,
+          "host": "localhost",
+          "port": 25,
+          "security": "opportunistic",
+          "verify-certificate": true,
+          "username": "",
+          "password": "",
+          "from": "",
+          "allowed-domains": [],
+          "subject-prefix": "[euclid]",
+          "timeout": 30,
+          "max-attempts": 10,
+          "failed-retention": 1209600,
+          "poll-interval": 5
+        }
       },
       "emo": {
         "dependencies": [

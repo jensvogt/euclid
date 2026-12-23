@@ -3,10 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // C++ includes
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <thread>
 
 // Euclid includes
+#include <EnsEmail.h>
 #include <EnsServer.h>
 
 #include <euclid/database/entity/eap/InfrastructureApply.h>
@@ -284,10 +287,10 @@ namespace Euclid::ENS {
         return EnsServer::JsonResponse(req, status::ok, response.toJson());
     }
 
-    // Creates a message on topicErn and fans it out to every SQS-type subscription of that topic
-    // - one EventBus event per subscription, so an eqs instance (any one of them, via the claim
-    // mechanism) creates the corresponding queue message. Other subscription types are ignored.
-    // Hands one message to every queue subscribed to the topic, and says how many that was.
+    // Creates a message on topicErn and fans it out to every subscription of that topic. An SQS
+    // subscription gets one EventBus event, so an eqs instance (any one of them, via the claim
+    // mechanism) creates the corresponding queue message; an EMAIL subscription gets one row in
+    // the email outbox, which SendDueEmails() works through. Says how many deliveries that was.
     //
     // The only place a topic message becomes a queue message. Shared by a publish and by a start,
     // so a message delivered late is delivered exactly as it would have been at the time - same
@@ -298,8 +301,13 @@ namespace Euclid::ENS {
 
         const auto repo = Database::RepositoryFactory::instance().ensRepository();
 
-        long delivered = 0;
-        for (const auto &subscription: repo->listSubscriptionsBySourceErnCached(topicErn)) {
+        const auto subscriptions = repo->listSubscriptionsBySourceErnCached(topicErn);
+
+        // Queued before the queues are delivered to, in one write, so that the email outbox costs
+        // a topic with no EMAIL subscription nothing but this loop over its subscriptions.
+        long delivered = QueueEmails(subscriptions, topicErn, messageId, body, attributesJson);
+
+        for (const auto &subscription: subscriptions) {
             if (subscription.type != "SQS") continue;
             boost::json::object payloadObject{
                     {"body", body},
@@ -1394,13 +1402,21 @@ namespace Euclid::ENS {
         const auto request = boost::json::value_to<Dto::ENS::SubscribeRequest>(jv);
         log_info << "ENS Subscribe, sourceErn: " << request.sourceErn << ", type: " << request.type << ", targetErn: " << request.targetErn;
 
-        if (request.type != "SQS") {
-            return EnsServer::ErrorResponse(req, status::bad_request, "Unsupported subscription type (only SQS is supported for now): " + request.type);
+        const bool email = request.type == kEmailSubscriptionType;
+        if (request.type != "SQS" && !email) {
+            return EnsServer::ErrorResponse(req, status::bad_request, "Unsupported subscription type (SQS or EMAIL): " + request.type);
         }
         if (!isEnsTopicErn(request.sourceErn)) {
             return EnsServer::ErrorResponse(req, status::bad_request, "sourceErn is not an ENS topic ERN: " + request.sourceErn);
         }
-        if (!isEqsQueueErn(request.targetErn)) {
+        if (email) {
+            // An email address rather than an ERN: what an EMAIL subscription delivers to is not a
+            // euclid resource. Checked against what the installation allows here, once, rather
+            // than at every send - a subscription that could never be delivered is refused now.
+            if (const auto problem = CheckEmailRecipient(LoadEmailSettings(), request.targetErn)) {
+                return EnsServer::ErrorResponse(req, status::bad_request, *problem);
+            }
+        } else if (!isEqsQueueErn(request.targetErn)) {
             return EnsServer::ErrorResponse(req, status::bad_request, "targetErn is not an EQS queue ERN: " + request.targetErn);
         }
 
@@ -1408,7 +1424,7 @@ namespace Euclid::ENS {
         if (!repo->findTopicByErn(request.sourceErn).has_value()) {
             return EnsServer::ErrorResponse(req, status::not_found, "Topic not found, ern: " + request.sourceErn);
         }
-        if (!Database::RepositoryFactory::instance().eqsRepository()->findQueueByErn(request.targetErn).has_value()) {
+        if (!email && !Database::RepositoryFactory::instance().eqsRepository()->findQueueByErn(request.targetErn).has_value()) {
             return EnsServer::ErrorResponse(req, status::not_found, "Queue not found, ern: " + request.targetErn);
         }
 
@@ -1476,6 +1492,64 @@ namespace Euclid::ENS {
         return EnsServer::JsonResponse(req, status::ok, response.toJson());
     }
 
+    // What a topic's EMAIL subscriptions have not sent: waiting, being sent, or given up on. Sent
+    // emails are deleted, so an empty list is the healthy answer. The bodies are left out - they
+    // are the topic's messages, which list-messages already shows.
+    static response<string_body> handleListEmails(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "list-emails");
+
+        if (const auto auth = authenticate(req); !auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EnsServer::ParseJsonBody(req, jv)) return *err;
+        if (!jv.is_object()) return EnsServer::ErrorResponse(req, status::bad_request, "Request body must be a JSON object");
+        const auto &obj = jv.as_object();
+
+        const auto text = [&obj](const char *name) {
+            const auto *value = obj.if_contains(name);
+            return value != nullptr && value->is_string() ? std::string(value->as_string()) : std::string();
+        };
+        const auto topicErn = text("topicErn");
+        auto wanted = text("status");
+        std::ranges::transform(wanted, wanted.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        long limit = 100;
+        if (const auto *value = obj.if_contains("limit"); value != nullptr && value->is_int64()) limit = std::clamp<long>(value->as_int64(), 1, 1000);
+
+        if (topicErn.empty()) return EnsServer::ErrorResponse(req, status::bad_request, "topicErn is required");
+        if (!wanted.empty() && wanted != Database::Entity::ENS::kEmailPending && wanted != Database::Entity::ENS::kEmailSending &&
+            wanted != Database::Entity::ENS::kEmailFailed) {
+            return EnsServer::ErrorResponse(req, status::bad_request, "status must be PENDING, SENDING or FAILED, not " + wanted);
+        }
+        log_info << "ENS ListEmails, topicErn: " << topicErn << ", status: " << wanted;
+
+        const auto repo = Database::RepositoryFactory::instance().ensRepository();
+        if (!repo->findTopicByErn(topicErn).has_value()) {
+            return EnsServer::ErrorResponse(req, status::not_found, "Topic not found, ern: " + topicErn);
+        }
+
+        boost::json::array emails;
+        for (const auto &email: repo->listEmails(topicErn, wanted, limit)) {
+            boost::json::object entry{
+                    {"emailId", email.emailId},
+                    {"messageId", email.messageId},
+                    {"subscriptionErn", email.subscriptionErn},
+                    {"recipient", email.recipient},
+                    {"subject", email.subject},
+                    {"status", email.status},
+                    {"attempts", email.attempts},
+                    {"lastError", email.lastError},
+                    {"created", Core::DateTimeUtils::ToISO8601(email.created)},
+            };
+            // A failed email is not tried again; a sending one's is when its claim runs out.
+            if (email.status == Database::Entity::ENS::kEmailPending) entry["nextAttemptAt"] = Core::DateTimeUtils::ToISO8601(email.nextAttemptAt);
+            if (email.expireAt.has_value()) entry["expireAt"] = Core::DateTimeUtils::ToISO8601(*email.expireAt);
+            emails.push_back(std::move(entry));
+        }
+        const auto total = static_cast<long>(emails.size());
+        return EnsServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{{"emails", std::move(emails)}, {"total", total}}));
+    }
+
     // ── Request dispatcher ───────────────────────────────────────────────────
 
     namespace {
@@ -1514,6 +1588,7 @@ namespace Euclid::ENS {
             Subscribe,
             Unsubscribe,
             ListSubscriptions,
+            ListEmails,
             GetMetrics
         };
     }
@@ -1546,6 +1621,7 @@ namespace Euclid::ENS {
         if (action == "subscribe") return Command::Subscribe;
         if (action == "unsubscribe") return Command::Unsubscribe;
         if (action == "list-subscriptions") return Command::ListSubscriptions;
+        if (action == "list-emails") return Command::ListEmails;
         return Command::Unknown;
     }
 
@@ -1642,6 +1718,9 @@ namespace Euclid::ENS {
             case Command::ListSubscriptions:
                 return handleListSubscriptions(req);
 
+            case Command::ListEmails:
+                return handleListEmails(req);
+
             case Command::GetMetrics:
                 return EnsServer::MetricsResponse(req);
 
@@ -1713,10 +1792,12 @@ namespace Euclid::ENS {
             resolve("ern", "ens", "topic");
 
             // subscribe names two resources of different kinds: the topic published from, and the
-            // EQS queue delivered into. ENS only supports SQS targets, so the target's type is not
-            // in question here.
+            // EQS queue delivered into - unless it is an EMAIL subscription, whose target is an
+            // address and would otherwise be turned into the ERN of a queue named after it.
             resolve("sourceErn", "ens", "topic");
-            resolve("targetErn", "eqs", "queue");
+            const auto *type = obj.if_contains("type");
+            const bool emailTarget = type != nullptr && type->is_string() && type->as_string() == kEmailSubscriptionType;
+            if (!emailTarget) resolve("targetErn", "eqs", "queue");
         });
     }
 
@@ -1748,6 +1829,26 @@ namespace Euclid::ENS {
                 },
                 std::chrono::duration_cast<std::chrono::milliseconds>(recountPeriod));
 
+        // The email outbox, on every instance: each email is claimed before it is sent, so they
+        // share the work rather than repeat it. Scheduled even with email off, because the setting
+        // is read on every run and switching it on should not need a restart.
+        //
+        // The scheduler runs every firing on a thread of its own, and a send can take as long as
+        // the SMTP timeout allows - so a firing that finds the previous one still at work leaves
+        // it to it, rather than a second thread sending alongside.
+        _emailTaskId = Core::Scheduler::instance().SchedulePeriodic(
+                "emails-send",
+                [this] {
+                    if (_sendingEmails.exchange(true)) return;
+                    try {
+                        SendDueEmails(LoadEmailSettings());
+                    } catch (const std::exception &e) {
+                        log_error << "ENS email send failed, error: " << e.what();
+                    }
+                    _sendingEmails = false;
+                },
+                std::chrono::duration_cast<std::chrono::milliseconds>(LoadEmailSettings().pollInterval));
+
         Database::EventBus::instance().Subscribe("ens", "esm.subscription.publication", handleObjectPublishedNotification);
         Database::EventBus::instance().Start("ens");
     }
@@ -1755,6 +1856,7 @@ namespace Euclid::ENS {
     EnsServer::~EnsServer() {
         Core::Scheduler::instance().Cancel(_resetMessagesTaskId);
         Core::Scheduler::instance().Cancel(_recountTaskId);
+        Core::Scheduler::instance().Cancel(_emailTaskId);
     }
 
     response<string_body> EnsServer::DispatchAction(const request<string_body> &req) {

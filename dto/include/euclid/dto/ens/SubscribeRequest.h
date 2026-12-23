@@ -24,12 +24,12 @@ namespace Euclid::Dto::ENS {
         std::string sourceErn;
 
         /**
-         * @brief Delivery protocol. Only "SQS" is supported for now.
+         * @brief Delivery protocol: "SQS" or "EMAIL".
          */
         std::string type;
 
         /**
-         * @brief ERN of the delivery target. For type "SQS", an EQS queue ERN.
+         * @brief The delivery target. For type "SQS", an EQS queue ERN; for type "EMAIL", an email address.
          */
         std::string targetErn;
 
