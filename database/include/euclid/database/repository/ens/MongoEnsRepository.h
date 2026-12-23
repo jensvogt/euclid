@@ -313,6 +313,7 @@ namespace Euclid::Database {
         static constexpr auto TOPIC_COLLECTION = "ens_topic";
         static constexpr auto MESSAGE_COLLECTION = "ens_message";
         static constexpr auto SUBSCRIPTION_COLLECTION = "ens_subscription";
+        static constexpr auto EMAIL_COLLECTION = "ens_email";
 
         /**
          * @brief A topic's subscriptions, or nothing when they could not be read - see
@@ -335,6 +336,20 @@ namespace Euclid::Database {
         static void ensureRecountIndex();
 
         void recountTopics() override;
+
+    public:
+
+        void insertEmails(const std::vector<Entity::ENS::Email> &emails) override;
+
+        std::optional<Entity::ENS::Email> claimNextEmail(std::chrono::seconds lease) override;
+
+        void deleteEmail(const std::string &emailId) override;
+
+        void rescheduleEmail(const std::string &emailId, std::chrono::system_clock::time_point nextAttemptAt, const std::string &error) override;
+
+        void failEmail(const std::string &emailId, const std::string &error, std::chrono::system_clock::time_point expireAt) override;
+
+        std::vector<Entity::ENS::Email> listEmails(const std::string &topicErn, const std::string &status, long limit) const override;
     };
 
 }// namespace Euclid::Database

@@ -26,8 +26,8 @@ namespace Euclid::Database::Entity::ENS {
 
     /**
      * @brief A subscription fans out messages published to an ENS topic (sourceErn) to a target
-     * resource (targetErn) of the given protocol type. Only type "SQS" (an EQS queue ERN as
-     * targetErn) is supported for now.
+     * (targetErn) of the given protocol type: "SQS", with an EQS queue ERN as targetErn, or
+     * "EMAIL", with an email address - see ENS::QueueEmails and Entity::ENS::Email.
      *
      * @author jensvogt47\@gmail.com
      */
@@ -54,12 +54,12 @@ namespace Euclid::Database::Entity::ENS {
         std::string sourceErn;
 
         /**
-         * @brief Delivery protocol. Only "SQS" is supported for now.
+         * @brief Delivery protocol: "SQS" or "EMAIL".
          */
         std::string type;
 
         /**
-         * @brief ERN of the delivery target. For type "SQS", an EQS queue ERN.
+         * @brief The delivery target. For type "SQS", an EQS queue ERN; for type "EMAIL", an email address.
          */
         std::string targetErn;
 

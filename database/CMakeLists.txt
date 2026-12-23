@@ -7,7 +7,7 @@ set(SOURCES src/Database.cpp src/Collection.cpp src/PeriodicClaim.cpp src/Backgr
         src/entity/emo/MonitoringData.cpp src/entity/emo/Dashboard.cpp src/entity/emo/Alert.cpp src/repository/emo/MongoEmoRepository.cpp src/entity/esm/Bucket.cpp
         src/entity/esm/Object.cpp src/entity/esm/Subscription.cpp src/entity/esm/PurgeJob.cpp src/entity/esm/CopyJob.cpp
         src/repository/esm/MongoEsmRepository.cpp
-        src/entity/ens/Topic.cpp src/entity/ens/Subscription.cpp src/repository/ens/MongoEnsRepository.cpp
+        src/entity/ens/Topic.cpp src/entity/ens/Subscription.cpp src/entity/ens/Email.cpp src/repository/ens/MongoEnsRepository.cpp
         src/repository/ekm/MongoEkmRepository.cpp src/entity/ekm/Key.cpp src/entity/ekm/Certificate.cpp
         src/entity/ets/TransferServer.cpp src/repository/ets/MongoEtsRepository.cpp
         src/entity/eag/Route.cpp src/entity/eag/SourceRange.cpp src/repository/eag/MongoEagRepository.cpp

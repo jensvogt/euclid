@@ -9,6 +9,7 @@
 #pragma once
 
 // C++ includes
+#include <chrono>
 #include <map>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 
 // Euclid includes
 #include <euclid/database/entity/com/Variant.h>
+#include <euclid/database/entity/ens/Email.h>
 #include <euclid/database/entity/ens/Message.h>
 #include <euclid/database/entity/ens/Subscription.h>
 #include <euclid/database/entity/ens/Topic.h>
@@ -483,6 +485,53 @@ namespace Euclid::Database {
          * runs many instances, and each would repeat the same scan.
          */
         virtual void recountTopics() = 0;
+
+        // ── Email outbox ─────────────────────────────────────────────────────
+        //
+        // What EMAIL subscriptions deliver into - see Entity::ENS::Email for why this is not the
+        // EventBus an SQS subscription goes through.
+
+        /**
+         * @brief Queues emails to be sent, in one write.
+         *
+         * @param emails new emails; each needs its emailId, status and nextAttemptAt set.
+         */
+        virtual void insertEmails(const std::vector<Entity::ENS::Email> &emails) = 0;
+
+        /**
+         * @brief Claims the email that has waited longest of those due, for this caller alone.
+         *
+         * @par
+         * Due means pending with its nextAttemptAt passed, or sending with its claim run out - an
+         * instance that died mid-send. The claim sets it SENDING until now + lease and counts the
+         * attempt, in one atomic update, so two instances never send the same email at once.
+         *
+         * @param lease how long the claim lasts; longer than a send can take.
+         * @return the claimed email as it is after the claim, or nothing when none is due.
+         */
+        virtual std::optional<Entity::ENS::Email> claimNextEmail(std::chrono::seconds lease) = 0;
+
+        /**
+         * @brief Deletes a sent email.
+         */
+        virtual void deleteEmail(const std::string &emailId) = 0;
+
+        /**
+         * @brief Puts a claimed email back to be tried again at nextAttemptAt.
+         */
+        virtual void rescheduleEmail(const std::string &emailId, std::chrono::system_clock::time_point nextAttemptAt, const std::string &error) = 0;
+
+        /**
+         * @brief Gives up on an email, keeping it until expireAt.
+         */
+        virtual void failEmail(const std::string &emailId, const std::string &error, std::chrono::system_clock::time_point expireAt) = 0;
+
+        /**
+         * @brief Emails in a status, all of them when status is empty, newest first.
+         *
+         * @param topicErn only this topic's, or every topic's when empty.
+         */
+        virtual std::vector<Entity::ENS::Email> listEmails(const std::string &topicErn, const std::string &status, long limit) const = 0;
     };
 
 }// namespace Euclid::Database

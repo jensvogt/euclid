@@ -173,6 +173,19 @@ namespace Euclid::Database {
             expiresAtOpts.expire_after(std::chrono::seconds(0));
             messageCollection.create_index(make_document(kvp("expiresAt", 1)), expiresAtOpts);
 
+            // The email outbox. claimNextEmail() asks for the oldest due email of two statuses,
+            // which this serves without a scan however many failed ones are kept; the TTL index
+            // removes those, and only those - a pending email has no expireAt.
+            auto emailCollection = Database::instance().collection(EMAIL_COLLECTION);
+            mongocxx::options::index emailIdOpts;
+            emailIdOpts.unique(true);
+            emailCollection.create_index(make_document(kvp("emailId", 1)), emailIdOpts);
+            emailCollection.create_index(make_document(kvp("status", 1), kvp("nextAttemptAt", 1)));
+            emailCollection.create_index(make_document(kvp("topicErn", 1), kvp("created", -1)));
+            mongocxx::options::index emailExpireOpts;
+            emailExpireOpts.expire_after(std::chrono::seconds(0));
+            emailCollection.create_index(make_document(kvp("expireAt", 1)), emailExpireOpts);
+
             ensureRecountIndex();
 
         } catch (const std::exception &e) {
@@ -1336,6 +1349,99 @@ namespace Euclid::Database {
         } catch (const std::exception &e) {
             log_error << "Topic recount failed, error: " << e.what();
         }
+    }
+
+    // ── Email outbox ─────────────────────────────────────────────────────────
+
+    namespace {
+        bsoncxx::types::b_date emailDate(const std::chrono::system_clock::time_point when) {
+            return bsoncxx::types::b_date{std::chrono::duration_cast<std::chrono::milliseconds>(when.time_since_epoch())};
+        }
+    }// namespace
+
+    void MongoEnsRepository::insertEmails(const std::vector<Entity::ENS::Email> &emails) {
+        if (emails.empty()) return;
+        try {
+            std::vector<bsoncxx::document::value> documents;
+            documents.reserve(emails.size());
+            for (const auto &email: emails) documents.push_back(email.toDocument());
+            Database::instance().collection(EMAIL_COLLECTION).insert_many(documents);
+        } catch (const std::exception &e) {
+            log_error << "Insert emails failed, count: " << emails.size() << ", error: " << e.what();
+            throw;
+        }
+    }
+
+    std::optional<Entity::ENS::Email> MongoEnsRepository::claimNextEmail(const std::chrono::seconds lease) {
+        try {
+            const auto now = std::chrono::system_clock::now();
+            const auto filter = make_document(
+                    kvp("status", make_document(kvp("$in", make_array(Entity::ENS::kEmailPending, Entity::ENS::kEmailSending)))),
+                    kvp("nextAttemptAt", make_document(kvp("$lte", emailDate(now)))));
+            const auto update = make_document(
+                    kvp("$set", make_document(kvp("status", Entity::ENS::kEmailSending),
+                                              kvp("nextAttemptAt", emailDate(now + lease)))),
+                    kvp("$inc", make_document(kvp("attempts", static_cast<std::int64_t>(1)))));
+
+            mongocxx::options::find_one_and_update opts;
+            opts.sort(make_document(kvp("nextAttemptAt", 1)));
+            opts.return_document(mongocxx::options::return_document::k_after);
+
+            const auto result = Database::instance().collection(EMAIL_COLLECTION).find_one_and_update(filter.view(), update.view(), opts);
+            if (!result) return std::nullopt;
+            return Entity::ENS::Email::fromDocument(result->view());
+        } catch (const std::exception &e) {
+            log_error << "Claim email failed, error: " << e.what();
+            return std::nullopt;
+        }
+    }
+
+    void MongoEnsRepository::deleteEmail(const std::string &emailId) {
+        try {
+            Database::instance().collection(EMAIL_COLLECTION).delete_one(make_document(kvp("emailId", emailId)).view());
+        } catch (const std::exception &e) {
+            log_error << "Delete email failed, emailId: " << emailId << ", error: " << e.what();
+        }
+    }
+
+    void MongoEnsRepository::rescheduleEmail(const std::string &emailId, const std::chrono::system_clock::time_point nextAttemptAt, const std::string &error) {
+        try {
+            const auto update = make_document(kvp("$set", make_document(kvp("status", Entity::ENS::kEmailPending),
+                                                                        kvp("nextAttemptAt", emailDate(nextAttemptAt)),
+                                                                        kvp("lastError", error))));
+            Database::instance().collection(EMAIL_COLLECTION).update_one(make_document(kvp("emailId", emailId)).view(), update.view());
+        } catch (const std::exception &e) {
+            log_error << "Reschedule email failed, emailId: " << emailId << ", error: " << e.what();
+        }
+    }
+
+    void MongoEnsRepository::failEmail(const std::string &emailId, const std::string &error, const std::chrono::system_clock::time_point expireAt) {
+        try {
+            const auto update = make_document(kvp("$set", make_document(kvp("status", Entity::ENS::kEmailFailed),
+                                                                        kvp("lastError", error),
+                                                                        kvp("expireAt", emailDate(expireAt)))));
+            Database::instance().collection(EMAIL_COLLECTION).update_one(make_document(kvp("emailId", emailId)).view(), update.view());
+        } catch (const std::exception &e) {
+            log_error << "Fail email failed, emailId: " << emailId << ", error: " << e.what();
+        }
+    }
+
+    std::vector<Entity::ENS::Email> MongoEnsRepository::listEmails(const std::string &topicErn, const std::string &status, const long limit) const {
+        std::vector<Entity::ENS::Email> emails;
+        try {
+            document filter;
+            if (!topicErn.empty()) filter.append(kvp("topicErn", topicErn));
+            if (!status.empty()) filter.append(kvp("status", status));
+            mongocxx::options::find opts;
+            opts.sort(make_document(kvp("created", -1)));
+            if (limit > 0) opts.limit(limit);
+            for (auto cursor = Database::instance().collection(EMAIL_COLLECTION).find(filter.view(), opts); const auto &view: cursor) {
+                emails.push_back(Entity::ENS::Email::fromDocument(view));
+            }
+        } catch (const std::exception &e) {
+            log_error << "List emails failed, topicErn: " << topicErn << ", error: " << e.what();
+        }
+        return emails;
     }
 
 }// namespace Euclid::Database

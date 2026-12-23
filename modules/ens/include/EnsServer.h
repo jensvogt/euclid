@@ -8,6 +8,9 @@
 #undef SendMessageA
 #endif
 
+// C++ includes
+#include <atomic>
+
 // Boost includes
 #include <boost/json.hpp>
 #include <boost/beast/http.hpp>
@@ -121,6 +124,17 @@ namespace Euclid::ENS {
          * Database::ClaimPeriodicRun().
          */
         std::string _recountTaskId;
+
+        /**
+         * @brief Id of the periodic task that sends the email outbox - see SendDueEmails().
+         */
+        std::string _emailTaskId;
+
+        /**
+         * @brief Set while a run of that task is sending, so that the next firing does not start
+         * a second one alongside it.
+         */
+        std::atomic<bool> _sendingEmails{false};
     };
 
 }// namespace Euclid::EQS

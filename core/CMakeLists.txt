@@ -4,7 +4,7 @@ set(SOURCES src/LogStream.cpp src/Configuration.cpp src/SystemUtils.cpp src/Http
         src/HttpActionServer.cpp src/CronExpression.cpp src/Scheduler.cpp src/CryptoUtils.cpp src/CertificateUtils.cpp src/SigV4.cpp
         src/HttpSignature.cpp src/Permissions.cpp src/BuiltinRoles.cpp
         src/ModuleClient.cpp src/ArtifactFetcher.cpp src/ApplicationLaunch.cpp src/ApplicationLogTail.cpp src/Cgroup.cpp src/WindowsProcess.cpp
-        src/ContentTypeUtils.cpp src/DirUtils.cpp src/ObjectCipher.cpp src/Federation.cpp src/OidcClient.cpp src/SamlProvider.cpp src/Totp.cpp src/WebClient.cpp include/euclid/core/ErnUtils.h src/monitoring/MonitoringCollector.cpp
+        src/ContentTypeUtils.cpp src/DirUtils.cpp src/ObjectCipher.cpp src/Federation.cpp src/OidcClient.cpp src/SamlProvider.cpp src/Totp.cpp src/WebClient.cpp src/SmtpClient.cpp include/euclid/core/ErnUtils.h src/monitoring/MonitoringCollector.cpp
         src/monitoring/MetricsPusher.cpp src/monitoring/ProcessUsage.cpp src/ZipUtils.cpp src/ArchiveZip.cpp src/WsFrame.cpp src/EventPusher.cpp)
 
 add_library(${LIBRARY} STATIC ${SOURCES})
