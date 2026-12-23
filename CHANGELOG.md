@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.15](https://github.com/jensvogt/euclid/compare/2.6.14...v2.6.15) (2026-12-23)
+
+
+### Bug Fixes
+
+* ENS SMTP support ([88a93cf](https://github.com/jensvogt/euclid/commit/88a93cfc5cf76ad8831785772f4f7ce07955eaa6))
+* windows TLS issues ([4e01f6d](https://github.com/jensvogt/euclid/commit/4e01f6dc957c0d057f90383a72c413b7ce91a9d5))
+
 ## [2.6.14](https://github.com/jensvogt/euclid/compare/2.6.13...v2.6.14) (2026-12-22)
 
 
