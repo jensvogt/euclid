@@ -22,6 +22,7 @@
 // Euclid includes
 #include <euclid/cli/http/HttpClient.h>
 #include <euclid/cli/http/WsClient.h>
+#include <euclid/core/TlsTrust.h>
 
 namespace Euclid::CLI {
 
@@ -139,7 +140,7 @@ namespace Euclid::CLI {
 
         if (scheme == "https") {
             impl.sslContext.emplace(ssl::context::tlsv12_client);
-            impl.sslContext->set_default_verify_paths();
+            Core::Tls::UseSystemTrustStore(impl.sslContext->native_handle());
             if (!impl.caCertPath.empty()) impl.sslContext->load_verify_file(impl.caCertPath);
             impl.tls = std::make_unique<websocket::stream<beast::ssl_stream<beast::tcp_stream> > >(impl.ioc, *impl.sslContext);
             auto &ws = *impl.tls;

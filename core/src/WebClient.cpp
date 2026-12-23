@@ -18,6 +18,7 @@
 // Euclid includes
 #include <euclid/core/Version.h>
 #include <euclid/core/WebClient.h>
+#include <euclid/core/TlsTrust.h>
 
 namespace Euclid::Core {
 
@@ -93,7 +94,7 @@ namespace Euclid::Core {
 
             ssl::context ctx{ssl::context::tls_client};
             ctx.set_verify_mode(ssl::verify_peer);
-            ctx.set_default_verify_paths();
+            Tls::UseSystemTrustStore(ctx.native_handle());
             if (!options.caCertFile.empty()) {
                 beast::error_code ec;
                 ctx.load_verify_file(options.caCertFile, ec);

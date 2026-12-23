@@ -8,6 +8,7 @@
 #include <euclid/core/Configuration.h>
 #include <euclid/core/HttpSignature.h>
 #include <euclid/core/SigV4.h>
+#include <euclid/core/TlsTrust.h>
 
 namespace Euclid::CLI {
 
@@ -189,7 +190,7 @@ namespace Euclid::CLI {
 
         http::response<http::string_body> SendTls(asio::io_context &ioc, const tcp::resolver::results_type &endpoints, const std::string &host, const http::request<http::string_body> &request, const std::string &caCertPath) {
             ssl::context ctx(ssl::context::tlsv12_client);
-            ctx.set_default_verify_paths();
+            Core::Tls::UseSystemTrustStore(ctx.native_handle());
             if (!caCertPath.empty()) {
                 ctx.load_verify_file(caCertPath);
             }

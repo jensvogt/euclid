@@ -32,6 +32,7 @@
 #include <euclid/core/monitoring/MetricEventBus.h>
 #include <euclid/database/RepositoryFactory.h>
 #include <euclid/database/entity/eag/SourceRange.h>
+#include <euclid/core/TlsTrust.h>
 
 namespace Euclid::EAG {
 
@@ -126,7 +127,7 @@ namespace Euclid::EAG {
           _euclidGatewayCtx(asio::ssl::context::tlsv12_client) {
 
         if (_euclidGatewayTls) {
-            _euclidGatewayCtx.set_default_verify_paths();
+            Core::Tls::UseSystemTrustStore(_euclidGatewayCtx.native_handle());
 
             // The gateway's own certificate as the trust anchor. It is self-signed in every
             // installation that has not been given a real one, and a self-signed certificate is

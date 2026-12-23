@@ -28,6 +28,7 @@
 #include <euclid/core/CryptoUtils.h>
 #include <euclid/core/SmtpClient.h>
 #include <euclid/core/UuidUtils.h>
+#include <euclid/core/TlsTrust.h>
 
 namespace Euclid::Core {
 
@@ -155,7 +156,7 @@ namespace Euclid::Core {
                                      ssl::context::no_tlsv1 | ssl::context::no_tlsv1_1);
                 if (verifying()) {
                     _context.set_verify_mode(ssl::verify_peer);
-                    _context.set_default_verify_paths();
+                    Tls::UseSystemTrustStore(_context.native_handle());
                     if (!_options.caCertFile.empty()) {
                         boost::system::error_code ec;
                         _context.load_verify_file(_options.caCertFile, ec);
