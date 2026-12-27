@@ -97,6 +97,18 @@ BOOST_AUTO_TEST_CASE(OnlyEmailSubscriptionsGetAnEmail) {
     }
 }
 
+BOOST_AUTO_TEST_CASE(AnInactiveSubscriptionGetsNoEmail) {
+    const auto repo = freshRepository();
+    auto inactive = subscription("EMAIL", "ops@example.com");
+    inactive.status = Database::Entity::ENS::kSubscriptionInactive;
+
+    BOOST_TEST(ENS::QueueEmails({inactive, subscription("EMAIL", "dev@example.com")}, kTopic, "m-1", "x", {}) == 1);
+
+    const auto pending = emails(*repo);
+    BOOST_TEST_REQUIRE(pending.size() == 1u);
+    BOOST_TEST(pending.front().recipient == "dev@example.com");
+}
+
 BOOST_AUTO_TEST_CASE(ATopicWithoutEmailSubscriptionsQueuesNothing) {
     const auto repo = freshRepository();
 

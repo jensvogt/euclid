@@ -156,6 +156,7 @@ namespace Euclid::CLI {
                 {"set-message-attribute", "Sets the value of a message attribute"},
                 {"set-topic-max-message-length", "Sets the largest message a topic accepts"},
                 {"set-topic-retention", "Sets how long a topic keeps the messages published to it"},
+                {"set-subscription-status", "Switches a subscription's delivery on or off without deleting it"},
                 {"set-topic-delete-after-delivery", "Sets whether a topic deletes a message once every subscriber has it"},
                 {"set-topic-tag", "Sets the value of an existing topic tag"},
                 {"start-topic", "Starts delivering to a topic's subscribers, handing over what it held"},
@@ -349,6 +350,9 @@ namespace Euclid::CLI {
         }
         if (action == "unsubscribe") {
             return unsubscribe(args);
+        }
+        if (action == "set-subscription-status") {
+            return setSubscriptionStatus(args);
         }
         if (action == "list-emails") {
             return listEmails(args);
@@ -1498,6 +1502,51 @@ namespace Euclid::CLI {
                 std::cerr << "error: unsubscribe failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EnsCli::setSubscriptionStatus(const std::vector<std::string> &args) const {
+        po::options_description desc("set subscription status options", kHelpLineLength);
+        desc.add_options()
+                ("subscription,s", po::value<std::string>()->required(), "subscription ERN, as list-subscriptions shows it")
+                ("status", po::value<std::string>()->required(), "ACTIVE to deliver, INACTIVE to stop delivering");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("ens", "set-subscription-status", "--subscription <ern> --status ACTIVE|INACTIVE",
+                                   "Switches one subscription's delivery off, and on again, without deleting it. The topic and "
+                                   "its other subscriptions carry on as before. Messages published while a subscription "
+                                   "is INACTIVE are not held for it and are not delivered when it becomes ACTIVE again; "
+                                   "resend-messages replays them, to every active subscription of the topic. To hold "
+                                   "messages instead, for all subscribers, use stop-topic. Subscribing again does not "
+                                   "change the status.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        Dto::ENS::SetSubscriptionStatusRequest request;
+        request.ern = vm["subscription"].as<std::string>();
+        request.status = vm["status"].as<std::string>();
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("ens", "set-subscription-status", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                std::cerr << "error: set-subscription-status failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
             return 0;
         } catch (const std::exception &ex) {
             std::cerr << "error: " << ex.what() << std::endl;

@@ -72,6 +72,11 @@ namespace Euclid::Database {
         std::vector<Entity::ENS::Subscription> listSubscriptionsBySourceErnCached(const std::string &sourceErn) const override;
 
         /**
+         * @brief See IEnsRepository::setSubscriptionStatus.
+         */
+        std::optional<Entity::ENS::Subscription> setSubscriptionStatus(const std::string &ern, const std::string &status) override;
+
+        /**
          * @brief Deletes a subscription by its ERN.
          *
          * @param ern subscription ERN

@@ -290,7 +290,8 @@ namespace Euclid::ENS {
     // Creates a message on topicErn and fans it out to every subscription of that topic. An SQS
     // subscription gets one EventBus event, so an eqs instance (any one of them, via the claim
     // mechanism) creates the corresponding queue message; an EMAIL subscription gets one row in
-    // the email outbox, which SendDueEmails() works through. Says how many deliveries that was.
+    // the email outbox, which SendDueEmails() works through. An inactive subscription gets nothing,
+    // now or when it is activated. Says how many deliveries that was.
     //
     // The only place a topic message becomes a queue message. Shared by a publish and by a start,
     // so a message delivered late is delivered exactly as it would have been at the time - same
@@ -308,7 +309,7 @@ namespace Euclid::ENS {
         long delivered = QueueEmails(subscriptions, topicErn, messageId, body, attributesJson);
 
         for (const auto &subscription: subscriptions) {
-            if (subscription.type != "SQS") continue;
+            if (subscription.type != "SQS" || !subscription.isActive()) continue;
             boost::json::object payloadObject{
                     {"body", body},
                     {"attributes", attributesJson},
@@ -1450,6 +1451,7 @@ namespace Euclid::ENS {
         response.sourceErn = saved.sourceErn;
         response.type = saved.type;
         response.targetErn = saved.targetErn;
+        response.status = saved.status;
 
         return EnsServer::JsonResponse(req, status::ok, response.toJson());
     }
@@ -1469,6 +1471,34 @@ namespace Euclid::ENS {
         Database::RepositoryFactory::instance().ensRepository()->deleteSubscriptionByErn(request.ern);
 
         return EnsServer::JsonResponse(req, status::ok);
+    }
+
+    // Switches one subscription's delivery off and on again, leaving the topic and its other
+    // subscriptions alone. Unlike stop-topic, nothing is held: what is published while it is
+    // inactive is not delivered to it later.
+    static response<string_body> handleSetSubscriptionStatus(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "set-subscription-status");
+
+        if (const auto auth = authenticate(req); !auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EnsServer::ParseJsonBody(req, jv)) return *err;
+
+        auto request = boost::json::value_to<Dto::ENS::SetSubscriptionStatusRequest>(jv);
+        std::ranges::transform(request.status, request.status.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        log_info << "ENS SetSubscriptionStatus, ern: " << request.ern << ", status: " << request.status;
+
+        if (request.ern.empty()) return EnsServer::ErrorResponse(req, status::bad_request, "ern is required");
+        if (request.status != Database::Entity::ENS::kSubscriptionActive && request.status != Database::Entity::ENS::kSubscriptionInactive) {
+            return EnsServer::ErrorResponse(req, status::bad_request, "status must be ACTIVE or INACTIVE, not " + request.status);
+        }
+
+        const auto subscription = Database::RepositoryFactory::instance().ensRepository()->setSubscriptionStatus(request.ern, request.status);
+        if (!subscription.has_value()) {
+            return EnsServer::ErrorResponse(req, status::not_found, "Subscription not found, ern: " + request.ern);
+        }
+        return EnsServer::JsonResponse(req, status::ok, Dto::ENS::EnsMapper::toDto(*subscription).toJson());
     }
 
     static response<string_body> handleListSubscriptions(const request<string_body> &req) {
@@ -1587,6 +1617,7 @@ namespace Euclid::ENS {
             DeleteTopicTag,
             Subscribe,
             Unsubscribe,
+            SetSubscriptionStatus,
             ListSubscriptions,
             ListEmails,
             GetMetrics
@@ -1620,6 +1651,7 @@ namespace Euclid::ENS {
         if (action == "delete-topic-tag") return Command::DeleteTopicTag;
         if (action == "subscribe") return Command::Subscribe;
         if (action == "unsubscribe") return Command::Unsubscribe;
+        if (action == "set-subscription-status") return Command::SetSubscriptionStatus;
         if (action == "list-subscriptions") return Command::ListSubscriptions;
         if (action == "list-emails") return Command::ListEmails;
         return Command::Unknown;
@@ -1714,6 +1746,9 @@ namespace Euclid::ENS {
 
             case Command::Unsubscribe:
                 return handleUnsubscribe(req);
+
+            case Command::SetSubscriptionStatus:
+                return handleSetSubscriptionStatus(req);
 
             case Command::ListSubscriptions:
                 return handleListSubscriptions(req);

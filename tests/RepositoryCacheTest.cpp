@@ -6,6 +6,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <string>
+#include <tuple>
 
 #include <euclid/database/Database.h>
 #include <euclid/database/repository/ens/MongoEnsRepository.h>
@@ -159,4 +160,45 @@ BOOST_AUTO_TEST_CASE(ATopicSubscriptionIsSeenAtOnceAndGoneAtOnce) {
 
     repo.deleteSubscriptionByErn(subscription.ern);
     BOOST_TEST(repo.listSubscriptionsBySourceErnCached(kTopic).empty());
+}
+
+BOOST_AUTO_TEST_CASE(ASubscriptionSwitchedOffIsSeenAtOnceAndKept) {
+    freshDatabase();
+    MongoEnsRepository repo;
+    const auto subscription = subscribe<Euclid::Database::Entity::ENS::Subscription>(repo, kTopic, kQueue);
+    BOOST_TEST(subscription.isActive());
+    BOOST_TEST_REQUIRE(repo.listSubscriptionsBySourceErnCached(kTopic).size() == 1u);
+
+    const auto inactive = repo.setSubscriptionStatus(subscription.ern, Euclid::Database::Entity::ENS::kSubscriptionInactive);
+
+    BOOST_TEST_REQUIRE(inactive.has_value());
+    BOOST_TEST(!inactive->isActive());
+    BOOST_TEST_REQUIRE(repo.listSubscriptionsBySourceErnCached(kTopic).size() == 1u);
+    BOOST_TEST(!repo.listSubscriptionsBySourceErnCached(kTopic).front().isActive());
+
+    std::ignore = repo.setSubscriptionStatus(subscription.ern, Euclid::Database::Entity::ENS::kSubscriptionActive);
+    BOOST_TEST(repo.listSubscriptionsBySourceErnCached(kTopic).front().isActive());
+}
+
+BOOST_AUTO_TEST_CASE(SubscribingAgainDoesNotSwitchASubscriptionBackOn) {
+
+    // Applications subscribe on every start; a restart must not undo what an operator switched off.
+    freshDatabase();
+    MongoEnsRepository repo;
+    const auto subscription = subscribe<Euclid::Database::Entity::ENS::Subscription>(repo, kTopic, kQueue);
+    std::ignore = repo.setSubscriptionStatus(subscription.ern, Euclid::Database::Entity::ENS::kSubscriptionInactive);
+
+    BOOST_TEST(!subscribe<Euclid::Database::Entity::ENS::Subscription>(repo, kTopic, kQueue).isActive());
+}
+
+BOOST_AUTO_TEST_CASE(SettingTheStatusOfNoSubscriptionFindsNothing) {
+    freshDatabase();
+    MongoEnsRepository repo;
+    BOOST_TEST(!repo.setSubscriptionStatus("ern:none", Euclid::Database::Entity::ENS::kSubscriptionInactive).has_value());
+    BOOST_TEST(repo.listSubscriptionsBySourceErn(kTopic).empty());
+}
+
+BOOST_AUTO_TEST_CASE(ASubscriptionStoredWithoutAStatusIsActive) {
+    BOOST_TEST(Euclid::Database::Entity::ENS::Subscription::fromDocument(
+                       Euclid::Database::Entity::ENS::Subscription{}.toDocument().view()).isActive());
 }

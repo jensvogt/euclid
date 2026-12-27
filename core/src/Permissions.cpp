@@ -214,7 +214,7 @@ namespace Euclid::Core {
                 "emo:save-dashboard",
                 "emo:update-alert-rule",
 
-                // ens - 27 actions
+                // ens - 29 actions
                 "ens:add-topic-tag",
                 "ens:create-topic",
                 "ens:delete-topic",
@@ -234,6 +234,7 @@ namespace Euclid::Core {
                 "ens:purge-topic",
                 "ens:resend-messages",
                 "ens:set-message-attribute",
+                "ens:set-subscription-status",
                 "ens:set-topic-delete-after-delivery",
                 "ens:set-topic-max-message-length",
                 "ens:set-topic-retention",

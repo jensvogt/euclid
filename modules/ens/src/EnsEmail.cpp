@@ -166,7 +166,7 @@ namespace Euclid::ENS {
         const auto now = std::chrono::system_clock::now();
 
         for (const auto &subscription: subscriptions) {
-            if (subscription.type != kEmailSubscriptionType) continue;
+            if (subscription.type != kEmailSubscriptionType || !subscription.isActive()) continue;
             if (!settings.has_value()) settings = LoadEmailSettings();
 
             Database::Entity::ENS::Email email;
