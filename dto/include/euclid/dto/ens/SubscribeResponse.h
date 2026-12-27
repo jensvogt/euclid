@@ -39,6 +39,12 @@ namespace Euclid::Dto::ENS {
         std::string targetErn;
 
         /**
+         * @brief "ACTIVE" for a new subscription. Subscribing again leaves the status as it was, so
+         * "INACTIVE" says that nothing is delivered until it is activated.
+         */
+        std::string status;
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]] std::string toJson() const {
@@ -46,5 +52,5 @@ namespace Euclid::Dto::ENS {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(SubscribeResponse, (), (ern, sourceErn, type, targetErn))
+    BOOST_DESCRIBE_STRUCT(SubscribeResponse, (), (ern, sourceErn, type, targetErn, status))
 }

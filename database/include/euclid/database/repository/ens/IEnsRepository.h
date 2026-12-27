@@ -58,7 +58,8 @@ namespace Euclid::Database {
 
         /**
          * @brief Creates (or, for a matching existing sourceErn/type/targetErn, refreshes) a
-         * subscription that fans out messages published to sourceErn to targetErn.
+         * subscription that fans out messages published to sourceErn to targetErn. The status is
+         * only taken when it is created; an existing subscription keeps the one it has.
          *
          * @param subscription the subscription to be inserted or updated in the repository.
          */
@@ -82,6 +83,15 @@ namespace Euclid::Database {
         virtual std::vector<Entity::ENS::Subscription> listSubscriptionsBySourceErnCached(const std::string &sourceErn) const {
             return listSubscriptionsBySourceErn(sourceErn);
         }
+
+        /**
+         * @brief Switches a subscription's delivery on or off.
+         *
+         * @param ern subscription ERN
+         * @param status Entity::ENS::kSubscriptionActive or kSubscriptionInactive
+         * @return the subscription as it is afterwards, or nothing when there is none by that ERN.
+         */
+        virtual std::optional<Entity::ENS::Subscription> setSubscriptionStatus(const std::string &ern, const std::string &status) = 0;
 
         /**
          * @brief Deletes a subscription by its ERN. Deleting an ERN with no matching subscription

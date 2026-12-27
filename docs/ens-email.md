@@ -34,8 +34,11 @@ Off by default. Under `euclid.modules.ens.smtp`:
 | `failed-retention`   | 1209600         | Seconds a failed email is kept for `list-emails`.                                             |
 | `poll-interval`      | 5               | Seconds between looks at the outbox, per ENS instance.                                        |
 
-Settings are read on every send, so a change to the server takes effect without a restart.
-`poll-interval` is the exception: it is read when ENS starts.
+ENS reads `euclid.json` when it starts, so restart the module after changing any of these settings:
+
+```bash
+euclid-cli emm restart-module --module ens
+```
 
 ### Sending without an external relay
 

@@ -24,6 +24,12 @@ namespace Euclid::Database::Entity::ENS {
 
     using std::chrono::system_clock;
 
+    /// Messages published to the topic are delivered to the target.
+    constexpr auto kSubscriptionActive = "ACTIVE";
+
+    /// Nothing is delivered. What is published meanwhile passes this subscription by; it is not held.
+    constexpr auto kSubscriptionInactive = "INACTIVE";
+
     /**
      * @brief A subscription fans out messages published to an ENS topic (sourceErn) to a target
      * (targetErn) of the given protocol type: "SQS", with an EQS queue ERN as targetErn, or
@@ -64,6 +70,12 @@ namespace Euclid::Database::Entity::ENS {
         std::string targetErn;
 
         /**
+         * @brief kSubscriptionActive or kSubscriptionInactive. A document written before this
+         * existed has none, and is active.
+         */
+        std::string status = kSubscriptionActive;
+
+        /**
          * @brief Creation date
          */
         system_clock::time_point created = system_clock::now();
@@ -74,7 +86,18 @@ namespace Euclid::Database::Entity::ENS {
         system_clock::time_point modified = system_clock::now();
 
         /**
+         * @brief Whether messages are delivered to the target.
+         */
+        [[nodiscard]]
+        bool isActive() const { return status != kSubscriptionInactive; }
+
+        /**
          * @brief Converts the entity to a MongoDB document
+         *
+         * @par
+         * Without the status: this is what every subscribe writes, and applications subscribe again
+         * on every start, which must not switch an inactive subscription back on. The status is
+         * written once on creation and by setSubscriptionStatus() after that.
          *
          * @return entity as a MongoDB document.
          */

@@ -370,7 +370,9 @@ namespace Euclid::Database {
                                 kvp("created", bsoncxx::types::b_date{
                                             std::chrono::duration_cast<std::chrono::milliseconds>(
                                                     subscription.created.time_since_epoch())
-                                    })
+                                    }),
+                                // Here and not in $set - see Subscription::toDocument().
+                                kvp("status", subscription.status)
                                 )),
                     kvp("$currentDate", make_document(
                                 kvp("modified", true)
@@ -425,6 +427,31 @@ namespace Euclid::Database {
         return subscriptionCache()
                 .get(sourceErn, [](const std::string &key) { return loadSubscriptions(key); })
                 .value_or(std::vector<Entity::ENS::Subscription>{});
+    }
+
+    std::optional<Entity::ENS::Subscription> MongoEnsRepository::setSubscriptionStatus(const std::string &ern, const std::string &status) {
+
+        try {
+            const auto update = make_document(kvp("$set", make_document(kvp("status", status))),
+                                              kvp("$currentDate", make_document(kvp("modified", true))));
+
+            mongocxx::options::find_one_and_update opts;
+            opts.return_document(mongocxx::options::return_document::k_after);
+
+            const auto result = Database::instance().collection(SUBSCRIPTION_COLLECTION)
+                    .find_one_and_update(make_document(kvp("ern", ern)).view(), update.view(), opts);
+            if (!result) return std::nullopt;
+
+            // After the write - see upsertSubscription.
+            auto subscription = Entity::ENS::Subscription::fromDocument(result->view());
+            subscriptionCache().erase(subscription.sourceErn);
+            return subscription;
+
+        } catch (const std::exception &e) {
+            // Thrown on: "not found" would be the wrong answer to a database that did not answer.
+            log_error << "Set subscription status failed, ern: " << ern << ", error: " << e.what();
+            throw;
+        }
     }
 
     void MongoEnsRepository::deleteSubscriptionByErn(const std::string &ern) {

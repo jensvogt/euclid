@@ -41,6 +41,11 @@ namespace Euclid::Dto::ENS {
         std::string targetErn;
 
         /**
+         * @brief "ACTIVE", or "INACTIVE" while nothing is delivered to the target
+         */
+        std::string status;
+
+        /**
          * @brief Creation date
          */
         system_clock::time_point created;
@@ -66,6 +71,6 @@ namespace Euclid::Dto::ENS {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(Subscription, (), (ern, sourceErn, type, targetErn, created, modified))
+    BOOST_DESCRIBE_STRUCT(Subscription, (), (ern, sourceErn, type, targetErn, status, created, modified))
 
 }// namespace Euclid::Dto::ENS

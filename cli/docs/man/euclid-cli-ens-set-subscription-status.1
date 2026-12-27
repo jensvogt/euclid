@@ -1,0 +1,61 @@
+.TH EUCLID-CLI-ENS-SET-SUBSCRIPTION-STATUS 1 "December 2026" "euclid-cli" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-ens-set-subscription-status \- switch a subscription's delivery on or off
+.SH SYNOPSIS
+.B euclid-cli ens set-subscription-status
+.BR \-\-subscription | \-s
+.I SUBSCRIPTION-ERN
+.B \-\-status
+.IR ACTIVE | INACTIVE
+.SH DESCRIPTION
+Stops delivering to one subscription, and starts again, without deleting it.
+The topic and its other subscriptions are not affected.
+.PP
+Messages published while a subscription is INACTIVE are not held for it, and
+are not delivered when it becomes ACTIVE again. To deliver them afterwards,
+use
+.BR euclid-cli-ens-resend-messages (1),
+which sends to every active subscription of the topic. To hold messages
+instead, for all of a topic's subscribers, use
+.BR euclid-cli-ens-stop-topic (1).
+.PP
+A delivery that was already on its way when the subscription was switched off
+still arrives, including an email waiting to be sent. Other instances of the
+module may take a few seconds to notice the change.
+.PP
+A new subscription is ACTIVE. Subscribing the same topic and target again
+does not change the status.
+.SH OPTIONS
+.TP
+.BR \-s ", " \-\-subscription " " \fISUBSCRIPTION-ERN\fR
+Euclid resource name of the subscription, as printed by
+.BR euclid-cli-ens-list-subscriptions (1).
+Required.
+.TP
+.BR \-\-status " " \fIACTIVE\fR|\fIINACTIVE\fR
+The new status, in any case. Required.
+.SH EXIT STATUS
+.TP
+.B 0
+The status was set. The subscription is printed as JSON.
+.TP
+.B 1
+Missing/invalid arguments, no such subscription, or the server could not be
+reached.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli ens set-subscription-status \e
+    --subscription ern:ens:eu-central-1:000000000000:subscription:6f1b1e2e... \e
+    --status INACTIVE
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-ens (1),
+.BR euclid-cli-ens-list-subscriptions (1),
+.BR euclid-cli-ens-subscribe (1),
+.BR euclid-cli-ens-unsubscribe (1),
+.BR euclid-cli-ens-stop-topic (1),
+.BR euclid-cli-ens-resend-messages (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

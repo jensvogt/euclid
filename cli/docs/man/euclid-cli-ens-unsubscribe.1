@@ -10,7 +10,8 @@ Deletes a subscription, identified by the ERN returned by
 .BR euclid-cli-ens-subscribe (1).
 Once deleted, messages published to the subscription's topic are no longer
 delivered to its target. Deleting an ERN with no matching subscription is
-not an error.
+not an error. To stop delivery for a while and keep the subscription, use
+.BR euclid-cli-ens-set-subscription-status (1).
 .SH OPTIONS
 .TP
 .BR \-s ", " \-\-subscription " " \fISUBSCRIPTION-ERN\fR

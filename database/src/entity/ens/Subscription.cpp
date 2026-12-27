@@ -37,6 +37,7 @@ namespace Euclid::Database::Entity::ENS {
             else if (key == "sourceErn") subscription.sourceErn = std::string(field.get_string().value);
             else if (key == "type") subscription.type = std::string(field.get_string().value);
             else if (key == "targetErn") subscription.targetErn = std::string(field.get_string().value);
+            else if (key == "status") subscription.status = std::string(field.get_string().value);
             else if (key == "created") subscription.created = system_clock::time_point{field.get_date().value};
             else if (key == "modified") subscription.modified = system_clock::time_point{field.get_date().value};
         }
