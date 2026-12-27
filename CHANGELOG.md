@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.16](https://github.com/jensvogt/euclid/compare/2.6.15...v2.6.16) (2026-12-27)
+
+
+### Bug Fixes
+
+* ENS subscription status ([6dc2aa4](https://github.com/jensvogt/euclid/commit/6dc2aa4b1bb393d7d197f72c07641cf17924f45c))
+* ENS subscription status ([1993b4d](https://github.com/jensvogt/euclid/commit/1993b4d9bc5335bd49d221595fc786e3996abe54))
+
 ## [2.6.15](https://github.com/jensvogt/euclid/compare/2.6.14...v2.6.15) (2026-12-23)
 
 
