@@ -77,6 +77,16 @@ namespace Euclid::Database {
         std::optional<Entity::ENS::Subscription> setSubscriptionStatus(const std::string &ern, const std::string &status) override;
 
         /**
+         * @brief See IEnsRepository::setSubscriptionFilter.
+         */
+        std::optional<Entity::ENS::Subscription> setSubscriptionFilter(const std::string &ern, const std::map<std::string, std::string> &filter) override;
+
+        /**
+         * @brief See IEnsRepository::repointSubscriptionTargets.
+         */
+        long repointSubscriptionTargets(const std::string &oldTargetErn, const std::string &newTargetErn) override;
+
+        /**
          * @brief Deletes a subscription by its ERN.
          *
          * @param ern subscription ERN
@@ -319,6 +329,11 @@ namespace Euclid::Database {
         static constexpr auto MESSAGE_COLLECTION = "ens_message";
         static constexpr auto SUBSCRIPTION_COLLECTION = "ens_subscription";
         static constexpr auto EMAIL_COLLECTION = "ens_email";
+
+        /**
+         * @brief Sets fields of one subscription and stamps it modified; nothing when there is none.
+         */
+        static std::optional<Entity::ENS::Subscription> updateSubscription(const std::string &ern, bsoncxx::document::view fields);
 
         /**
          * @brief A topic's subscriptions, or nothing when they could not be read - see

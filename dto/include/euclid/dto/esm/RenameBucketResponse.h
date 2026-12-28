@@ -38,7 +38,8 @@ namespace Euclid::Dto::ESM {
         long objects = 0;
 
         /**
-         * @brief Number of bucket subscriptions repointed at the new ERN
+         * @brief Number of subscriptions repointed at the new ERN: the bucket's own, and those
+         * of topics whose messages are stored in it
          */
         long subscriptions = 0;
 

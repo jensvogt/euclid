@@ -6,6 +6,8 @@
 // Created by vogje01 on 8/27/26.
 //
 
+#include <bsoncxx/builder/basic/array.hpp>
+
 #include <euclid/database/entity/ens/Subscription.h>
 
 namespace Euclid::Database::Entity::ENS {
@@ -23,6 +25,16 @@ namespace Euclid::Database::Entity::ENS {
                 bsoncxx::builder::basic::kvp("targetErn", targetErn));
     }
 
+    bsoncxx::array::value Subscription::filterToArray() const {
+        bsoncxx::builder::basic::array array;
+        for (const auto &[name, pattern]: filter) {
+            array.append(bsoncxx::builder::basic::make_document(
+                    bsoncxx::builder::basic::kvp("attribute", name),
+                    bsoncxx::builder::basic::kvp("pattern", pattern)));
+        }
+        return array.extract();
+    }
+
     Subscription Subscription::fromDocument(const std::optional<bsoncxx::document::view> &document) {
         if (!document) return {};
 
@@ -38,6 +50,12 @@ namespace Euclid::Database::Entity::ENS {
             else if (key == "type") subscription.type = std::string(field.get_string().value);
             else if (key == "targetErn") subscription.targetErn = std::string(field.get_string().value);
             else if (key == "status") subscription.status = std::string(field.get_string().value);
+            else if (key == "filter") {
+                for (const auto &entry: field.get_array().value) {
+                    const auto view = entry.get_document().value;
+                    subscription.filter.emplace(std::string(view["attribute"].get_string().value), std::string(view["pattern"].get_string().value));
+                }
+            }
             else if (key == "created") subscription.created = system_clock::time_point{field.get_date().value};
             else if (key == "modified") subscription.modified = system_clock::time_point{field.get_date().value};
         }

@@ -109,6 +109,19 @@ BOOST_AUTO_TEST_CASE(AnInactiveSubscriptionGetsNoEmail) {
     BOOST_TEST(pending.front().recipient == "dev@example.com");
 }
 
+BOOST_AUTO_TEST_CASE(AFilteredSubscriptionGetsOnlyMatchingMessages) {
+    const auto repo = freshRepository();
+    auto filtered = subscription("EMAIL", "ops@example.com");
+    filtered.filter = {{"severity", "error|fatal"}};
+
+    BOOST_TEST(ENS::QueueEmails({filtered}, kTopic, "m-1", "x", {{"severity", {{"type", "string"}, {"value", "info"}}}}) == 0);
+    BOOST_TEST(ENS::QueueEmails({filtered}, kTopic, "m-2", "x", {{"severity", {{"type", "string"}, {"value", "error"}}}}) == 1);
+
+    const auto pending = emails(*repo);
+    BOOST_TEST_REQUIRE(pending.size() == 1u);
+    BOOST_TEST(pending.front().messageId == "m-2");
+}
+
 BOOST_AUTO_TEST_CASE(ATopicWithoutEmailSubscriptionsQueuesNothing) {
     const auto repo = freshRepository();
 

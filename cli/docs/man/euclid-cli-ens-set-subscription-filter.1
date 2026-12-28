@@ -1,0 +1,65 @@
+.TH EUCLID-CLI-ENS-SET-SUBSCRIPTION-FILTER 1 "December 2026" "euclid-cli" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-ens-set-subscription-filter \- deliver only matching messages to a subscription
+.SH SYNOPSIS
+.B euclid-cli ens set-subscription-filter
+.BR \-\-subscription | \-s
+.I SUBSCRIPTION-ERN
+.BR \-\-filter | \-f
+.I JSON
+.SH DESCRIPTION
+Replaces the filter of one subscription. Only messages whose attributes match
+the filter are then delivered to its queue or email address.
+.PP
+A filter is a JSON object mapping attribute names to regular expressions in
+Perl syntax. Every attribute it names must be on the message, and the whole
+value must match:
+.B shop
+does not match "workshop",
+.B .*shop
+does. Matching is case-sensitive unless the pattern starts with
+.BR (?i) .
+Numbers and booleans are matched as text. Binary attributes never match.
+.PP
+A message that does not match is not held for the subscription. Messages
+resent with
+.BR euclid-cli-ens-resend-messages (1)
+are filtered as well. Bucket notifications arriving through a topic have no
+attributes, so a subscription with a filter does not receive them.
+.PP
+Subscribing the same topic and target again without a filter keeps the one
+there is.
+.SH OPTIONS
+.TP
+.BR \-s ", " \-\-subscription " " \fISUBSCRIPTION-ERN\fR
+Euclid resource name of the subscription, as printed by
+.BR euclid-cli-ens-list-subscriptions (1).
+Required.
+.TP
+.BR \-f ", " \-\-filter " " \fIJSON\fR
+The filter, literally or as file://path. At most 20 attributes, with patterns
+of up to 1024 bytes. {} removes the filter. Required.
+.SH EXIT STATUS
+.TP
+.B 0
+The filter was set. The subscription is printed as JSON.
+.TP
+.B 1
+Missing/invalid arguments, a pattern that is not a regular expression, no
+such subscription, or the server could not be reached.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli ens set-subscription-filter \e
+    --subscription ern:ens:eu-central-1:000000000000:subscription:6f1b1e2e... \e
+    --filter '{"source": "shop|web", "region": "eu-.*"}'
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-ens (1),
+.BR euclid-cli-ens-subscribe (1),
+.BR euclid-cli-ens-list-subscriptions (1),
+.BR euclid-cli-ens-set-subscription-status (1),
+.BR euclid-cli-ens-publish-message (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

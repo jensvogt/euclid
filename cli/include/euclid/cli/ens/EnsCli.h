@@ -48,6 +48,7 @@
 #include <euclid/dto/ens/SetTopicTagRequest.h>
 #include <euclid/dto/ens/ListSubscriptionsRequest.h>
 #include <euclid/dto/ens/SubscribeRequest.h>
+#include <euclid/dto/ens/SetSubscriptionFilterRequest.h>
 #include <euclid/dto/ens/SetSubscriptionStatusRequest.h>
 #include <euclid/dto/ens/UnsubscribeRequest.h>
 #include <euclid/dto/ens/UpdateMessageBodyRequest.h>
@@ -358,6 +359,15 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int setSubscriptionStatus(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Replaces or removes a subscription's filter.
+         *
+         * @param args action arguments
+         * @return ok
+         */
+        [[nodiscard]]
+        int setSubscriptionFilter(const std::vector<std::string> &args) const;
 
         /**
          * @brief Lists the subscriptions of a topic.

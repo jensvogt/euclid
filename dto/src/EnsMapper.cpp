@@ -135,6 +135,7 @@ namespace Euclid::Dto::ENS {
         dto.type = entity.type;
         dto.targetErn = entity.targetErn;
         dto.status = entity.status;
+        dto.filter = entity.filter;
         dto.created = entity.created;
         dto.modified = entity.modified;
         return dto;

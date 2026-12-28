@@ -218,6 +218,11 @@ namespace Euclid::Core {
                                  "docs/role-concept.md.");
     }
 
+    bool HttpActionServer::IsResourceAuthorized(const boost::beast::http::request<boost::beast::http::string_body> &req,
+                                                const std::string &target, const std::string &action, const std::string &resourceErn) {
+        return !g_resourceAuthorizationLookup || g_resourceAuthorizationLookup(req, target, action, resourceErn).allowed;
+    }
+
     std::optional<boost::beast::http::response<boost::beast::http::string_body> >
     HttpActionServer::Authorize(const boost::beast::http::request<boost::beast::http::string_body> &req) {
 

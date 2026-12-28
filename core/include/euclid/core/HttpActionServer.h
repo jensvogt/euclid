@@ -410,6 +410,25 @@ namespace Euclid::Core {
                                          const std::string &resourceErn);
 
         /**
+         * @brief Whether a caller may do something else than what they asked for - another module's
+         * action on one of its resources.
+         *
+         * @par
+         * For a request that sets up something acting on their behalf later: subscribing a bucket to
+         * a topic lets every publish write to that bucket. Asked with the request as it came rather
+         * than a copy saying otherwise, because a signature covers those headers.
+         *
+         * @param req         the request, for its identity headers.
+         * @param target      the module, e.g. "esm".
+         * @param action      the action, e.g. "put-object".
+         * @param resourceErn the resource.
+         * @return true if the caller may, and true when no lookup is registered.
+         */
+        [[nodiscard]]
+        static bool IsResourceAuthorized(const boost::beast::http::request<boost::beast::http::string_body> &req,
+                                         const std::string &target, const std::string &action, const std::string &resourceErn);
+
+        /**
          * @brief Result of Authenticate(): the verified subject (the token's "sub" claim,
          * e.g. a user ID) if the request carried a valid bearer token and its
          * x-euclid-account-id/x-euclid-region/x-euclid-namespace headers are in scope for this

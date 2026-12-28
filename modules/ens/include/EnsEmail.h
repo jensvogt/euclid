@@ -90,7 +90,8 @@ namespace Euclid::ENS {
     std::chrono::seconds EmailBackoff(long attempts);
 
     /**
-     * @brief Queues one email per EMAIL subscription in the list; the others are not looked at.
+     * @brief Queues one email per EMAIL subscription in the list that wants the message - see
+     * WantsMessage(); subscriptions of other types are not looked at.
      *
      * @return how many were queued.
      */

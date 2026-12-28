@@ -9,8 +9,10 @@
 #include <thread>
 
 // Euclid includes
+#include <BucketDelivery.h>
 #include <EnsEmail.h>
 #include <EnsServer.h>
+#include <SubscriptionFilter.h>
 
 #include <euclid/database/entity/eap/InfrastructureApply.h>
 #include <euclid/database/PeriodicClaim.h>
@@ -289,18 +291,22 @@ namespace Euclid::ENS {
 
     // Creates a message on topicErn and fans it out to every subscription of that topic. An SQS
     // subscription gets one EventBus event, so an eqs instance (any one of them, via the claim
-    // mechanism) creates the corresponding queue message; an EMAIL subscription gets one row in
-    // the email outbox, which SendDueEmails() works through. An inactive subscription gets nothing,
-    // now or when it is activated. Says how many deliveries that was.
+    // mechanism) creates the corresponding queue message; an ESM subscription gets one the same way,
+    // from which an esm instance creates an object in the bucket; an EMAIL subscription gets one row in
+    // the email outbox, which SendDueEmails() works through. An inactive subscription, or one
+    // whose filter the message does not match, gets nothing, now or later. Says how many deliveries
+    // that was.
     //
     // The only place a topic message becomes a queue message. Shared by a publish and by a start,
     // so a message delivered late is delivered exactly as it would have been at the time - same
     // payload, same attributes, same priority.
-    static long deliverToSubscriptions(const std::string &topicErn, const std::string &messageId, const std::string &body,
+    static long deliverToSubscriptions(const std::string &topicErn, const Database::Entity::ENS::Message &message,
                                        const boost::json::object &attributesJson, const boost::json::object &systemAttributes,
                                        const std::string &priority, const std::string &bucketPriority = {}) {
 
         const auto repo = Database::RepositoryFactory::instance().ensRepository();
+        const auto &messageId = message.messageId;
+        const auto &body = message.body;
 
         const auto subscriptions = repo->listSubscriptionsBySourceErnCached(topicErn);
 
@@ -309,7 +315,33 @@ namespace Euclid::ENS {
         long delivered = QueueEmails(subscriptions, topicErn, messageId, body, attributesJson);
 
         for (const auto &subscription: subscriptions) {
-            if (subscription.type != "SQS" || !subscription.isActive()) continue;
+            if (subscription.type != kBucketSubscriptionType || !WantsMessage(subscription, attributesJson)) continue;
+
+            const auto stamped = StampTopic(topicErn, systemAttributes);
+            if (!stamped.has_value()) {
+                log_debug << "ENS message not stored, it has been through this topic before, topicErn: " << topicErn << ", messageId: " << messageId
+                          << ", bucketErn: " << subscription.targetErn;
+                continue;
+            }
+            const boost::json::value payload = boost::json::object{
+                    {"body", body},
+                    {"attributes", attributesJson},
+                    {"systemAttributes", *stamped},
+                    {"key", BucketObjectKey(topicErn, message)},
+                    {"owner", subscription.owner},
+                    {"subscriptionErn", subscription.ern},
+            };
+            // An event type of its own: "ens.message.published" is delivered to EQS as well, which
+            // would look for a queue by the bucket's ERN.
+            Database::EventBus::instance().Publish("ens.bucket.delivery", payload, "ens",
+                                                   {.targetErn = subscription.targetErn,
+                                                    .sourceErn = topicErn,
+                                                    .messageId = messageId});
+            ++delivered;
+        }
+
+        for (const auto &subscription: subscriptions) {
+            if (subscription.type != "SQS" || !WantsMessage(subscription, attributesJson)) continue;
             boost::json::object payloadObject{
                     {"body", body},
                     {"attributes", attributesJson},
@@ -381,7 +413,7 @@ namespace Euclid::ENS {
             attributesJson[key] = boost::json::value_from(variant);
         }
 
-        const auto delivered = deliverToSubscriptions(topicErn, message.messageId, body, attributesJson, systemAttributes, priority, bucketPriority);
+        const auto delivered = deliverToSubscriptions(topicErn, message, attributesJson, systemAttributes, priority, bucketPriority);
         recordMessages(kMessagesReceived, kBytesReceived, topicErn, delivered, delivered * message.size);
 
         // A topic set to delete after delivery keeps nothing it has handed on - see
@@ -996,8 +1028,7 @@ namespace Euclid::ENS {
                         systemAttributes[key] = boost::json::value_from(Dto::ENS::EnsMapper::toDto(variant));
                     }
 
-                    const auto delivered = deliverToSubscriptions(ern, message.messageId, message.body, attributesJson, systemAttributes,
-                                                                  message.priority);
+                    const auto delivered = deliverToSubscriptions(ern, message, attributesJson, systemAttributes, message.priority);
 
                     // Marked whatever the fan-out found: a topic with no subscriptions left has
                     // nothing to deliver to, and leaving its held messages held would mean every
@@ -1044,7 +1075,7 @@ namespace Euclid::ENS {
             systemAttributes[key] = boost::json::value_from(Dto::ENS::EnsMapper::toDto(variant));
         }
 
-        deliverToSubscriptions(topicErn, message.messageId, message.body, attributesJson, systemAttributes, message.priority);
+        deliverToSubscriptions(topicErn, message, attributesJson, systemAttributes, message.priority);
     }
 
     // What one whole-topic resend came to.
@@ -1388,7 +1419,24 @@ namespace Euclid::ENS {
         bool isEqsQueueErn(const std::string &ern) {
             return ern.starts_with("ern:eqs:") && ern.find(":queue:") != std::string::npos;
         }
+
+        bool isEsmBucketErn(const std::string &ern) {
+            return ern.starts_with("ern:esm:") && ern.find(":bucket:") != std::string::npos;
+        }
     }// namespace
+
+    // Why a request's "filter" cannot be read, or nothing when it is absent or an object of strings.
+    // Converting anything else throws, which would answer the caller's mistake with a 500.
+    static std::optional<std::string> checkFilterShape(const boost::json::value &jv) {
+        const auto *object = jv.if_object();
+        const auto *filter = object == nullptr ? nullptr : object->if_contains("filter");
+        if (filter == nullptr || filter->is_null()) return std::nullopt;
+        if (!filter->is_object()) return "filter must be a JSON object of attribute name to regular expression";
+        for (const auto &entry: filter->as_object()) {
+            if (!entry.value().is_string()) return "The filter pattern for attribute " + std::string(entry.key()) + " must be a string";
+        }
+        return std::nullopt;
+    }
 
     static response<string_body> handleSubscribe(const request<string_body> &req) {
 
@@ -1400,12 +1448,15 @@ namespace Euclid::ENS {
         boost::json::value jv;
         if (const auto err = EnsServer::ParseJsonBody(req, jv)) return *err;
 
+        if (const auto problem = checkFilterShape(jv)) return EnsServer::ErrorResponse(req, status::bad_request, *problem);
+
         const auto request = boost::json::value_to<Dto::ENS::SubscribeRequest>(jv);
         log_info << "ENS Subscribe, sourceErn: " << request.sourceErn << ", type: " << request.type << ", targetErn: " << request.targetErn;
 
         const bool email = request.type == kEmailSubscriptionType;
-        if (request.type != "SQS" && !email) {
-            return EnsServer::ErrorResponse(req, status::bad_request, "Unsupported subscription type (SQS or EMAIL): " + request.type);
+        const bool toBucket = request.type == kBucketSubscriptionType;
+        if (request.type != "SQS" && !email && !toBucket) {
+            return EnsServer::ErrorResponse(req, status::bad_request, "Unsupported subscription type (SQS, ESM or EMAIL): " + request.type);
         }
         if (!isEnsTopicErn(request.sourceErn)) {
             return EnsServer::ErrorResponse(req, status::bad_request, "sourceErn is not an ENS topic ERN: " + request.sourceErn);
@@ -1417,15 +1468,31 @@ namespace Euclid::ENS {
             if (const auto problem = CheckEmailRecipient(LoadEmailSettings(), request.targetErn)) {
                 return EnsServer::ErrorResponse(req, status::bad_request, *problem);
             }
+        } else if (toBucket) {
+            if (!isEsmBucketErn(request.targetErn)) {
+                return EnsServer::ErrorResponse(req, status::bad_request, "targetErn is not an ESM bucket ERN: " + request.targetErn);
+            }
         } else if (!isEqsQueueErn(request.targetErn)) {
             return EnsServer::ErrorResponse(req, status::bad_request, "targetErn is not an EQS queue ERN: " + request.targetErn);
+        }
+
+        if (const auto problem = CheckSubscriptionFilter(request.filter)) {
+            return EnsServer::ErrorResponse(req, status::bad_request, *problem);
         }
 
         const auto repo = Database::RepositoryFactory::instance().ensRepository();
         if (!repo->findTopicByErn(request.sourceErn).has_value()) {
             return EnsServer::ErrorResponse(req, status::not_found, "Topic not found, ern: " + request.sourceErn);
         }
-        if (!email && !Database::RepositoryFactory::instance().eqsRepository()->findQueueByErn(request.targetErn).has_value()) {
+        if (toBucket) {
+            if (!Database::RepositoryFactory::instance().esmRepository()->findBucketByErn(request.targetErn).has_value()) return EnsServer::ErrorResponse(req, status::not_found, "Bucket not found, ern: " + request.targetErn);
+            // What put-object would ask. Subscribing the bucket is standing permission for ENS to
+            // write to it, and must not be a way around not having that yourself.
+            if (!EnsServer::IsResourceAuthorized(req, "esm", "put-object", request.targetErn)) {
+                return EnsServer::ErrorResponse(req, status::forbidden, "Subscribing a bucket needs esm:put-object on it, ern: " + request.targetErn);
+            }
+        }
+        if (request.type == "SQS" && !Database::RepositoryFactory::instance().eqsRepository()->findQueueByErn(request.targetErn).has_value()) {
             return EnsServer::ErrorResponse(req, status::not_found, "Queue not found, ern: " + request.targetErn);
         }
 
@@ -1444,7 +1511,15 @@ namespace Euclid::ENS {
         subscription.type = request.type;
         subscription.targetErn = request.targetErn;
 
-        const auto saved = repo->upsertSubscription(subscription);
+        subscription.filter = request.filter;
+
+        auto saved = repo->upsertSubscription(subscription);
+
+        // An existing subscription kept the filter it had. A caller that named one means it; one that
+        // did not is usually an application subscribing again on start, and leaves it alone.
+        if (!request.filter.empty() && saved.filter != request.filter) {
+            if (const auto updated = repo->setSubscriptionFilter(saved.ern, request.filter)) saved = *updated;
+        }
 
         Dto::ENS::SubscribeResponse response;
         response.ern = saved.ern;
@@ -1452,6 +1527,7 @@ namespace Euclid::ENS {
         response.type = saved.type;
         response.targetErn = saved.targetErn;
         response.status = saved.status;
+        response.filter = saved.filter;
 
         return EnsServer::JsonResponse(req, status::ok, response.toJson());
     }
@@ -1495,6 +1571,38 @@ namespace Euclid::ENS {
         }
 
         const auto subscription = Database::RepositoryFactory::instance().ensRepository()->setSubscriptionStatus(request.ern, request.status);
+        if (!subscription.has_value()) {
+            return EnsServer::ErrorResponse(req, status::not_found, "Subscription not found, ern: " + request.ern);
+        }
+        return EnsServer::JsonResponse(req, status::ok, Dto::ENS::EnsMapper::toDto(*subscription).toJson());
+    }
+
+    // Replaces one subscription's filter; an empty one removes it.
+    static response<string_body> handleSetSubscriptionFilter(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "set-subscription-filter");
+
+        if (const auto auth = authenticate(req); !auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EnsServer::ParseJsonBody(req, jv)) return *err;
+
+        // Required, because left out it would read as empty and remove the filter.
+        if (!jv.is_object() || !jv.as_object().contains("filter") || !jv.as_object().at("filter").is_object()) {
+            return EnsServer::ErrorResponse(req, status::bad_request, "filter is required, a JSON object of attribute name to regular expression; {} removes the filter");
+        }
+
+        if (const auto problem = checkFilterShape(jv)) return EnsServer::ErrorResponse(req, status::bad_request, *problem);
+
+        const auto request = boost::json::value_to<Dto::ENS::SetSubscriptionFilterRequest>(jv);
+        log_info << "ENS SetSubscriptionFilter, ern: " << request.ern << ", attributes: " << request.filter.size();
+
+        if (request.ern.empty()) return EnsServer::ErrorResponse(req, status::bad_request, "ern is required");
+        if (const auto problem = CheckSubscriptionFilter(request.filter)) {
+            return EnsServer::ErrorResponse(req, status::bad_request, *problem);
+        }
+
+        const auto subscription = Database::RepositoryFactory::instance().ensRepository()->setSubscriptionFilter(request.ern, request.filter);
         if (!subscription.has_value()) {
             return EnsServer::ErrorResponse(req, status::not_found, "Subscription not found, ern: " + request.ern);
         }
@@ -1618,6 +1726,7 @@ namespace Euclid::ENS {
             Subscribe,
             Unsubscribe,
             SetSubscriptionStatus,
+            SetSubscriptionFilter,
             ListSubscriptions,
             ListEmails,
             GetMetrics
@@ -1652,6 +1761,7 @@ namespace Euclid::ENS {
         if (action == "subscribe") return Command::Subscribe;
         if (action == "unsubscribe") return Command::Unsubscribe;
         if (action == "set-subscription-status") return Command::SetSubscriptionStatus;
+        if (action == "set-subscription-filter") return Command::SetSubscriptionFilter;
         if (action == "list-subscriptions") return Command::ListSubscriptions;
         if (action == "list-emails") return Command::ListEmails;
         return Command::Unknown;
@@ -1750,6 +1860,9 @@ namespace Euclid::ENS {
             case Command::SetSubscriptionStatus:
                 return handleSetSubscriptionStatus(req);
 
+            case Command::SetSubscriptionFilter:
+                return handleSetSubscriptionFilter(req);
+
             case Command::ListSubscriptions:
                 return handleListSubscriptions(req);
 
@@ -1827,12 +1940,14 @@ namespace Euclid::ENS {
             resolve("ern", "ens", "topic");
 
             // subscribe names two resources of different kinds: the topic published from, and the
-            // EQS queue delivered into - unless it is an EMAIL subscription, whose target is an
-            // address and would otherwise be turned into the ERN of a queue named after it.
+            // EQS queue or ESM bucket delivered into, by the type - unless it is an EMAIL
+            // subscription, whose target is an address and would otherwise be turned into the ERN of
+            // a queue named after it.
             resolve("sourceErn", "ens", "topic");
             const auto *type = obj.if_contains("type");
-            const bool emailTarget = type != nullptr && type->is_string() && type->as_string() == kEmailSubscriptionType;
-            if (!emailTarget) resolve("targetErn", "eqs", "queue");
+            const auto typeName = type != nullptr && type->is_string() ? std::string(type->as_string()) : std::string();
+            if (typeName == kBucketSubscriptionType) resolve("targetErn", "esm", "bucket");
+            else if (typeName != kEmailSubscriptionType) resolve("targetErn", "eqs", "queue");
         });
     }
 

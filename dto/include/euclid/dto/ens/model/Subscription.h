@@ -8,6 +8,10 @@
 
 #pragma once
 
+// C++ includes
+#include <map>
+#include <string>
+
 // Euclid includes
 #include <euclid/core/JsonUtils.h>
 #include <euclid/dto/DescribedJson.h>
@@ -56,6 +60,11 @@ namespace Euclid::Dto::ENS {
         system_clock::time_point modified;
 
         /**
+         * @brief Message attribute name to the regular expression its whole value has to match. Empty delivers everything.
+         */
+        std::map<std::string, std::string> filter;
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]] std::string toJson() const {
@@ -71,6 +80,6 @@ namespace Euclid::Dto::ENS {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(Subscription, (), (ern, sourceErn, type, targetErn, status, created, modified))
+    BOOST_DESCRIBE_STRUCT(Subscription, (), (ern, sourceErn, type, targetErn, status, filter, created, modified))
 
 }// namespace Euclid::Dto::ENS

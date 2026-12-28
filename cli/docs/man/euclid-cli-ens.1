@@ -158,13 +158,17 @@ Replaces the body of a message already published to a topic. See
 .BR euclid-cli-ens-update-message-body (1).
 .TP
 .B subscribe
-Subscribes a target resource (an EQS queue) to a topic, so published
-messages are also delivered to it. See
+Subscribes an EQS queue, an ESM bucket or an email address to a topic, so
+published messages are also delivered to it. See
 .BR euclid-cli-ens-subscribe (1).
 .TP
 .B unsubscribe
 Deletes a subscription. See
 .BR euclid-cli-ens-unsubscribe (1).
+.TP
+.B set-subscription-filter
+Delivers only messages with matching attributes to a subscription. See
+.BR euclid-cli-ens-set-subscription-filter (1).
 .TP
 .B set-subscription-status
 Switches a subscription's delivery on or off without deleting it. See
@@ -400,6 +404,7 @@ euclid-cli --endpoint http://localhost:5566 ens delete-topic \e
 .BR euclid-cli-ens-set-message-attribute (1),
 .BR euclid-cli-ens-subscribe (1),
 .BR euclid-cli-ens-unsubscribe (1),
+.BR euclid-cli-ens-set-subscription-filter (1),
 .BR euclid-cli-ens-set-subscription-status (1),
 .BR euclid-cli-ens-list-subscriptions (1),
 .BR euclid-cli-ens-add-topic-tag (1),
