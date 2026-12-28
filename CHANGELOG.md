@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.6.17](https://github.com/jensvogt/euclid/compare/2.6.16...v2.6.17) (2026-12-28)
+
+
+### Bug Fixes
+
+* ENS subscription filter ([30b990d](https://github.com/jensvogt/euclid/commit/30b990d5dc8b778d8951ee58275f27830945eab8))
+* ENS subscription filter ([f9d0974](https://github.com/jensvogt/euclid/commit/f9d0974b6825d04fcfcaa7924a6201431f9bdb35))
+* ENS subscription filter using regex ([33c8d5d](https://github.com/jensvogt/euclid/commit/33c8d5d1b3fac17fdd39550e1cea2f4f0091def0))
+
 ## [2.6.16](https://github.com/jensvogt/euclid/compare/2.6.15...v2.6.16) (2026-12-27)
 
 
