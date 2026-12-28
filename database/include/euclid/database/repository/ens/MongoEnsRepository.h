@@ -82,6 +82,11 @@ namespace Euclid::Database {
         std::optional<Entity::ENS::Subscription> setSubscriptionFilter(const std::string &ern, const std::map<std::string, std::string> &filter) override;
 
         /**
+         * @brief See IEnsRepository::repointSubscriptionTargets.
+         */
+        long repointSubscriptionTargets(const std::string &oldTargetErn, const std::string &newTargetErn) override;
+
+        /**
          * @brief Deletes a subscription by its ERN.
          *
          * @param ern subscription ERN

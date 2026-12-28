@@ -2704,7 +2704,10 @@ namespace Euclid::ESM {
 
         // Subscriptions name the bucket they watch, and a subscription left on the old ERN would
         // simply stop delivering - silently, since nothing publishes under that ERN any more.
-        const auto subscriptions = repo->repointSubscriptions(oldErn, newErn);
+        // Both ways round: the topics this bucket's events go to, and the topics whose messages are
+        // stored in it.
+        const auto subscriptions = repo->repointSubscriptions(oldErn, newErn) +
+                                   Database::RepositoryFactory::instance().ensRepository()->repointSubscriptionTargets(oldErn, newErn);
 
         // Everything outside ESM that names the bucket by ERN, the same way: an application's
         // artifact bucket and the resources it may use, the grants that enforce those, and the API
@@ -2764,6 +2767,171 @@ namespace Euclid::ESM {
         return JsonResponse(req, status::ok, response.toJson());
     }
 
+    // What storeObject() came to: the object, or why there is none.
+    struct StoredObject {
+        Database::Entity::ESM::Object object;
+
+        // The key held these bytes already, so nothing was written and nobody was told.
+        bool unchanged = false;
+
+        status failure = status::ok;
+        std::string error;
+    };
+
+    // Stores a small object that is wholly in memory: the file, its row, the bucket's counters and
+    // the event. Shared by put-object and by the topic messages a bucket is subscribed to, so that
+    // encryption, versioning and notifications cannot differ between the two.
+    //
+    // @param object who it belongs to and its attributes; everything about the bytes is filled in.
+    // @param userId who asked, for the event.
+    static StoredObject storeObject(const Database::Entity::ESM::Bucket &bucket, const std::string &key, const std::string &data,
+                                    Database::Entity::ESM::Object object, const std::string &userId) {
+
+        const auto repo = Database::RepositoryFactory::instance().esmRepository();
+        const auto &bucketErn = bucket.ern;
+
+        // Settled before anything is written: a bucket whose key cannot be used refuses the upload
+        // rather than storing the object in the clear.
+        const auto writeKey = writeKeyForBucket(bucket);
+        if (!writeKey.error.empty()) {
+            return {.failure = status::conflict, .error = writeKey.error};
+        }
+
+        // Looked up before writing so a re-upload to the same key can be recognized (and the file
+        // it replaces cleaned up below), same as complete-upload's existingObject.
+        const auto existingObject = repo->findObjectByBucketAndKey(bucketErn, key);
+        const auto internalName = Core::UuidUtils::CreateRandomUuid();
+        const auto ern = Core::createEsmObjectErn(object.accountId, bucket.nameSpace, bucket.name + "/" + key);
+
+        // Small enough to hash/sniff inline rather than handing off to a background thread the way
+        // complete-upload does for a potentially huge assembled file - this whole handler only
+        // exists for objects under the client's part size in the first place.
+        //
+        // Taken from the bytes the client sent rather than read back off the file: identical for an
+        // object stored in the clear, and for an encrypted one the only way to get a checksum and a
+        // content type that describe the object instead of its ciphertext. And taken before
+        // anything is written, because in a versioned bucket it decides whether anything is.
+        const auto md5Sum = Core::CryptoUtils::md5Sum(data);
+        const auto contentType = contentTypeForBuffer(data, key);
+
+        // The bytes the key already holds: nothing to store, nothing to tell anybody about. The
+        // answer describes what is there, so a client that wanted the object stored learns it is.
+        const auto outcome = Database::Entity::ESM::DecideUploadOutcome(bucket.versioning, existingObject, md5Sum);
+        if (outcome == Database::Entity::ESM::UploadOutcome::UNCHANGED) {
+            log_info << "ESM put object unchanged, bucket: " << bucketErn << ", key: " << key << ", md5Sum: " << md5Sum;
+            return {.object = *existingObject, .unchanged = true};
+        }
+
+        // The next of the configured storage directories, or the data directory - see StorageDirs.h.
+        const auto storageDir = NextStorageDir(esmDataDir(), data.size());
+        if (!storageDir.has_value()) {
+            log_error << "ESM could not create any storage directory, bucket: " << bucketErn << ", key: " << key;
+            return {.failure = status::internal_server_error, .error = "Could not store object"};
+        }
+
+        // Fanned out over two levels of its own name rather than written straight into the storage
+        // directory - see Core::DirUtils, and the nine million entries that made it necessary.
+        const std::filesystem::path destPath = Core::DirUtils::CreateFilePath(storageDir->root, internalName);
+        try {
+            std::ofstream dest(destPath, std::ios::binary | std::ios::trunc);
+            if (!dest.is_open()) {
+                // With the reason: a full disk, a directory the object storage has outgrown, a
+                // permission that changed under the module and no file descriptors left all arrive
+                // here as the same silent false, and they call for entirely different things.
+                log_error << "ESM could not write object, bucket: " << bucketErn << ", key: " << key << ", path: " << destPath.string() << ", error: " << std::strerror(errno);
+                return {.failure = status::internal_server_error, .error = "Could not write object"};
+            }
+            // The bytes go to disk exactly once, already encrypted if the bucket says so: there is
+            // no moment at which the plaintext of an encrypted object exists as a file.
+            if (writeKey.material.empty()) {
+                dest.write(data.data(), static_cast<std::streamsize>(data.size()));
+            } else {
+                const auto encrypted = Core::ObjectCipher::Encrypt(writeKey.material, data);
+                dest.write(encrypted.data(), static_cast<std::streamsize>(encrypted.size()));
+            }
+
+            // Closed here rather than by the destructor, and checked: a write that fails as the
+            // last buffer reaches the kernel would otherwise be reported to the client as a
+            // successful put, and the object would be recorded with a size the file does not have.
+            dest.close();
+            if (!dest.good()) {
+                log_error << "ESM could not write object, bucket: " << bucketErn << ", key: " << key << ", path: " << destPath.string() << ", error: " << std::strerror(errno);
+                discardPartialObject(destPath);
+                return {.failure = status::internal_server_error, .error = "Could not write object"};
+            }
+        } catch (const std::exception &ex) {
+            log_error << "ESM could not write object, bucket: " << bucketErn << ", key: " << key << ", error: " << ex.what();
+            discardPartialObject(destPath);
+            return {.failure = status::internal_server_error, .error = "Could not write object"};
+        }
+        if (!persistObjectFile(destPath, "bucket: " + bucketErn + ", key: " + key)) {
+            discardPartialObject(destPath);
+            return {.failure = status::internal_server_error, .error = "Could not write object"};
+        }
+
+        // The object being replaced, kept before the row that names its file is overwritten: from
+        // then on this is the only record of where that file is.
+        if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) {
+            try {
+                repo->insertObjectVersion(Database::Entity::ESM::SupersededVersion(*existingObject));
+            } catch (const std::exception &ex) {
+                log_error << "ESM could not keep the previous version, bucket: " << bucketErn << ", key: " << key << ", error: " << ex.what();
+                discardPartialObject(destPath);
+                return {.failure = status::internal_server_error, .error = "Could not keep the previous version"};
+            }
+        }
+
+        if (existingObject) object.oid = existingObject->oid;
+        object.bucketErn = bucketErn;
+        object.key = key;
+        object.internalName = internalName;
+        object.internalDir = storageDir->internalDir;
+        object.ern = ern;
+        object.size = static_cast<long>(data.size());
+        object.status = Database::Entity::ESM::ObjectStatus::COMPLETED;
+        object.contentType = contentType;
+        object.md5Sum = md5Sum;
+        object.encryptionKeyErn = bucket.encryptionKeyErn;
+        if (bucket.versioning) object.versionId = Database::Entity::ESM::NewVersionId();
+        // Writing it is using it.
+        object.lastAccessed = std::chrono::system_clock::now();
+        repo->upsertObject(object);
+        // New bytes are online whatever the key's old ones were - see clearObjectLifecycle().
+        std::ignore = repo->clearObjectLifecycle(object);
+
+        // A directory is not one of the bucket's objects as far as its counters are concerned -
+        // it holds no bytes and is not something a client stored, so counting it as one would
+        // report a bucket as fuller than what a listing shows. It gets its own counter instead.
+        //
+        // Counted only when the key is new. Writing over an existing key replaces one object with
+        // another; it does not add one, and the bytes that arrive replace the bytes that were
+        // there rather than piling on top of them. Both were added unconditionally, so every
+        // re-upload left a phantom object and a second copy of its size behind - measured by
+        // uploading 6 bytes and then 12 to one key, which read as 2 objects of 18 bytes.
+        const bool isDirectory = Database::Entity::ESM::IsDirectoryKey(key);
+        const long previousSize = existingObject ? existingObject->size : 0;
+        repo->adjustBucketCounters(bucketErn, object.size - previousSize,
+                                   isDirectory || existingObject ? 0 : 1,
+                                   isDirectory && !existingObject ? 1 : 0);
+
+        // A re-upload to the same key replaces the DB row above; drop the now-unreferenced old file -
+        // unless it was kept as a version, whose row still names it.
+        if (outcome == Database::Entity::ESM::UploadOutcome::REPLACE && existingObject && !existingObject->internalName.empty() &&
+            existingObject->internalName != internalName) {
+            removeObjectFile(*existingObject);
+        }
+        if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) pruneVersions(bucket, ern);
+
+        log_info << "ESM put object, bucket: " << bucketErn << ", key: " << key << ", internalName: " << internalName << ", size: " << data.size();
+
+        // Uploading to a key that already held an object replaces it, which is an update of that
+        // key rather than a second creation of it - a listener that treats "created" as "this key
+        // is new" should not be told twice.
+        publishObjectEvent(existingObject ? kObjectUpdated : kObjectCreated, object, bucket, userId);
+
+        return {.object = object};
+    }
+
     response<string_body> EsmServer::handlePutObject(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "put-object");
@@ -2799,177 +2967,103 @@ namespace Euclid::ESM {
         }
         if (const auto denied = denyUngrantedBucket(req, auth, bucketErn)) return *denied;
 
-        // Settled before anything is written: a bucket whose key cannot be used refuses the upload
-        // rather than storing the object in the clear.
-        const auto writeKey = writeKeyForBucket(*bucket);
-        if (!writeKey.error.empty()) {
-            return ErrorResponse(req, status::conflict, writeKey.error);
-        }
-
-        const auto &data = req.body();
-
-        // Looked up before writing so a re-upload to the same key can be recognized (and the file
-        // it replaces cleaned up below), same as complete-upload's existingObject.
-        const auto existingObject = repo->findObjectByBucketAndKey(bucketErn, key);
-        const auto internalName = Core::UuidUtils::CreateRandomUuid();
-        const auto ern = Core::createEsmObjectErn(auth.user->accountId, bucket->nameSpace, bucket->name + "/" + key);
-
-        // Small enough to hash/sniff inline rather than handing off to a background thread the way
-        // complete-upload does for a potentially huge assembled file - this whole handler only
-        // exists for objects under the client's part size in the first place.
-        //
-        // Taken from the bytes the client sent rather than read back off the file: identical for an
-        // object stored in the clear, and for an encrypted one the only way to get a checksum and a
-        // content type that describe the object instead of its ciphertext. And taken before
-        // anything is written, because in a versioned bucket it decides whether anything is.
-        const auto md5Sum = Core::CryptoUtils::md5Sum(data);
-        const auto contentType = contentTypeForBuffer(data, key);
-
-        // The bytes the key already holds: nothing to store, nothing to tell anybody about. The
-        // answer describes what is there, so a client that wanted the object stored learns it is.
-        const auto outcome = Database::Entity::ESM::DecideUploadOutcome(bucket->versioning, existingObject, md5Sum);
-        if (outcome == Database::Entity::ESM::UploadOutcome::UNCHANGED) {
-            log_info << "ESM put object unchanged, bucket: " << bucketErn << ", key: " << key << ", md5Sum: " << md5Sum;
-            Dto::ESM::CompleteUploadResponse response;
-            applyMetadata(response, *auth.user);
-            response.bucketErn = bucketErn;
-            response.key = key;
-            response.ern = existingObject->ern;
-            response.size = existingObject->size;
-            response.status = Database::Entity::ESM::ObjectStatusToString(existingObject->status);
-            response.contentType = existingObject->contentType;
-            response.md5Sum = existingObject->md5Sum;
-            response.versionId = existingObject->versionId;
-            response.unchanged = true;
-            return JsonResponse(req, status::ok, response.toJson());
-        }
-
-        // The next of the configured storage directories, or the data directory - see StorageDirs.h.
-        const auto storageDir = NextStorageDir(esmDataDir(), data.size());
-        if (!storageDir.has_value()) {
-            log_error << "ESM could not create any storage directory, bucket: " << bucketErn << ", key: " << key;
-            return ErrorResponse(req, status::internal_server_error, "Could not store object");
-        }
-
-        // Fanned out over two levels of its own name rather than written straight into the storage
-        // directory - see Core::DirUtils, and the nine million entries that made it necessary.
-        const std::filesystem::path destPath = Core::DirUtils::CreateFilePath(storageDir->root, internalName);
-        try {
-            std::ofstream dest(destPath, std::ios::binary | std::ios::trunc);
-            if (!dest.is_open()) {
-                // With the reason: a full disk, a directory the object storage has outgrown, a
-                // permission that changed under the module and no file descriptors left all arrive
-                // here as the same silent false, and they call for entirely different things.
-                log_error << "ESM could not write object, bucket: " << bucketErn << ", key: " << key << ", path: " << destPath.string() << ", error: " << std::strerror(errno);
-                return ErrorResponse(req, status::internal_server_error, "Could not write object");
-            }
-            // The bytes go to disk exactly once, already encrypted if the bucket says so: there is
-            // no moment at which the plaintext of an encrypted object exists as a file.
-            if (writeKey.material.empty()) {
-                dest.write(data.data(), static_cast<std::streamsize>(data.size()));
-            } else {
-                const auto encrypted = Core::ObjectCipher::Encrypt(writeKey.material, data);
-                dest.write(encrypted.data(), static_cast<std::streamsize>(encrypted.size()));
-            }
-
-            // Closed here rather than by the destructor, and checked: a write that fails as the
-            // last buffer reaches the kernel would otherwise be reported to the client as a
-            // successful put, and the object would be recorded with a size the file does not have.
-            dest.close();
-            if (!dest.good()) {
-                log_error << "ESM could not write object, bucket: " << bucketErn << ", key: " << key << ", path: " << destPath.string() << ", error: " << std::strerror(errno);
-                discardPartialObject(destPath);
-                return ErrorResponse(req, status::internal_server_error, "Could not write object");
-            }
-        } catch (const std::exception &ex) {
-            log_error << "ESM could not write object, bucket: " << bucketErn << ", key: " << key << ", error: " << ex.what();
-            discardPartialObject(destPath);
-            return ErrorResponse(req, status::internal_server_error, "Could not write object");
-        }
-        if (!persistObjectFile(destPath, "bucket: " + bucketErn + ", key: " + key)) {
-            discardPartialObject(destPath);
-            return ErrorResponse(req, status::internal_server_error, "Could not write object");
-        }
-
-        // The object being replaced, kept before the row that names its file is overwritten: from
-        // then on this is the only record of where that file is.
-        if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) {
-            try {
-                repo->insertObjectVersion(Database::Entity::ESM::SupersededVersion(*existingObject));
-            } catch (const std::exception &ex) {
-                log_error << "ESM could not keep the previous version, bucket: " << bucketErn << ", key: " << key << ", error: " << ex.what();
-                discardPartialObject(destPath);
-                return ErrorResponse(req, status::internal_server_error, "Could not keep the previous version");
-            }
-        }
-
         Database::Entity::ESM::Object object;
-        if (existingObject) object.oid = existingObject->oid;
-        object.bucketErn = bucketErn;
-        object.key = key;
-        object.internalName = internalName;
-        object.internalDir = storageDir->internalDir;
-        object.ern = ern;
         object.owner = auth.user->userId;
         object.region = auth.user->region;
         object.accountId = auth.user->accountId;
         object.nameSpace = std::string(req["x-euclid-namespace"]);
-        object.size = static_cast<long>(data.size());
-        object.status = Database::Entity::ESM::ObjectStatus::COMPLETED;
-        object.contentType = contentType;
-        object.md5Sum = md5Sum;
-        object.encryptionKeyErn = bucket->encryptionKeyErn;
         object.attributes = *attributes;
         object.systemAttributes = *systemAttributes;
-        if (bucket->versioning) object.versionId = Database::Entity::ESM::NewVersionId();
-        // Writing it is using it.
-        object.lastAccessed = std::chrono::system_clock::now();
-        repo->upsertObject(object);
-        // New bytes are online whatever the key's old ones were - see clearObjectLifecycle().
-        std::ignore = repo->clearObjectLifecycle(object);
 
-        // A directory is not one of the bucket's objects as far as its counters are concerned -
-        // it holds no bytes and is not something a client stored, so counting it as one would
-        // report a bucket as fuller than what a listing shows. It gets its own counter instead.
-        //
-        // Counted only when the key is new. Writing over an existing key replaces one object with
-        // another; it does not add one, and the bytes that arrive replace the bytes that were
-        // there rather than piling on top of them. Both were added unconditionally, so every
-        // re-upload left a phantom object and a second copy of its size behind - measured by
-        // uploading 6 bytes and then 12 to one key, which read as 2 objects of 18 bytes.
-        const bool isDirectory = Database::Entity::ESM::IsDirectoryKey(key);
-        const long previousSize = existingObject ? existingObject->size : 0;
-        repo->adjustBucketCounters(bucketErn, object.size - previousSize,
-                                   isDirectory || existingObject ? 0 : 1,
-                                   isDirectory && !existingObject ? 1 : 0);
-
-        // A re-upload to the same key replaces the DB row above; drop the now-unreferenced old file -
-        // unless it was kept as a version, whose row still names it.
-        if (outcome == Database::Entity::ESM::UploadOutcome::REPLACE && existingObject && !existingObject->internalName.empty() &&
-            existingObject->internalName != internalName) {
-            removeObjectFile(*existingObject);
-        }
-        if (outcome == Database::Entity::ESM::UploadOutcome::NEW_VERSION) pruneVersions(bucket, ern);
-
-        log_info << "ESM put object, bucket: " << bucketErn << ", key: " << key << ", internalName: " << internalName << ", size: " << data.size();
-
-        // Uploading to a key that already held an object replaces it, which is an update of that
-        // key rather than a second creation of it - a listener that treats "created" as "this key
-        // is new" should not be told twice.
-        publishObjectEvent(existingObject ? kObjectUpdated : kObjectCreated, object, bucket, auth.user->userId);
+        const auto stored = storeObject(*bucket, key, req.body(), std::move(object), auth.user->userId);
+        if (!stored.error.empty()) return ErrorResponse(req, stored.failure, stored.error);
 
         Dto::ESM::CompleteUploadResponse response;
         applyMetadata(response, *auth.user);
         response.bucketErn = bucketErn;
         response.key = key;
-        response.ern = ern;
-        response.size = object.size;
-        response.status = Database::Entity::ESM::ObjectStatusToString(Database::Entity::ESM::ObjectStatus::COMPLETED);
-        response.contentType = contentType;
-        response.md5Sum = md5Sum;
-        response.versionId = object.versionId;
+        response.ern = stored.object.ern;
+        response.size = stored.object.size;
+        response.status = Database::Entity::ESM::ObjectStatusToString(stored.object.status);
+        response.contentType = stored.object.contentType;
+        response.md5Sum = stored.object.md5Sum;
+        response.versionId = stored.object.versionId;
+        response.unchanged = stored.unchanged;
 
         return JsonResponse(req, status::ok, response.toJson());
+    }
+
+    // ── EventBus ─────────────────────────────────────────────────────────────
+    // Consumer side of ENS's ESM-type topic subscriptions: a message published to a topic becomes
+    // an object in the subscribed bucket. ENS chose the key, from the message's id, so an event
+    // delivered twice - the bus promises at least once - and a resent message both find the object
+    // already there instead of adding another.
+    static bool handleTopicMessageDelivery(const Database::EventEnvelope &envelope) {
+
+        const auto repo = Database::RepositoryFactory::instance().esmRepository();
+        const auto key = Core::GetStringValue(envelope.payload, "key");
+        const auto body = Core::GetStringValue(envelope.payload, "body");
+        if (key.empty()) {
+            log_error << "ESM topic message delivery without a key, sourceErn: " << envelope.sourceErn << ", messageId: " << envelope.messageId;
+            return true;// ack - it will not have one next time either
+        }
+
+        auto bucket = repo->findBucketByErn(envelope.targetErn);
+        if (!bucket.has_value()) {
+            // Renamed since the message was published: the subscription has followed the bucket, and
+            // the event still carries the old name.
+            const auto subscriptionErn = Core::GetStringValue(envelope.payload, "subscriptionErn");
+            for (const auto &subscription: Database::RepositoryFactory::instance().ensRepository()->listSubscriptionsBySourceErn(envelope.sourceErn)) {
+                if (subscription.ern == subscriptionErn && subscription.targetErn != envelope.targetErn) bucket = repo->findBucketByErn(subscription.targetErn);
+            }
+        }
+        if (!bucket.has_value()) {
+            log_warning << "ESM topic message not stored, target bucket not found, ern: " << envelope.targetErn << ", sourceErn: " << envelope.sourceErn
+                        << ", messageId: " << envelope.messageId;
+            return true;// ack - the bucket is gone, nothing to retry
+        }
+
+        // Compared here rather than left to storeObject(), which only treats the same bytes as
+        // unchanged in a versioned bucket.
+        if (const auto existing = repo->findObjectByBucketAndKey(bucket->ern, key);
+            existing.has_value() && existing->md5Sum == Core::CryptoUtils::md5Sum(body)) {
+            log_debug << "ESM topic message already stored, bucket: " << bucket->ern << ", key: " << key;
+            return true;
+        }
+
+        const auto readAttributes = [&envelope](const char *field) {
+            std::map<std::string, Database::Entity::COM::Variant> out;
+            if (!envelope.payload.is_object()) return out;
+            const auto *value = envelope.payload.as_object().if_contains(field);
+            if (value == nullptr || !value->is_object()) return out;
+            for (const auto &attribute: value->as_object()) {
+                // One at a time: one that cannot be read must not cost the message.
+                try {
+                    out[attribute.key()] = Dto::ESM::EsmMapper::toEntity(boost::json::value_to<Dto::COM::Variant>(attribute.value()));
+                } catch (const std::exception &e) {
+                    log_warning << "ESM topic message delivery: dropping unreadable " << field << " entry, name: " << attribute.key()
+                                << ", error: " << e.what();
+                }
+            }
+            return out;
+        };
+
+        Database::Entity::ESM::Object object;
+        object.owner = Core::GetStringValue(envelope.payload, "owner");
+        object.region = bucket->region;
+        object.accountId = bucket->accountId;
+        object.nameSpace = bucket->nameSpace;
+        object.attributes = readAttributes("attributes");
+        object.systemAttributes = readAttributes("systemAttributes");
+        const auto owner = object.owner;
+
+        const auto stored = storeObject(*bucket, key, body, std::move(object), owner);
+        if (!stored.error.empty()) {
+            log_error << "ESM topic message not stored, bucket: " << bucket->ern << ", key: " << key << ", messageId: " << envelope.messageId
+                      << ", error: " << stored.error;
+            return false;// tried again
+        }
+        return true;
     }
 
     // Starts a multipart upload: stages a scratch storage on disk that the "upload-part" action
@@ -5710,6 +5804,9 @@ namespace Euclid::ESM {
             },
             std::chrono::duration_cast<std::chrono::milliseconds>(sweepTick),
             std::chrono::milliseconds(60000));
+
+        Database::EventBus::instance().Subscribe("esm", "ens.bucket.delivery", handleTopicMessageDelivery);
+        Database::EventBus::instance().Start("esm");
     }
 
     EsmServer::~EsmServer() {

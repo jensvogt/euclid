@@ -465,6 +465,23 @@ namespace Euclid::Database {
         }
     }
 
+    long MongoEnsRepository::repointSubscriptionTargets(const std::string &oldTargetErn, const std::string &newTargetErn) {
+
+        try {
+            const auto result = Database::instance().collection(SUBSCRIPTION_COLLECTION)
+                    .update_many(make_document(kvp("targetErn", oldTargetErn)).view(),
+                                 make_document(kvp("$set", make_document(kvp("targetErn", newTargetErn)))).view());
+
+            // Any topic may have had one - after the write, see upsertSubscription.
+            subscriptionCache().clear();
+            return result ? static_cast<long>(result->modified_count()) : 0;
+
+        } catch (const std::exception &e) {
+            log_error << "Repoint subscription targets failed, from: " << oldTargetErn << ", to: " << newTargetErn << ", error: " << e.what();
+            return 0;
+        }
+    }
+
     void MongoEnsRepository::deleteSubscriptionByErn(const std::string &ern) {
 
         try {
@@ -953,6 +970,9 @@ namespace Euclid::Database {
             // and a listing sorted by it sorted on a field no document had.
             const auto now = std::chrono::system_clock::now();
             const auto stamp = bsoncxx::types::b_date{std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch())};
+            // The caller's copy says the same: a bucket subscription names its object by this date,
+            // and a resend, which reads it back, has to arrive at the same name.
+            message.created = now;
 
             document doc;
             doc.append(concatenate(message.ToDocument().view()));

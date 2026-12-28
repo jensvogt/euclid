@@ -1337,10 +1337,22 @@ add_test(NAME ${ENS_FILTER_BINARY} COMMAND ${ENS_FILTER_BINARY})
 set(ENS_SUBSCRIPTION_BINARY euclid-ens-subscription-delivery-tests)
 
 add_executable(${ENS_SUBSCRIPTION_BINARY} EnsSubscriptionDeliveryTest.cpp ${CMAKE_SOURCE_DIR}/modules/ens/src/EnsServer.cpp
-        ${CMAKE_SOURCE_DIR}/modules/ens/src/EnsEmail.cpp ${CMAKE_SOURCE_DIR}/modules/ens/src/SubscriptionFilter.cpp)
+        ${CMAKE_SOURCE_DIR}/modules/ens/src/EnsEmail.cpp ${CMAKE_SOURCE_DIR}/modules/ens/src/SubscriptionFilter.cpp
+        ${CMAKE_SOURCE_DIR}/modules/ens/src/BucketDelivery.cpp)
 set_target_properties(${ENS_SUBSCRIPTION_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 
 target_include_directories(${ENS_SUBSCRIPTION_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/ens/include)
 target_link_libraries(${ENS_SUBSCRIPTION_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework)
 
 add_test(NAME ${ENS_SUBSCRIPTION_BINARY} COMMAND ${ENS_SUBSCRIPTION_BINARY})
+
+# Topic messages stored as objects in a subscribed bucket.
+set(ESM_TOPIC_MESSAGE_BINARY euclid-esm-topic-message-tests)
+
+add_executable(${ESM_TOPIC_MESSAGE_BINARY} EsmTopicMessageTest.cpp ${CMAKE_SOURCE_DIR}/modules/esm/src/EsmServer.cpp)
+set_target_properties(${ESM_TOPIC_MESSAGE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${ESM_TOPIC_MESSAGE_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/esm/include)
+target_link_libraries(${ESM_TOPIC_MESSAGE_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework)
+
+add_test(NAME ${ESM_TOPIC_MESSAGE_BINARY} COMMAND ${ESM_TOPIC_MESSAGE_BINARY})

@@ -103,6 +103,14 @@ namespace Euclid::Database {
         virtual std::optional<Entity::ENS::Subscription> setSubscriptionFilter(const std::string &ern, const std::map<std::string, std::string> &filter) = 0;
 
         /**
+         * @brief Points every subscription delivering to one target at another - a bucket's new ERN
+         * after a rename.
+         *
+         * @return how many were changed.
+         */
+        virtual long repointSubscriptionTargets(const std::string &oldTargetErn, const std::string &newTargetErn) = 0;
+
+        /**
          * @brief Deletes a subscription by its ERN. Deleting an ERN with no matching subscription
          * is not an error.
          *

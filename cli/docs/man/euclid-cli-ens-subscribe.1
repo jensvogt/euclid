@@ -15,9 +15,20 @@ are also delivered to the target. With type
 .BR SQS ,
 the default, the target is an EQS queue: each message is created on it with
 the same body and attributes. With type
+.B ESM
+the target is an ESM bucket: each message is stored in it as an object. With
+type
 .B EMAIL
 the target is an email address, and each message is sent to it as a
-plain-text email. Delivery is asynchronous in both cases.
+plain-text email. Delivery is asynchronous in all cases.
+.PP
+A message stored in a bucket gets the key
+.IR TOPIC / YYYY / MM / DD / MESSAGE-ID
+with the extension .json, .xml or .txt, by the UTC date it was published. The
+object has the message's attributes. Resending a message does not create a
+second object. Subscribing a bucket needs the permission esm:put-object on it.
+If the bucket in turn publishes its events to the topic, the notifications
+caused by stored messages are not stored again.
 .PP
 With
 .BR \-\-filter ,
@@ -39,7 +50,8 @@ Euclid resource name of the topic to subscribe to. Required.
 .TP
 .BR \-t ", " \-\-type " " \fITYPE\fR
 Subscription type,
-.I SQS
+.IR SQS ,
+.I ESM
 or
 .IR EMAIL .
 Defaults to
@@ -48,6 +60,8 @@ Defaults to
 .BR \-q ", " \-\-target\-ern " " \fITARGET\fR
 The delivery target: an EQS queue name or ERN for type
 .IR SQS ,
+an ESM bucket name or ERN for type
+.IR ESM ,
 an email address for type
 .IR EMAIL .
 Required.
@@ -62,12 +76,12 @@ The subscription's ERN, source, type, target, status and filter are printed as J
 .TP
 .B 1
 Missing/invalid arguments, the server could not be reached, the type is
-not supported, email is not enabled or the address not allowed, a filter
+not supported, the caller may not write to the bucket, email is not enabled or the address not allowed, a filter
 pattern is not a regular expression,
 .B \-\-source\-ern
 is not an ENS topic ERN,
 .B \-\-target\-ern
-is not valid for the type, or the referenced topic/queue does not exist.
+is not valid for the type, or the referenced topic, queue or bucket does not exist.
 .SH EXAMPLES
 .RS
 .nf

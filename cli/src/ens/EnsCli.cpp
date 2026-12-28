@@ -179,7 +179,7 @@ namespace Euclid::CLI {
                 {"set-topic-tag", "Sets the value of an existing topic tag"},
                 {"start-topic", "Starts delivering to a topic's subscribers, handing over what it held"},
                 {"stop-topic", "Stops delivering to a topic's subscribers; publishes are still stored"},
-                {"subscribe", "Subscribes an EQS queue or an email address to a topic"},
+                {"subscribe", "Subscribes an EQS queue, an ESM bucket or an email address to a topic"},
                 {"unsubscribe", "Deletes a subscription"},
                 {"update-message-body", "Replaces the body of a message already published to a topic"},
         };
@@ -1448,14 +1448,17 @@ namespace Euclid::CLI {
         po::options_description desc("subscribe options", kHelpLineLength);
         desc.add_options()
                 ("source-ern,s", po::value<std::string>()->required(), "source topic ERN")
-                ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type: SQS (an EQS queue) or EMAIL (an email address)")
-                ("target-ern,q", po::value<std::string>()->required(), "target: an EQS queue name or ERN for SQS, an email address for EMAIL")
+                ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type: SQS (an EQS queue), ESM (an ESM bucket) or EMAIL (an email address)")
+                ("target-ern,q", po::value<std::string>()->required(), "target: an EQS queue name or ERN for SQS, an ESM bucket name or ERN for ESM, an email address for EMAIL")
                 ("filter,f", po::value<std::string>(), "deliver only messages whose attributes match: a JSON object of attribute name to regular expression, or file://path");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("ens", "subscribe", "--source-ern <topicErn> --target-ern <queueErn|address> [--type SQS|EMAIL] [--filter <json|file://path>]",
+            return PrintActionHelp("ens", "subscribe", "--source-ern <topicErn> --target-ern <queueErn|bucketErn|address> [--type SQS|ESM|EMAIL] [--filter <json|file://path>]",
                                    "Subscribes a target to a topic, so messages published to the topic are also delivered "
                                    "to the target. With --type SQS, the default, --target-ern is an EQS queue. With --type "
+                                   "ESM it is an ESM bucket: every message is stored in it as an object named "
+                                   "<topic>/<yyyy>/<mm>/<dd>/<messageId>.json, .xml or .txt, with the message's "
+                                   "attributes; this needs esm:put-object on the bucket. With --type "
                                    "EMAIL it is an email address, and every message is sent to it as a plain-text email "
                                    "through the mail server configured under euclid.modules.ens.smtp - its subject is the "
                                    "message's 'subject' attribute, or the topic's name. EMAIL is refused unless the "
