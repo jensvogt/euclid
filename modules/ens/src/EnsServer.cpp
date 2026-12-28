@@ -11,6 +11,7 @@
 // Euclid includes
 #include <EnsEmail.h>
 #include <EnsServer.h>
+#include <SubscriptionFilter.h>
 
 #include <euclid/database/entity/eap/InfrastructureApply.h>
 #include <euclid/database/PeriodicClaim.h>
@@ -290,8 +291,9 @@ namespace Euclid::ENS {
     // Creates a message on topicErn and fans it out to every subscription of that topic. An SQS
     // subscription gets one EventBus event, so an eqs instance (any one of them, via the claim
     // mechanism) creates the corresponding queue message; an EMAIL subscription gets one row in
-    // the email outbox, which SendDueEmails() works through. An inactive subscription gets nothing,
-    // now or when it is activated. Says how many deliveries that was.
+    // the email outbox, which SendDueEmails() works through. An inactive subscription, or one
+    // whose filter the message does not match, gets nothing, now or later. Says how many deliveries
+    // that was.
     //
     // The only place a topic message becomes a queue message. Shared by a publish and by a start,
     // so a message delivered late is delivered exactly as it would have been at the time - same
@@ -309,7 +311,7 @@ namespace Euclid::ENS {
         long delivered = QueueEmails(subscriptions, topicErn, messageId, body, attributesJson);
 
         for (const auto &subscription: subscriptions) {
-            if (subscription.type != "SQS" || !subscription.isActive()) continue;
+            if (subscription.type != "SQS" || !WantsMessage(subscription, attributesJson)) continue;
             boost::json::object payloadObject{
                     {"body", body},
                     {"attributes", attributesJson},
@@ -1390,6 +1392,19 @@ namespace Euclid::ENS {
         }
     }// namespace
 
+    // Why a request's "filter" cannot be read, or nothing when it is absent or an object of strings.
+    // Converting anything else throws, which would answer the caller's mistake with a 500.
+    static std::optional<std::string> checkFilterShape(const boost::json::value &jv) {
+        const auto *object = jv.if_object();
+        const auto *filter = object == nullptr ? nullptr : object->if_contains("filter");
+        if (filter == nullptr || filter->is_null()) return std::nullopt;
+        if (!filter->is_object()) return "filter must be a JSON object of attribute name to regular expression";
+        for (const auto &entry: filter->as_object()) {
+            if (!entry.value().is_string()) return "The filter pattern for attribute " + std::string(entry.key()) + " must be a string";
+        }
+        return std::nullopt;
+    }
+
     static response<string_body> handleSubscribe(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "subscribe");
@@ -1399,6 +1414,8 @@ namespace Euclid::ENS {
 
         boost::json::value jv;
         if (const auto err = EnsServer::ParseJsonBody(req, jv)) return *err;
+
+        if (const auto problem = checkFilterShape(jv)) return EnsServer::ErrorResponse(req, status::bad_request, *problem);
 
         const auto request = boost::json::value_to<Dto::ENS::SubscribeRequest>(jv);
         log_info << "ENS Subscribe, sourceErn: " << request.sourceErn << ", type: " << request.type << ", targetErn: " << request.targetErn;
@@ -1419,6 +1436,10 @@ namespace Euclid::ENS {
             }
         } else if (!isEqsQueueErn(request.targetErn)) {
             return EnsServer::ErrorResponse(req, status::bad_request, "targetErn is not an EQS queue ERN: " + request.targetErn);
+        }
+
+        if (const auto problem = CheckSubscriptionFilter(request.filter)) {
+            return EnsServer::ErrorResponse(req, status::bad_request, *problem);
         }
 
         const auto repo = Database::RepositoryFactory::instance().ensRepository();
@@ -1444,7 +1465,15 @@ namespace Euclid::ENS {
         subscription.type = request.type;
         subscription.targetErn = request.targetErn;
 
-        const auto saved = repo->upsertSubscription(subscription);
+        subscription.filter = request.filter;
+
+        auto saved = repo->upsertSubscription(subscription);
+
+        // An existing subscription kept the filter it had. A caller that named one means it; one that
+        // did not is usually an application subscribing again on start, and leaves it alone.
+        if (!request.filter.empty() && saved.filter != request.filter) {
+            if (const auto updated = repo->setSubscriptionFilter(saved.ern, request.filter)) saved = *updated;
+        }
 
         Dto::ENS::SubscribeResponse response;
         response.ern = saved.ern;
@@ -1452,6 +1481,7 @@ namespace Euclid::ENS {
         response.type = saved.type;
         response.targetErn = saved.targetErn;
         response.status = saved.status;
+        response.filter = saved.filter;
 
         return EnsServer::JsonResponse(req, status::ok, response.toJson());
     }
@@ -1495,6 +1525,38 @@ namespace Euclid::ENS {
         }
 
         const auto subscription = Database::RepositoryFactory::instance().ensRepository()->setSubscriptionStatus(request.ern, request.status);
+        if (!subscription.has_value()) {
+            return EnsServer::ErrorResponse(req, status::not_found, "Subscription not found, ern: " + request.ern);
+        }
+        return EnsServer::JsonResponse(req, status::ok, Dto::ENS::EnsMapper::toDto(*subscription).toJson());
+    }
+
+    // Replaces one subscription's filter; an empty one removes it.
+    static response<string_body> handleSetSubscriptionFilter(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "set-subscription-filter");
+
+        if (const auto auth = authenticate(req); !auth.user.has_value()) return unauthorized(req, auth);
+
+        boost::json::value jv;
+        if (const auto err = EnsServer::ParseJsonBody(req, jv)) return *err;
+
+        // Required, because left out it would read as empty and remove the filter.
+        if (!jv.is_object() || !jv.as_object().contains("filter") || !jv.as_object().at("filter").is_object()) {
+            return EnsServer::ErrorResponse(req, status::bad_request, "filter is required, a JSON object of attribute name to regular expression; {} removes the filter");
+        }
+
+        if (const auto problem = checkFilterShape(jv)) return EnsServer::ErrorResponse(req, status::bad_request, *problem);
+
+        const auto request = boost::json::value_to<Dto::ENS::SetSubscriptionFilterRequest>(jv);
+        log_info << "ENS SetSubscriptionFilter, ern: " << request.ern << ", attributes: " << request.filter.size();
+
+        if (request.ern.empty()) return EnsServer::ErrorResponse(req, status::bad_request, "ern is required");
+        if (const auto problem = CheckSubscriptionFilter(request.filter)) {
+            return EnsServer::ErrorResponse(req, status::bad_request, *problem);
+        }
+
+        const auto subscription = Database::RepositoryFactory::instance().ensRepository()->setSubscriptionFilter(request.ern, request.filter);
         if (!subscription.has_value()) {
             return EnsServer::ErrorResponse(req, status::not_found, "Subscription not found, ern: " + request.ern);
         }
@@ -1618,6 +1680,7 @@ namespace Euclid::ENS {
             Subscribe,
             Unsubscribe,
             SetSubscriptionStatus,
+            SetSubscriptionFilter,
             ListSubscriptions,
             ListEmails,
             GetMetrics
@@ -1652,6 +1715,7 @@ namespace Euclid::ENS {
         if (action == "subscribe") return Command::Subscribe;
         if (action == "unsubscribe") return Command::Unsubscribe;
         if (action == "set-subscription-status") return Command::SetSubscriptionStatus;
+        if (action == "set-subscription-filter") return Command::SetSubscriptionFilter;
         if (action == "list-subscriptions") return Command::ListSubscriptions;
         if (action == "list-emails") return Command::ListEmails;
         return Command::Unknown;
@@ -1749,6 +1813,9 @@ namespace Euclid::ENS {
 
             case Command::SetSubscriptionStatus:
                 return handleSetSubscriptionStatus(req);
+
+            case Command::SetSubscriptionFilter:
+                return handleSetSubscriptionFilter(req);
 
             case Command::ListSubscriptions:
                 return handleListSubscriptions(req);

@@ -372,7 +372,8 @@ namespace Euclid::Database {
                                                     subscription.created.time_since_epoch())
                                     }),
                                 // Here and not in $set - see Subscription::toDocument().
-                                kvp("status", subscription.status)
+                                kvp("status", subscription.status),
+                                kvp("filter", subscription.filterToArray())
                                 )),
                     kvp("$currentDate", make_document(
                                 kvp("modified", true)
@@ -430,9 +431,19 @@ namespace Euclid::Database {
     }
 
     std::optional<Entity::ENS::Subscription> MongoEnsRepository::setSubscriptionStatus(const std::string &ern, const std::string &status) {
+        return updateSubscription(ern, make_document(kvp("status", status)).view());
+    }
+
+    std::optional<Entity::ENS::Subscription> MongoEnsRepository::setSubscriptionFilter(const std::string &ern, const std::map<std::string, std::string> &filter) {
+        Entity::ENS::Subscription subscription;
+        subscription.filter = filter;
+        return updateSubscription(ern, make_document(kvp("filter", subscription.filterToArray())).view());
+    }
+
+    std::optional<Entity::ENS::Subscription> MongoEnsRepository::updateSubscription(const std::string &ern, const bsoncxx::document::view fields) {
 
         try {
-            const auto update = make_document(kvp("$set", make_document(kvp("status", status))),
+            const auto update = make_document(kvp("$set", fields),
                                               kvp("$currentDate", make_document(kvp("modified", true))));
 
             mongocxx::options::find_one_and_update opts;
@@ -449,7 +460,7 @@ namespace Euclid::Database {
 
         } catch (const std::exception &e) {
             // Thrown on: "not found" would be the wrong answer to a database that did not answer.
-            log_error << "Set subscription status failed, ern: " << ern << ", error: " << e.what();
+            log_error << "Update subscription failed, ern: " << ern << ", error: " << e.what();
             throw;
         }
     }

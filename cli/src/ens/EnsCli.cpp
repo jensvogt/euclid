@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <limits>
+#include <map>
 
 namespace Euclid::CLI {
 
@@ -119,6 +120,22 @@ namespace Euclid::CLI {
             return buffer.str();
         }
 
+        /**
+         * @brief A subscription filter, given as JSON or "file://path": attribute name to regular expression.
+         */
+        std::map<std::string, std::string> ParseFilter(const std::string &value) {
+            const auto json = Core::ParseJsonString(ResolveFileOrLiteral(value));
+            if (!json.is_object()) throw std::runtime_error("--filter must be a JSON object of attribute name to regular expression");
+            std::map<std::string, std::string> filter;
+            for (const auto &entry: json.as_object()) {
+                if (!entry.value().is_string()) {
+                    throw std::runtime_error("the filter pattern for attribute '" + std::string(entry.key()) + "' must be a string");
+                }
+                filter.emplace(entry.key(), entry.value().as_string());
+            }
+            return filter;
+        }
+
     }// namespace
 
     EnsCli::EnsCli(std::string endpoint, Credentials::Entry authentication, const bool pretty, std::string caCertPath) : _endpoint(std::move(endpoint)), _authentication(std::move(authentication)), _pretty(pretty), _caCertPath(std::move(caCertPath)) {}
@@ -156,6 +173,7 @@ namespace Euclid::CLI {
                 {"set-message-attribute", "Sets the value of a message attribute"},
                 {"set-topic-max-message-length", "Sets the largest message a topic accepts"},
                 {"set-topic-retention", "Sets how long a topic keeps the messages published to it"},
+                {"set-subscription-filter", "Delivers only messages with matching attributes to a subscription"},
                 {"set-subscription-status", "Switches a subscription's delivery on or off without deleting it"},
                 {"set-topic-delete-after-delivery", "Sets whether a topic deletes a message once every subscriber has it"},
                 {"set-topic-tag", "Sets the value of an existing topic tag"},
@@ -350,6 +368,9 @@ namespace Euclid::CLI {
         }
         if (action == "unsubscribe") {
             return unsubscribe(args);
+        }
+        if (action == "set-subscription-filter") {
+            return setSubscriptionFilter(args);
         }
         if (action == "set-subscription-status") {
             return setSubscriptionStatus(args);
@@ -1428,17 +1449,20 @@ namespace Euclid::CLI {
         desc.add_options()
                 ("source-ern,s", po::value<std::string>()->required(), "source topic ERN")
                 ("type,t", po::value<std::string>()->default_value("SQS"), "subscription type: SQS (an EQS queue) or EMAIL (an email address)")
-                ("target-ern,q", po::value<std::string>()->required(), "target: an EQS queue name or ERN for SQS, an email address for EMAIL");
+                ("target-ern,q", po::value<std::string>()->required(), "target: an EQS queue name or ERN for SQS, an email address for EMAIL")
+                ("filter,f", po::value<std::string>(), "deliver only messages whose attributes match: a JSON object of attribute name to regular expression, or file://path");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("ens", "subscribe", "--source-ern <topicErn> --target-ern <queueErn|address> [--type SQS|EMAIL]",
+            return PrintActionHelp("ens", "subscribe", "--source-ern <topicErn> --target-ern <queueErn|address> [--type SQS|EMAIL] [--filter <json|file://path>]",
                                    "Subscribes a target to a topic, so messages published to the topic are also delivered "
                                    "to the target. With --type SQS, the default, --target-ern is an EQS queue. With --type "
                                    "EMAIL it is an email address, and every message is sent to it as a plain-text email "
                                    "through the mail server configured under euclid.modules.ens.smtp - its subject is the "
                                    "message's 'subject' attribute, or the topic's name. EMAIL is refused unless the "
                                    "installation has email enabled, and for domains it does not allow. See list-emails "
-                                   "for emails that are waiting or could not be sent.",
+                                   "for emails that are waiting or could not be sent. With --filter, only messages whose "
+                                   "attributes match are delivered; see set-subscription-filter. Subscribing again without "
+                                   "--filter keeps the filter there is.",
                                    desc);
         }
 
@@ -1456,6 +1480,14 @@ namespace Euclid::CLI {
         request.type = vm["type"].as<std::string>();
         std::ranges::transform(request.type, request.type.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });
         request.targetErn = vm["target-ern"].as<std::string>();
+        if (vm.contains("filter")) {
+            try {
+                request.filter = ParseFilter(vm["filter"].as<std::string>());
+            } catch (const std::exception &ex) {
+                std::cerr << "error: " << ex.what() << std::endl;
+                return 1;
+            }
+        }
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -1544,6 +1576,57 @@ namespace Euclid::CLI {
             const HttpResponse response = client.Post("ens", "set-subscription-status", boost::json::value_from(request));
             if (!response.IsSuccess()) {
                 std::cerr << "error: set-subscription-status failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
+                return 1;
+            }
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EnsCli::setSubscriptionFilter(const std::vector<std::string> &args) const {
+        po::options_description desc("set subscription filter options", kHelpLineLength);
+        desc.add_options()
+                ("subscription,s", po::value<std::string>()->required(), "subscription ERN, as list-subscriptions shows it")
+                ("filter,f", po::value<std::string>()->required(), "JSON object of attribute name to regular expression, or file://path; {} removes the filter");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("ens", "set-subscription-filter", "--subscription <ern> --filter <json|file://path>",
+                                   "Delivers only the messages whose attributes match to one subscription. The filter is a JSON "
+                                   "object mapping attribute names to regular expressions, for example "
+                                   "{\"source\": \"shop|web\", \"region\": \"eu-.*\"}. Every attribute named has to be on the "
+                                   "message, and its whole value has to match: \"shop\" does not match \"workshop\", "
+                                   "\".*shop\" does. Matching is case-sensitive unless the pattern starts with (?i). It "
+                                   "replaces the filter there was; {} removes it. A message that does not match is not held "
+                                   "for the subscription. Bucket notifications carry no attributes, so they never match.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << std::endl << std::endl << desc << std::endl;
+            return 1;
+        }
+
+        Dto::ENS::SetSubscriptionFilterRequest request;
+        request.ern = vm["subscription"].as<std::string>();
+        try {
+            request.filter = ParseFilter(vm["filter"].as<std::string>());
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("ens", "set-subscription-filter", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                std::cerr << "error: set-subscription-filter failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
                 return 1;
             }
             Core::WriteJson(std::cout, response.body, _pretty);

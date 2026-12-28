@@ -10,10 +10,12 @@
 
 // C++ includes
 #include <chrono>
+#include <map>
 #include <optional>
 #include <string>
 
 // MongoDB includes
+#include <bsoncxx/array/value.hpp>
 #include <bsoncxx/builder/basic/document.hpp>
 #include <bsoncxx/document/value-fwd.hpp>
 
@@ -76,6 +78,19 @@ namespace Euclid::Database::Entity::ENS {
         std::string status = kSubscriptionActive;
 
         /**
+         * @brief Message attribute name to the regular expression its value has to match for a
+         * message to be delivered; all of them have to. Empty delivers everything.
+         */
+        std::map<std::string, std::string> filter;
+
+        /**
+         * @brief The filter as it is stored: an array of name and pattern, because an attribute name
+         * may contain a dot or start with a dollar, which a MongoDB field name should not.
+         */
+        [[nodiscard]]
+        bsoncxx::array::value filterToArray() const;
+
+        /**
          * @brief Creation date
          */
         system_clock::time_point created = system_clock::now();
@@ -95,9 +110,10 @@ namespace Euclid::Database::Entity::ENS {
          * @brief Converts the entity to a MongoDB document
          *
          * @par
-         * Without the status: this is what every subscribe writes, and applications subscribe again
-         * on every start, which must not switch an inactive subscription back on. The status is
-         * written once on creation and by setSubscriptionStatus() after that.
+         * Without the status and the filter: this is what every subscribe writes, and applications
+         * subscribe again on every start, which must not switch an inactive subscription back on or
+         * drop its filter. Both are written once on creation, and by setSubscriptionStatus() and
+         * setSubscriptionFilter() after that.
          *
          * @return entity as a MongoDB document.
          */

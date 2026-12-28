@@ -5,6 +5,7 @@
 #define BOOST_TEST_MODULE RepositoryCacheTest
 #include <boost/test/unit_test.hpp>
 
+#include <map>
 #include <string>
 #include <tuple>
 
@@ -189,6 +190,24 @@ BOOST_AUTO_TEST_CASE(SubscribingAgainDoesNotSwitchASubscriptionBackOn) {
     std::ignore = repo.setSubscriptionStatus(subscription.ern, Euclid::Database::Entity::ENS::kSubscriptionInactive);
 
     BOOST_TEST(!subscribe<Euclid::Database::Entity::ENS::Subscription>(repo, kTopic, kQueue).isActive());
+}
+
+BOOST_AUTO_TEST_CASE(ASubscriptionsFilterIsStoredAndSurvivesSubscribingAgain) {
+    freshDatabase();
+    MongoEnsRepository repo;
+    const std::map<std::string, std::string> filter{{"order.source", "shop|web"}, {"$kind", "a.*"}};
+    const auto subscription = subscribe<Euclid::Database::Entity::ENS::Subscription>(repo, kTopic, kQueue);
+    BOOST_TEST(subscription.filter.empty());
+    BOOST_TEST_REQUIRE(repo.listSubscriptionsBySourceErnCached(kTopic).size() == 1u);
+
+    BOOST_TEST_REQUIRE(repo.setSubscriptionFilter(subscription.ern, filter).has_value());
+
+    BOOST_TEST((repo.listSubscriptionsBySourceErnCached(kTopic).front().filter == filter));
+    BOOST_TEST((subscribe<Euclid::Database::Entity::ENS::Subscription>(repo, kTopic, kQueue).filter == filter));
+
+    const auto cleared = repo.setSubscriptionFilter(subscription.ern, {});
+    BOOST_TEST_REQUIRE(cleared.has_value());
+    BOOST_TEST(cleared->filter.empty());
 }
 
 BOOST_AUTO_TEST_CASE(SettingTheStatusOfNoSubscriptionFindsNothing) {

@@ -15,6 +15,7 @@
 
 // Euclid includes
 #include <EnsEmail.h>
+#include <SubscriptionFilter.h>
 
 #include <euclid/core/Configuration.h>
 #include <euclid/core/LogStream.h>
@@ -166,7 +167,7 @@ namespace Euclid::ENS {
         const auto now = std::chrono::system_clock::now();
 
         for (const auto &subscription: subscriptions) {
-            if (subscription.type != kEmailSubscriptionType || !subscription.isActive()) continue;
+            if (subscription.type != kEmailSubscriptionType || !WantsMessage(subscription, attributes)) continue;
             if (!settings.has_value()) settings = LoadEmailSettings();
 
             Database::Entity::ENS::Email email;
