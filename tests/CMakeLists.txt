@@ -1356,3 +1356,13 @@ target_include_directories(${ESM_TOPIC_MESSAGE_BINARY} PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(${ESM_TOPIC_MESSAGE_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework)
 
 add_test(NAME ${ESM_TOPIC_MESSAGE_BINARY} COMMAND ${ESM_TOPIC_MESSAGE_BINARY})
+
+# What a module's instances are judged against - EMD is meant to be down on MongoDB.
+set(MODULE_DESIRED_STATE_BINARY euclid-module-desired-state-tests)
+
+add_executable(${MODULE_DESIRED_STATE_BINARY} ModuleDesiredStateTest.cpp)
+set_target_properties(${MODULE_DESIRED_STATE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_link_libraries(${MODULE_DESIRED_STATE_BINARY} PRIVATE eucliddb Boost::unit_test_framework)
+
+add_test(NAME ${MODULE_DESIRED_STATE_BINARY} COMMAND ${MODULE_DESIRED_STATE_BINARY})

@@ -420,6 +420,8 @@ namespace Euclid::EMM {
         if (!auth.user.has_value()) return unauthorized(req, auth);
 
         boost::json::array modules;
+        // The installation's, read once per answer: it decides whether EMD is meant to run at all.
+        const auto databaseBackend = Core::Configuration::instance().getOr<std::string>("euclid.database.backend", "mongodb");
         for (const auto &m: Database::RepositoryFactory::instance().emmRepository()->findAll()) {
             boost::json::array instances;
             for (const auto &i: m.instances) {
@@ -466,6 +468,7 @@ namespace Euclid::EMM {
                         {"modified", Core::DateTimeUtils::ToISO8601(i.modified)},
                 });
             }
+            const auto desired = Database::Entity::DesiredStateOf(m, databaseBackend);
             modules.push_back(boost::json::object{
                     {"name", m.name},
                     {"executable", m.executable},
@@ -478,6 +481,12 @@ namespace Euclid::EMM {
                     // than by being refused.
                     {"core", m.core},
                     {"desiredStopped", m.desiredStopped},
+                    // What the module is meant to be doing, which is what its instances are to be
+                    // judged against - see Entity::DesiredStateOf. Without it a client had only
+                    // "active" to go on, and read EMD on a MongoDB installation as a module that
+                    // should be up and is not.
+                    {"desiredState", Database::Entity::ModuleStateToString(desired.state)},
+                    {"desiredStateReason", desired.reason},
                     {"autoRestart", m.autoRestart},
                     {"maxRestarts", m.maxRestarts},
                     {"minInstances", m.minInstances},

@@ -578,4 +578,39 @@ namespace Euclid::Database::Entity {
         return load;
     }
 
+    /**
+     * @brief Whether a module is meant to be running, and why not when it is not.
+     *
+     * @par
+     * What a module's actual state is to be compared with. "active" alone is not that: EMD is
+     * active in the registry of every installation that has it configured, but it holds the
+     * document store only when the database backend is "emd" - against MongoDB it is meant to
+     * be down, and a view that reads "active and nothing running" as a fault reports one on every
+     * installation that is working exactly as configured.
+     */
+    struct DesiredModuleState {
+
+        /// RUNNING or STOPPED.
+        ModuleState state = ModuleState::RUNNING;
+
+        /// Why STOPPED: "inactive", "stopped" or "database-backend"; empty when RUNNING.
+        std::string reason;
+    };
+
+    /**
+     * @brief The state a module is meant to be in, on an installation with this database backend.
+     *
+     * @param module the registry record.
+     * @param databaseBackend euclid.database.backend: "mongodb", "emd", "memory".
+     */
+    [[nodiscard]] inline DesiredModuleState DesiredStateOf(const Module &module, const std::string_view databaseBackend) {
+        // Switched off in the configuration: nothing is to run.
+        if (!module.active) return {.state = ModuleState::STOPPED, .reason = "inactive"};
+        // Stopped by somebody, with stop-module: held down until started again.
+        if (module.desiredStopped) return {.state = ModuleState::STOPPED, .reason = "stopped"};
+        // The document store module, where the documents are somewhere else.
+        if (module.name == "emd" && databaseBackend != "emd") return {.state = ModuleState::STOPPED, .reason = "database-backend"};
+        return {};
+    }
+
 }// namespace Euclid::Database::Entity::Module
