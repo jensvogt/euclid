@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.18](https://github.com/jensvogt/euclid/compare/2.6.17...v2.6.18) (2026-12-29)
+
+
+### Bug Fixes
+
+* EMM module state ([e1b3dd2](https://github.com/jensvogt/euclid/commit/e1b3dd2e5e21e8e1c18ac0184caf3c0e1d68ca22))
+* EMM module state ([3bca29c](https://github.com/jensvogt/euclid/commit/3bca29ccedba080c44019200151ac29072e85a06))
+
 ## [2.6.17](https://github.com/jensvogt/euclid/compare/2.6.16...v2.6.17) (2026-12-28)
 
 
