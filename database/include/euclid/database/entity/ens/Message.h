@@ -127,8 +127,21 @@ namespace Euclid::Database::Entity::ENS {
          * queues the message is fanned out to. Kept with the message because a held message is
          * delivered later, and a replay that dropped the priority would quietly turn urgent work
          * into ordinary work.
+         *
+         * @par
+         * Empty when nobody asked for one, which is what an ESM object notification stores: the
+         * queue then weighs the object's and the bucket's priority against its own default.
          */
         std::string priority = "MEDIUM";
+
+        /**
+         * @brief The priority of the bucket this message is a notification from, or empty.
+         *
+         * @par
+         * Kept apart from the priority above because it is weaker than the object's own, and kept
+         * with the message so that a held or resent one is delivered as it would have been live.
+         */
+        std::string bucketPriority;
 
         /**
          * @brief When this message stops being kept.

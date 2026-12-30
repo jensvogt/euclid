@@ -6,11 +6,18 @@
 #include <boost/test/unit_test.hpp>
 
 // C++ includes
+#include <chrono>
 #include <filesystem>
 #include <random>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
+
+// MongoDB includes
+#include <bsoncxx/builder/basic/document.hpp>
+#include <bsoncxx/builder/basic/kvp.hpp>
+#include <mongocxx/options/update.hpp>
 
 // Boost includes
 #include <boost/asio/local/stream_protocol.hpp>
@@ -63,6 +70,12 @@ namespace {
         return events;
     }
 
+    // What EQS would have been handed, since the last fixture.
+    std::vector<Euclid::Database::EventEnvelope> &toQueue() {
+        static std::vector<Euclid::Database::EventEnvelope> events;
+        return events;
+    }
+
     Euclid::ENS::EnsServer &server() {
         static Euclid::ENS::EnsServer *instance = [] {
             std::filesystem::create_directories(scratch());
@@ -108,6 +121,7 @@ namespace {
             Euclid::Core::Configuration::instance().set<std::string>("euclid.modules.eam.jwt-secret", kJwtSecret);
             // The test writes only through the server, but starts each case on an empty database.
             Euclid::Core::Configuration::instance().set<long>("euclid.modules.ens.subscription-cache-seconds", 0);
+            Euclid::Core::Configuration::instance().set<long>("euclid.eventbus.subscription-cache-seconds", 0);
             Euclid::Database::Database::instance().initializeMemory();
             std::ignore = server();
             Euclid::Database::WireAuthorizationLookup();
@@ -136,7 +150,19 @@ namespace {
 
             // Registers EQS as a subscriber, without which a published event goes nowhere. Never
             // started, so deliveries stay where they can be counted.
-            Euclid::Database::EventBus::instance().Subscribe("eqs", "ens.message.published", [](const auto &) { return true; });
+            Euclid::Database::EventBus::instance().Subscribe("eqs", "ens.message.published", [](const auto &event) {
+                toQueue().push_back(event);
+                return true;
+            });
+            toQueue().clear();
+            // The server registered its handler once, on a database this fixture has since emptied.
+            // Only the row is put back: subscribing here would replace the handler under test.
+            using bsoncxx::builder::basic::kvp;
+            using bsoncxx::builder::basic::make_document;
+            const auto row = make_document(kvp("moduleType", "ens"), kvp("eventType", "esm.subscription.publication"));
+            mongocxx::options::update upsert;
+            upsert.upsert(true);
+            Euclid::Database::Database::instance().collection("ees_subscriptions").update_one(row.view(), make_document(kvp("$setOnInsert", row.view())).view(), upsert);
 
             Euclid::Database::Entity::ESM::Bucket bucket;
             bucket.name = "archive";
@@ -174,6 +200,41 @@ namespace {
     std::string ernOf(const Answer &answer) {
         BOOST_REQUIRE_EQUAL(answer.status, 200);
         return std::string(answer.body.at("ern").as_string());
+    }
+
+    // The one delivery on its way to the queue, as EQS would read it.
+    object nextDelivery() {
+        Euclid::Database::EventBus::instance().pollOnce("eqs");
+        BOOST_REQUIRE_EQUAL(toQueue().size(), 1U);
+        return toQueue().front().payload.as_object();
+    }
+
+    // An object written to a HIGH bucket that announces its objects to the topic, as ESM sends it.
+    // Returns once ENS has handled it, whether this thread or the server's own poll got to it first.
+    void announceObject(object systemAttributes = {{"priority", {{"type", "string"}, {"value", "LOW"}}},
+                                                   {"correlationId", {{"type", "string"}, {"value", "c-1"}}}}) {
+        auto &bus = Euclid::Database::EventBus::instance();
+        const auto topicErn = Euclid::Core::createEnsTopicErn(kAccount, kNamespace, "events");
+        const boost::json::value payload = object{{"body", "{}"}, {"attributes", object{}}, {"systemAttributes", std::move(systemAttributes)}, {"bucketPriority", "HIGH"}};
+        bus.Publish("esm.subscription.publication", payload, "esm", {.targetErn = topicErn, .sourceErn = bucketErn(), .messageId = "n-1"});
+        BOOST_REQUIRE_EQUAL(Euclid::Database::RepositoryFactory::instance().ensRepository()->findTopicByErn(topicErn).has_value(), true);
+        for (int i = 0; i < 200 && bus.PendingDeliveries(topicErn) != 0; ++i) {
+            bus.pollOnce("ens");
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        BOOST_REQUIRE_EQUAL(bus.PendingDeliveries(topicErn), 0);
+    }
+
+    // What announceObject() sent, with nothing that would outrank the object's own priority.
+    void checkEnvelope(const object &payload) {
+        BOOST_TEST(!payload.contains("priority"));
+        BOOST_TEST_REQUIRE(payload.contains("bucketPriority"));
+        BOOST_TEST(std::string(payload.at("bucketPriority").as_string()) == "HIGH");
+        const auto &system = payload.at("systemAttributes").as_object();
+        BOOST_TEST_REQUIRE(system.contains("priority"));
+        BOOST_TEST_REQUIRE(system.contains("correlationId"));
+        BOOST_TEST(std::string(system.at("priority").at("value").as_string()) == "LOW");
+        BOOST_TEST(std::string(system.at("correlationId").at("value").as_string()) == "c-1");
     }
 
 }// namespace
@@ -236,6 +297,53 @@ BOOST_FIXTURE_TEST_CASE(AnInactiveSubscriptionGetsNothingUntilItIsActiveAgain, F
 
     BOOST_TEST(call("set-subscription-status", {{"ern", ern}, {"status", "PAUSED"}}).status == 400);
     BOOST_TEST(call("set-subscription-status", {{"ern", ern + "x"}, {"status", "ACTIVE"}}).status == 404);
+}
+
+// ── Object notifications ────────────────────────────────────────────────────
+
+BOOST_FIXTURE_TEST_CASE(APublishersPriorityIsDelivered, Fixture) {
+    std::ignore = ernOf(subscribe());
+    BOOST_TEST(call("publish-message", {{"ern", "events"}, {"body", "x"}, {"priority", "HIGH"}}).status == 200);
+    BOOST_TEST(std::string(nextDelivery().at("priority").as_string()) == "HIGH");
+}
+
+BOOST_FIXTURE_TEST_CASE(AnObjectNotificationDoesNotOutrankTheObjectsPriority, Fixture) {
+    std::ignore = ernOf(subscribe());
+    announceObject();
+    checkEnvelope(nextDelivery());
+}
+
+BOOST_FIXTURE_TEST_CASE(AHeldObjectNotificationKeepsItsEnvelope, Fixture) {
+    std::ignore = ernOf(subscribe());
+    BOOST_TEST(call("stop-topic", {{"ern", "events"}}).status == 200);
+    announceObject();
+    BOOST_TEST(Euclid::Database::EventBus::instance().PendingDeliveries(queueErn()) == 0);
+
+    BOOST_TEST(call("start-topic", {{"ern", "events"}}).status == 200);
+    checkEnvelope(nextDelivery());
+}
+
+BOOST_FIXTURE_TEST_CASE(AResentObjectNotificationKeepsItsEnvelope, Fixture) {
+    std::ignore = ernOf(subscribe());
+    announceObject();
+    std::ignore = nextDelivery();
+    const auto messageId = toQueue().front().messageId;
+    toQueue().clear();
+
+    BOOST_TEST(call("resend-messages", {{"ern", "events"}, {"messageId", messageId}}).status == 200);
+    checkEnvelope(nextDelivery());
+}
+
+BOOST_FIXTURE_TEST_CASE(AResentMessageIsStillNotStoredASecondTime, Fixture) {
+    std::ignore = ernOf(subscribe());
+    BOOST_TEST(call("subscribe", {{"sourceErn", "events"}, {"type", "ESM"}, {"targetErn", "archive"}}).status == 200);
+    const auto topicErn = Euclid::Core::createEnsTopicErn(kAccount, kNamespace, "events");
+    announceObject({{Euclid::ENS::kTopicsAttribute, {{"type", "string"}, {"value", topicErn}}}});
+    std::ignore = nextDelivery();
+
+    BOOST_TEST(call("resend-messages", {{"ern", "events"}, {"messageId", toQueue().front().messageId}}).status == 200);
+    Euclid::Database::EventBus::instance().pollOnce("esm");
+    BOOST_TEST(toBucket().empty());
 }
 
 // ── Buckets ─────────────────────────────────────────────────────────────────
