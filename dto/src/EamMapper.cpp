@@ -11,6 +11,7 @@ namespace Euclid::Dto::EAM {
         dto.userId = entity.userId;
         dto.ern = entity.ern;
         dto.email = entity.email;
+        dto.emailVerified = entity.emailVerified;
         dto.accountId = entity.accountId;
         dto.region = entity.region;
         dto.created = entity.created;
