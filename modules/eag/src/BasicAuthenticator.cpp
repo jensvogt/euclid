@@ -81,6 +81,12 @@ namespace Euclid::EAG {
             return std::nullopt;
         }
 
+        // There is nowhere to enter the code here, so the first login has to be an eam login.
+        if (Database::AwaitsEmailVerification(*user)) {
+            log_warning << "Basic authentication refused, email address not verified, userId: " << userId;
+            return std::nullopt;
+        }
+
         if (_cacheFor.count() > 0) {
             std::lock_guard lock(_mutex);
 

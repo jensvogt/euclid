@@ -62,7 +62,13 @@
         "minInstances": 1,
         "maxInstances": 2,
         "threads": 8,
-        "jwt-secret": "04cb52d1fdd9e1b68388a5919709d5eec8f271b88b5af0925b4a73ea123fd1f4"
+        "jwt-secret": "04cb52d1fdd9e1b68388a5919709d5eec8f271b88b5af0925b4a73ea123fd1f4",
+        "email-verification": {
+          "enabled": false,
+          "code-ttl": 600,
+          "max-attempts": 5,
+          "resend-interval": 60
+        }
       },
       "esm": {
         "dependencies": [

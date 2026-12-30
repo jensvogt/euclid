@@ -1357,6 +1357,19 @@ target_link_libraries(${ESM_TOPIC_MESSAGE_BINARY} PRIVATE eucliddto Boost::threa
 
 add_test(NAME ${ESM_TOPIC_MESSAGE_BINARY} COMMAND ${ESM_TOPIC_MESSAGE_BINARY})
 
+# The emailed code a new user's first login asks for. BasicAuthenticator and euclidtransfer because
+# they check passwords too, and must not be a way around it.
+set(EAM_VERIFICATION_BINARY euclid-eam-email-verification-tests)
+
+add_executable(${EAM_VERIFICATION_BINARY} EamEmailVerificationTest.cpp ${CMAKE_SOURCE_DIR}/modules/eam/src/EamServer.cpp
+        ${CMAKE_SOURCE_DIR}/modules/eam/src/EmailVerification.cpp ${CMAKE_SOURCE_DIR}/modules/eag/src/BasicAuthenticator.cpp)
+set_target_properties(${EAM_VERIFICATION_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${EAM_VERIFICATION_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/eam/include ${CMAKE_SOURCE_DIR}/modules/eag/include)
+target_link_libraries(${EAM_VERIFICATION_BINARY} PRIVATE euclidtransfer eucliddto Boost::thread Boost::unit_test_framework)
+
+add_test(NAME ${EAM_VERIFICATION_BINARY} COMMAND ${EAM_VERIFICATION_BINARY})
+
 # What a module's instances are judged against - EMD is meant to be down on MongoDB.
 set(MODULE_DESIRED_STATE_BINARY euclid-module-desired-state-tests)
 

@@ -1,0 +1,50 @@
+.TH EUCLID-CLI-EAM-SEND-REGISTRATION-CODE 1 "November 2026" "euclid-cli 2.1.3" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eam-send-registration-code \- email a verification code to a user about to be registered
+.SH SYNOPSIS
+.B euclid-cli
+[\fB\-\-endpoint\fR \fIURL\fR]
+.B eam send-registration-code
+\fB\-\-user\fR|\fB\-u\fR \fIUSERID\fR
+\fB\-\-email\fR|\fB\-e\fR \fIEMAIL\fR
+.SH DESCRIPTION
+Emails an 8-digit code to an address, via the eam service's
+.I send-registration-code
+action, to be passed to
+.BR euclid-cli-eam-register (1)
+with
+.BR \-\-code .
+Requires administrator privileges, and an installation that verifies email
+addresses.
+.PP
+Only needed to verify the address before the user exists. Registered
+without a code, they are emailed one and asked for it on their first login;
+see
+.BR euclid-cli-eam-login (1).
+.PP
+The code belongs to this user ID and this address, is good for one use, and
+expires after ten minutes unless configured otherwise.
+.SH OPTIONS
+.TP
+.BR \-u ", " \-\-user " " \fIUSERID\fR
+User ID that will be registered. Required.
+.TP
+.BR \-e ", " \-\-email " " \fIEMAIL\fR
+Address to verify, exactly as
+.B register
+will be given it. Required.
+.SH EXIT STATUS
+.TP
+.B 0
+The code was sent.
+.TP
+.B 1
+Missing/invalid arguments, the caller is not an authenticated administrator,
+verification is not enabled, the user already exists, a code was sent moments
+ago, or the mail server did not take the email.
+.SH SEE ALSO
+.BR euclid-cli-eam (1),
+.BR euclid-cli-eam-login (1),
+.BR euclid-cli-eam-register (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

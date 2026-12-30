@@ -56,6 +56,7 @@
 #include <euclid/dto/eam/LoginRequest.h>
 #include <euclid/dto/eam/LoginResponse.h>
 #include <euclid/dto/eam/RegisterRequest.h>
+#include <euclid/dto/eam/SendRegistrationCodeRequest.h>
 #include <euclid/dto/eam/UserGroupAddUserRequest.h>
 #include <euclid/dto/eam/UserGroupRemoveUserRequest.h>
 
@@ -176,6 +177,15 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int registerUser(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Email the verification code register asks for
+         *
+         * @param args action arguments
+         * @return the process exit code
+         */
+        [[nodiscard]]
+        int sendRegistrationCode(const std::vector<std::string> &args) const;
 
         /**
          * @brief List all available users

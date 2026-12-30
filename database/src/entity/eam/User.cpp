@@ -85,6 +85,7 @@ namespace Euclid::Database::Entity::EAM {
                 bsoncxx::builder::basic::kvp("accountId", accountId),
                 bsoncxx::builder::basic::kvp("region", region),
                 bsoncxx::builder::basic::kvp("loginEnabled", loginEnabled),
+                bsoncxx::builder::basic::kvp("emailVerified", emailVerified),
                 bsoncxx::builder::basic::kvp("federatedProvider", federatedProvider),
                 bsoncxx::builder::basic::kvp("federatedSubject", federatedSubject),
                 bsoncxx::builder::basic::kvp("seenAssertions", seenAssertionsArray),
@@ -108,6 +109,7 @@ namespace Euclid::Database::Entity::EAM {
             else if (key == "accountId") user.accountId = std::string(field.get_string().value);
             else if (key == "region") user.region = std::string(field.get_string().value);
             else if (key == "loginEnabled") user.loginEnabled = field.get_bool().value;
+            else if (key == "emailVerified") user.emailVerified = field.get_bool().value;
             else if (key == "federatedProvider") user.federatedProvider = std::string(field.get_string().value);
             else if (key == "federatedSubject") user.federatedSubject = std::string(field.get_string().value);
             else if (key == "seenAssertions") {

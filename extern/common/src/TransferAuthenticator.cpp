@@ -42,6 +42,12 @@ namespace Euclid::Transfer {
             return std::nullopt;
         }
 
+        // There is nowhere to enter the code here, so the first login has to be an eam login.
+        if (Database::AwaitsEmailVerification(*user)) {
+            log_warning << "Transfer login refused, email address not verified, userId: " << userName;
+            return std::nullopt;
+        }
+
         if (!isPermitted(user->userId)) {
             // Deliberately distinguished from a bad password in the log but not to the client,
             // which only ever sees a generic failure.

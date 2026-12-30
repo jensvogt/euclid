@@ -36,6 +36,7 @@ namespace Euclid::Database::Entity::EAD {
                 std::string_view{"accesskey"},
                 std::string_view{"signature"},
                 std::string_view{"passphrase"},
+                std::string_view{"verificationcode"},
                 // The bytes of an object or a message. Not a secret as such, but a body can be
                 // megabytes and an audit row is not where it belongs - see also the non-JSON case.
                 std::string_view{"body"},
