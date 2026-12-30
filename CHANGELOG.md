@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.0](https://github.com/jensvogt/euclid/compare/2.7.0...v2.8.0) (2026-12-30)
+
+
+### Features
+
+* report whether a user's email address is verified ([40e564f](https://github.com/jensvogt/euclid/commit/40e564f82b1bbcf2a52aecbba7a969941bb27ccc))
+* report whether a user's email address is verified ([cc195ae](https://github.com/jensvogt/euclid/commit/cc195aea175496529087058060e9ea94e062a216))
+
 ## [2.7.0](https://github.com/jensvogt/euclid/compare/2.6.18...v2.7.0) (2026-12-30)
 
 
