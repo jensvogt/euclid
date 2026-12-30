@@ -40,6 +40,15 @@ namespace Euclid::Dto::EAM {
         std::string email;
 
         /**
+         * @brief The code emailed to the user, for the first login on an installation that verifies
+         * email addresses.
+         *
+         * Such a login without one is answered with 428 (Precondition Required), and the code is
+         * emailed.
+         */
+        std::string verificationCode;
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]] std::string toJson() const {
@@ -47,6 +56,6 @@ namespace Euclid::Dto::EAM {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(LoginRequest, (), (userId, password, email))
+    BOOST_DESCRIBE_STRUCT(LoginRequest, (), (userId, password, email, verificationCode))
 
 }

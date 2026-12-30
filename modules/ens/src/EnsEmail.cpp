@@ -10,9 +10,6 @@
 #include <string>
 #include <vector>
 
-// Boost includes
-#include <boost/asio/ip/host_name.hpp>
-
 // Euclid includes
 #include <EnsEmail.h>
 #include <SubscriptionFilter.h>
@@ -54,13 +51,6 @@ namespace Euclid::ENS {
             return value.substr(0, end) + "...";
         }
 
-        std::string defaultFrom() {
-            boost::system::error_code ec;
-            const auto host = boost::asio::ip::host_name(ec);
-            const auto address = "euclid@" + (ec ? std::string("localhost") : host);
-            return Core::IsValidEmailAddress(address) ? address : "euclid@localhost";
-        }
-
         // A claim has to outlast the slowest send the timeout allows - each step of the
         // conversation may take that long - or a second instance claims the email while the
         // first is still sending it.
@@ -79,24 +69,8 @@ namespace Euclid::ENS {
 
         EmailSettings settings;
         settings.enabled = cfg.getOr<bool>(key("enabled"), false);
-        settings.smtp.host = cfg.getOr<std::string>(key("host"), "localhost");
-        settings.smtp.port = std::to_string(cfg.getOr<long>(key("port"), 25));
-        try {
-            settings.smtp.security = Core::SmtpSecurityFromString(cfg.getOr<std::string>(key("security"), "opportunistic"));
-        } catch (const std::invalid_argument &e) {
-            // Sent as plain text would be the wrong way to fail: the setting asked for something.
-            log_error << "ENS " << e.what() << ", using starttls";
-            settings.smtp.security = Core::SmtpSecurity::STARTTLS;
-        }
-        settings.smtp.verifyCertificate = cfg.getOr<bool>(key("verify-certificate"), true);
-        settings.smtp.caCertFile = cfg.getOr<std::string>(key("ca-file"), "");
-        settings.smtp.username = cfg.getOr<std::string>(key("username"), "");
-        settings.smtp.password = cfg.getOr<std::string>(key("password"), "");
-        settings.smtp.heloName = cfg.getOr<std::string>(key("helo-name"), "");
-        settings.smtp.timeout = std::chrono::seconds(std::clamp(cfg.getOr<long>(key("timeout"), 30), 1L, 600L));
-
-        settings.from = cfg.getOr<std::string>(key("from"), "");
-        if (settings.from.empty()) settings.from = defaultFrom();
+        settings.smtp = Core::LoadSmtpOptions();
+        settings.from = Core::LoadEmailSender();
 
         // has() first: getArray() throws on a missing key.
         if (cfg.has(key("allowed-domains"))) {

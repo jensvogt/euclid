@@ -25,7 +25,9 @@
 #include <boost/asio/write.hpp>
 
 // Euclid includes
+#include <euclid/core/Configuration.h>
 #include <euclid/core/CryptoUtils.h>
+#include <euclid/core/LogStream.h>
 #include <euclid/core/SmtpClient.h>
 #include <euclid/core/UuidUtils.h>
 #include <euclid/core/TlsTrust.h>
@@ -500,6 +502,38 @@ namespace Euclid::Core {
         expectEnvelope(session.read(), {250}, "message");
 
         session.quit();
+    }
+
+    SmtpOptions LoadSmtpOptions() {
+        const auto &cfg = Configuration::instance();
+        const auto key = [](const char *name) { return std::string("euclid.modules.ens.smtp.") + name; };
+
+        SmtpOptions options;
+        options.host = cfg.getOr<std::string>(key("host"), "localhost");
+        options.port = std::to_string(cfg.getOr<long>(key("port"), 25));
+        try {
+            options.security = SmtpSecurityFromString(cfg.getOr<std::string>(key("security"), "opportunistic"));
+        } catch (const std::invalid_argument &e) {
+            // Sent as plain text would be the wrong way to fail: the setting asked for something.
+            log_error << "SMTP " << e.what() << ", using starttls";
+            options.security = SmtpSecurity::STARTTLS;
+        }
+        options.verifyCertificate = cfg.getOr<bool>(key("verify-certificate"), true);
+        options.caCertFile = cfg.getOr<std::string>(key("ca-file"), "");
+        options.username = cfg.getOr<std::string>(key("username"), "");
+        options.password = cfg.getOr<std::string>(key("password"), "");
+        options.heloName = cfg.getOr<std::string>(key("helo-name"), "");
+        options.timeout = std::chrono::seconds(std::clamp(cfg.getOr<long>(key("timeout"), 30), 1L, 600L));
+        return options;
+    }
+
+    std::string LoadEmailSender() {
+        if (const auto from = Configuration::instance().getOr<std::string>("euclid.modules.ens.smtp.from", ""); !from.empty()) return from;
+
+        boost::system::error_code ec;
+        const auto host = boost::asio::ip::host_name(ec);
+        const auto address = "euclid@" + (ec ? std::string("localhost") : host);
+        return IsValidEmailAddress(address) ? address : "euclid@localhost";
     }
 
 }// namespace Euclid::Core

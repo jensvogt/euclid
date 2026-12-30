@@ -9,6 +9,7 @@
 
 // Euclid includes
 #include <EamServer.h>
+#include <EmailVerification.h>
 #include <euclid/core/HttpUtils.h>
 #include <euclid/core/OidcClient.h>
 #include <euclid/core/SamlProvider.h>
@@ -46,6 +47,8 @@
 #include <euclid/dto/eam/OidcAuthorizeResponse.h>
 #include <euclid/dto/eam/OidcLoginRequest.h>
 #include <euclid/dto/eam/SamlAuthorizeResponse.h>
+#include <euclid/dto/eam/SendRegistrationCodeRequest.h>
+#include <euclid/dto/eam/SendRegistrationCodeResponse.h>
 #include <euclid/dto/eam/UserGroupAddUserRequest.h>
 
 namespace Euclid::EAM {
@@ -206,8 +209,9 @@ namespace Euclid::EAM {
     }
 
     // Looks up the user by userId, falling back to email, and checks the password
-    // against the stored PBKDF2-HMAC-SHA256 hash.
-    static Dto::EAM::LoginResponse doLogin(const Dto::EAM::LoginRequest &request) {
+    // against the stored PBKDF2-HMAC-SHA256 hash. Nothing when this is not somebody who may log in
+    // with that password.
+    static std::optional<Database::Entity::EAM::User> checkPassword(const Dto::EAM::LoginRequest &request) {
 
         const auto repo = Database::RepositoryFactory::instance().eamRepository();
 
@@ -217,7 +221,7 @@ namespace Euclid::EAM {
 
         if (!user.has_value() || !Core::PasswordUtils::Verify(request.password, user->password)) {
             log_warning << "Login failed, userId: " << request.userId << ", email: " << request.email;
-            return {};
+            return std::nullopt;
         }
 
         // A technical principal is an application's identity, not a person's: it has an access key
@@ -227,11 +231,49 @@ namespace Euclid::EAM {
         // apart by how quickly they are refused.
         if (!user->loginEnabled) {
             log_warning << "Login refused for a user that does not log in with a password, userId: " << user->userId;
-            return {};
+            return std::nullopt;
+        }
+        return user;
+    }
+
+    // Takes the emailed code from a user logging in for the first time, or has one sent. Nothing
+    // when the code was right, and the refusal otherwise.
+    //
+    // Only ever after the password has been found right: anybody else would learn from the answer
+    // that the user exists, and could have euclid email them. It is also why asking for another
+    // code is simply this login again without one - nobody is signed in yet to ask any other way.
+    //
+    // Each refusal has a status of its own, for a client to tell what to do next.
+    static std::optional<response<string_body> > refuseUnverified(const request<string_body> &req, const Database::Entity::EAM::User &user, const std::string &code) {
+
+        const auto settings = LoadEmailVerificationSettings();
+
+        if (code.empty()) {
+            try {
+                if (SendVerificationCode(settings, user.userId, user.email) == SendCodeResult::SENT) {
+                    log_info << "Verification code sent for a first login, userId: " << user.userId;
+                }
+            } catch (const std::exception &e) {
+                // The reason is for the administrator: it is about the mail server.
+                log_error << "Verification code not sent, userId: " << user.userId << ", error: " << e.what();
+                return EamServer::ErrorResponse(req, status::bad_gateway, "Email verification required, but the code could not be sent. Try again later or ask an administrator");
+            }
+            return EamServer::ErrorResponse(req, status::precondition_required,
+                                            "Email verification required: a code was sent to your email address, pass it as verificationCode");
         }
 
-        log_info << "Login succeeded, userId: " << user->userId;
-        return issueSession(*user);
+        switch (CheckVerificationCode(settings, user.userId, user.email, code)) {
+            case CheckCodeResult::VERIFIED:
+                return std::nullopt;
+            case CheckCodeResult::WRONG:
+                log_warning << "Login refused, wrong verification code, userId: " << user.userId;
+                return EamServer::ErrorResponse(req, status::unprocessable_entity, "Wrong verification code");
+            case CheckCodeResult::NO_CODE:
+                break;
+        }
+        log_warning << "Login refused, no valid verification code, userId: " << user.userId;
+        return EamServer::ErrorResponse(req, status::gone,
+                                        "No valid verification code: it expired, was used or was tried too often. Log in without one to have another sent");
     }
 
     // Hands back a session with a fresh expiry, for a caller that already has one.
@@ -267,12 +309,20 @@ namespace Euclid::EAM {
         if (const auto err = EamServer::ParseJsonBody(req, jv)) return *err;
 
         const auto request = boost::json::value_to<Dto::EAM::LoginRequest>(jv);
-        const auto response = doLogin(request);
-
-        if (response.token.empty()) {
+        auto user = checkPassword(request);
+        if (!user.has_value()) {
             return EamServer::ErrorResponse(req, status::unauthorized, "Invalid credentials");
         }
 
+        if (Database::AwaitsEmailVerification(*user)) {
+            if (auto refusal = refuseUnverified(req, *user, request.verificationCode)) return std::move(*refusal);
+            // Stored by issueSession(), which writes the user back.
+            user->emailVerified = true;
+            log_info << "Email address verified, userId: " << user->userId;
+        }
+
+        const auto response = issueSession(*user);
+        log_info << "Login succeeded, userId: " << user->userId;
         return EamServer::JsonResponse(req, status::ok, response.toJson());
     }
 
@@ -377,7 +427,7 @@ namespace Euclid::EAM {
 
         // No password, and no way to reach the password path with the empty hash that leaves
         // behind - the same flag that keeps an application's technical principal out of "eam
-        // login" (see doLogin).
+        // login" (see checkPassword).
         user.password = {};
         user.loginEnabled = false;
         user.created = user.modified = std::chrono::system_clock::now();
@@ -787,6 +837,36 @@ namespace Euclid::EAM {
             return EamServer::ErrorResponse(req, status::conflict, "User already exists");
         }
 
+        // Last of the checks, because a code is good for one use. Not for the first account: it is
+        // what an installation is set up with, before anybody can have made sending email work.
+        //
+        // The code is optional: an administrator rarely has it, because it is the user it is emailed
+        // to. Without one the user is asked for it on their first login (see handleLogin).
+        //
+        // Each refusal has a status of its own, for a client to tell what to do next: ask for the
+        // code again, or send another.
+        const auto settings = LoadEmailVerificationSettings();
+        const bool verify = !bootstrap && NeedsEmailVerification(settings, request.email);
+        if (verify) {
+            if (!Core::IsValidEmailAddress(request.email)) {
+                return EamServer::ErrorResponse(req, status::bad_request, "A valid email address is required");
+            }
+        }
+        if (verify && !request.verificationCode.empty()) {
+            switch (CheckVerificationCode(settings, request.userId, request.email, request.verificationCode)) {
+                case CheckCodeResult::VERIFIED:
+                    break;
+                case CheckCodeResult::WRONG:
+                    log_warning << "Register refused, wrong verification code, userId: " << request.userId;
+                    return EamServer::ErrorResponse(req, status::unprocessable_entity, "Wrong verification code");
+                case CheckCodeResult::NO_CODE:
+                    log_warning << "Register refused, no valid verification code, userId: " << request.userId;
+                    return EamServer::ErrorResponse(req, status::gone,
+                                                    "No valid verification code for this user and email: it expired, was used, was tried too often, or was "
+                                                    "never sent. Send a new one with send-registration-code, or register without one");
+            }
+        }
+
         Database::Entity::EAM::User user;
         user.userId = request.userId;
         user.ern = Core::createEamUserErn(request.accountId, request.userId);
@@ -794,6 +874,7 @@ namespace Euclid::EAM {
         user.accountId = request.accountId;
         user.region = request.region;
         user.password = Core::PasswordUtils::Hash(request.password);
+        user.emailVerified = !verify || !request.verificationCode.empty();
         user.created = std::chrono::system_clock::now();
         user.modified = std::chrono::system_clock::now();
 
@@ -821,7 +902,18 @@ namespace Euclid::EAM {
             repo->upsertUserGroup(adminGroup);
         }
 
-        log_info << "User registered, userId: " << saved.userId << ", admin: " << std::boolalpha << grantAdmin << (bootstrap ? " (bootstrap)" : "");
+        log_info << "User registered, userId: " << saved.userId << ", admin: " << std::boolalpha << grantAdmin << (bootstrap ? " (bootstrap)" : "")
+                 << ", email verified: " << saved.emailVerified;
+
+        // Last, once the user is there for the code to be of use to. A mail server that will not
+        // take it does not undo that: the first login sends a code of its own.
+        if (!saved.emailVerified) {
+            try {
+                std::ignore = SendVerificationCode(settings, saved.userId, saved.email);
+            } catch (const std::exception &e) {
+                log_warning << "Verification code not sent on registering, the first login sends one, userId: " << saved.userId << ", error: " << e.what();
+            }
+        }
 
         Dto::EAM::RegisterResponse response;
         response.user.userId = saved.userId;
@@ -830,6 +922,57 @@ namespace Euclid::EAM {
         response.user.accountId = saved.accountId;
         response.user.region = saved.region;
         return EamServer::JsonResponse(req, status::created, response.toJson());
+    }
+
+    // Emails a code for register to be given, for an address to be verified before there is a user
+    // rather than on their first login. Administrator-only, as registering is: without that it
+    // would let anybody have euclid send email to anybody.
+    static response<string_body> handleSendRegistrationCode(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "send-registration-code");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) return unauthorized(req, auth);
+        if (!isAdmin(*auth.user)) {
+            return EamServer::ErrorResponse(req, status::forbidden, "Administrator privileges required");
+        }
+
+        boost::json::value jv;
+        if (const auto err = EamServer::ParseJsonBody(req, jv)) return *err;
+
+        const auto request = boost::json::value_to<Dto::EAM::SendRegistrationCodeRequest>(jv);
+        if (request.userId.empty() || !Core::IsValidEmailAddress(request.email)) {
+            return EamServer::ErrorResponse(req, status::bad_request, "userId and a valid email address are required");
+        }
+
+        const auto settings = LoadEmailVerificationSettings();
+        if (!NeedsEmailVerification(settings, request.email)) {
+            return EamServer::ErrorResponse(req, status::bad_request,
+                                            settings.enabled ? "An address under .invalid is registered without a code"
+                                                             : "Email verification is not enabled on this installation - see "
+                                                               "euclid.modules.eam.email-verification.enabled");
+        }
+        if (Database::RepositoryFactory::instance().eamRepository()->userExists(request.userId)) {
+            return EamServer::ErrorResponse(req, status::conflict, "User already exists");
+        }
+
+        try {
+            if (SendVerificationCode(settings, request.userId, request.email) == SendCodeResult::TOO_SOON) {
+                return EamServer::ErrorResponse(req, status::too_many_requests,
+                                                "A code was sent to this address less than " + std::to_string(settings.resendInterval.count()) +
+                                                        " seconds ago and is still valid");
+            }
+        } catch (const std::exception &e) {
+            log_error << "Verification code not sent, userId: " << request.userId << ", error: " << e.what();
+            return EamServer::ErrorResponse(req, status::bad_gateway, std::string("Verification code could not be sent: ") + e.what());
+        }
+        log_info << "Verification code sent, userId: " << request.userId;
+
+        Dto::EAM::SendRegistrationCodeResponse response;
+        response.userId = request.userId;
+        response.email = request.email;
+        response.expiresIn = static_cast<long>(settings.codeTtl.count());
+        return EamServer::JsonResponse(req, status::ok, response.toJson());
     }
 
     // Lists users. Requires the caller to be an authenticated administrator - unlike
@@ -1155,7 +1298,7 @@ namespace Euclid::EAM {
      * @par
      * Administrator-only, and about somebody rather than about yourself - the bargain
      * change-userid makes rather than the one change-password makes. An email is not a detail
-     * recorded about a user, it is a way in: doLogin() accepts it in place of the user id. Letting
+     * recorded about a user, it is a way in: checkPassword() accepts it in place of the user id. Letting
      * whoever holds a session change the address on it quietly turns a borrowed terminal into an
      * account somebody else owns, so this asks for the privilege that the other ways of changing
      * who a user is already ask for.
@@ -1299,7 +1442,7 @@ namespace Euclid::EAM {
 
         // An account that does not log in with a password has no password to change, and giving
         // it one would be handing it a way in it was deliberately created without - the same flag
-        // that keeps a federated user and an application's technical principal out of doLogin().
+        // that keeps a federated user and an application's technical principal out of checkPassword().
         if (!user->loginEnabled) {
             return EamServer::ErrorResponse(req, status::conflict, "User does not log in with a password, userId: " + targetUserId);
         }
@@ -2708,6 +2851,7 @@ namespace Euclid::EAM {
             SamlAcs,
             SamlMetadata,
             Register,
+            SendRegistrationCode,
             GetUser,
             GetUserGroup,
             ListUsers,
@@ -2760,6 +2904,7 @@ namespace Euclid::EAM {
         if (action == "saml-acs") return Action::SamlAcs;
         if (action == "saml-metadata") return Action::SamlMetadata;
         if (action == "register") return Action::Register;
+        if (action == "send-registration-code") return Action::SendRegistrationCode;
         if (action == "get-user") return Action::GetUser;
         if (action == "get-user-group") return Action::GetUserGroup;
         if (action == "list-users") return Action::ListUsers;
@@ -2834,6 +2979,9 @@ namespace Euclid::EAM {
 
             case Action::Register:
                 return handleRegister(req);
+
+            case Action::SendRegistrationCode:
+                return handleSendRegistrationCode(req);
 
             case Action::ListUsers:
                 return handleListUsers(req);

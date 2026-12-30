@@ -59,6 +59,15 @@ namespace Euclid::Database {
          */
         Entity::EAM::User upsertUser(Entity::EAM::User &user) override;
 
+        void saveEmailVerification(const Entity::EAM::EmailVerification &verification) override;
+
+        [[nodiscard]]
+        std::optional<Entity::EAM::EmailVerification> findEmailVerification(const std::string &userId, const std::string &email) const override;
+
+        std::optional<Entity::EAM::EmailVerification> attemptEmailVerification(const std::string &userId, const std::string &email, long maxAttempts) override;
+
+        bool deleteEmailVerification(const Entity::EAM::EmailVerification &verification) override;
+
         std::optional<Entity::EAM::User> renameUser(const std::string &userId, const std::string &newUserId) override;
 
         std::optional<CopiedUserGroup> copyUserGroup(const std::string &name, const std::string &newName, const std::string &copiedBy) override;
@@ -421,6 +430,7 @@ namespace Euclid::Database {
     private:
 
         static constexpr auto USER_COLLECTION = "eam_user";
+        static constexpr auto EMAIL_VERIFICATION_COLLECTION = "eam_email_verification";
         static constexpr auto USER_GROUP_COLLECTION = "eam_usergroup";
         static constexpr auto ACCOUNT_COLLECTION = "eam_account";
         static constexpr auto NAMESPACE_COLLECTION = "eam_namespace";

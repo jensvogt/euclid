@@ -42,6 +42,11 @@ Creates a new user account. Requires administrator privileges, with one
 exception: bootstrapping the very first account. See
 .BR euclid-cli-eam-register (1).
 .TP
+.B send-registration-code
+Emails a verification code to a user about to be registered. Requires
+administrator privileges. See
+.BR euclid-cli-eam-send-registration-code (1).
+.TP
 .B list-users
 Lists user accounts, optionally filtered by user ID prefix, paged and
 sorted. Requires administrator privileges. See
@@ -483,6 +488,7 @@ euclid-cli --endpoint http://localhost:5566 eam change-namespace \e
 .BR euclid-cli (1),
 .BR euclid-cli-eam-login (1),
 .BR euclid-cli-eam-register (1),
+.BR euclid-cli-eam-send-registration-code (1),
 .BR euclid-cli-eam-get-user (1),
 .BR euclid-cli-eam-list-users (1),
 .BR euclid-cli-eam-delete-user (1),

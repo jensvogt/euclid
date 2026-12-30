@@ -16,7 +16,9 @@
 #include <vector>
 
 // Euclid includes
+#include <euclid/core/Configuration.h>
 #include <euclid/database/entity/eam/Account.h>
+#include <euclid/database/entity/eam/EmailVerification.h>
 #include <euclid/database/entity/eam/Namespace.h>
 #include <euclid/database/entity/eam/User.h>
 #include <euclid/database/entity/eam/Grant.h>
@@ -684,6 +686,41 @@ namespace Euclid::Database {
          */
         virtual void deleteNamespace(const std::string &accountId, const std::string &name) const = 0;
 
+        /**
+         * @brief Stores the code sent to an address, in place of any sent there before it.
+         *
+         * @throws std::exception when it could not be stored, so that no code is sent that could
+         * never be accepted.
+         */
+        virtual void saveEmailVerification(const Entity::EAM::EmailVerification &verification) = 0;
+
+        /**
+         * @brief The code last sent to an address for a user, expired or not.
+         */
+        [[nodiscard]]
+        virtual std::optional<Entity::EAM::EmailVerification> findEmailVerification(const std::string &userId, const std::string &email) const = 0;
+
+        /**
+         * @brief Counts one attempt at the code sent to an address, and returns the code to check
+         * it against.
+         *
+         * @par
+         * One atomic step, so that attempts made at the same moment on different instances cannot
+         * all pass as the last one allowed.
+         *
+         * @param maxAttempts attempts one code allows.
+         * @return nothing when there is no code, or it has expired or used up its attempts.
+         */
+        virtual std::optional<Entity::EAM::EmailVerification> attemptEmailVerification(const std::string &userId, const std::string &email, long maxAttempts) = 0;
+
+        /**
+         * @brief Removes a code, by the hash it was found with.
+         *
+         * @return whether this call is the one that removed it. A code is good for one use, and
+         * of two requests using it at once only one is told so.
+         */
+        virtual bool deleteEmailVerification(const Entity::EAM::EmailVerification &verification) = 0;
+
     };
 
     /**
@@ -706,6 +743,24 @@ namespace Euclid::Database {
     inline bool IsEamAdmin(const IEamRepository &repo, const std::string &userId) {
         const auto group = repo.findUserGroupByName(kEamAdministratorGroupName);
         return group.has_value() && std::ranges::contains(group->userIds, userId);
+    }
+
+    /**
+     * @brief Whether a user still has to enter the code emailed to them before their password lets
+     * them in.
+     *
+     * @par
+     * Here rather than in EAM because EAM is not the only one to check a password: the gateway's
+     * HTTP Basic and the FTP and SFTP servers do as well, and must not be a way around the code.
+     *
+     * @par
+     * Not while verification is switched off, when no code could be sent and nobody could get in.
+     *
+     * @param user the user, as stored
+     * @return true if the password alone is not enough
+     */
+    inline bool AwaitsEmailVerification(const Entity::EAM::User &user) {
+        return !user.emailVerified && Core::Configuration::instance().getOr<bool>("euclid.modules.eam.email-verification.enabled", false);
     }
 
 }// namespace Euclid::Database

@@ -73,6 +73,20 @@ namespace Euclid::Core {
     };
 
     /**
+     * @brief The installation's mail server, from euclid.modules.ens.smtp.
+     *
+     * @par
+     * Configured under ENS because that is what sent email first; every module that sends any
+     * uses the same server.
+     */
+    SmtpOptions LoadSmtpOptions();
+
+    /**
+     * @brief The installation's sender address: euclid.modules.ens.smtp.from, or euclid@<host>.
+     */
+    std::string LoadEmailSender();
+
+    /**
      * @brief One plain-text email.
      */
     struct EmailMessage {

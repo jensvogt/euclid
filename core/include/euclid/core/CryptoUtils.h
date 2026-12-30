@@ -160,6 +160,14 @@ namespace Euclid::Core {
         static std::string GenerateShortId(std::size_t length = 8);
 
         /**
+         * @brief Generates a random number as text, for a person to read off and type in.
+         *
+         * @param digits how many digits; leading zeros are kept.
+         * @return cryptographically random digits, each equally likely.
+         */
+        static std::string GenerateNumericCode(std::size_t digits);
+
+        /**
          * @brief Generates an Euclid-style secret access key.
          *
          * @return 40 cryptographically random bytes, base64-encoded.

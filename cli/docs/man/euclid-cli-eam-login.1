@@ -9,6 +9,8 @@ euclid-cli-eam-login \- authenticate to Euclid and store a session token
 .I USERID
 .BR \-\-password | \-p
 .I PASSWORD
+.RB [ \-\-code | \-c
+.IR CODE ]
 |
 .BR \-\-oidc | \-o
 |
@@ -71,6 +73,12 @@ Password for the user. Required for a euclid password login. With
 \fB\-\-onelogin\fR it is your OneLogin password and is optional - see
 that option for where it is taken from otherwise. Not used with
 \fB\-\-oidc\fR or \fB\-\-saml\fR.
+.TP
+.BR \-c ", " \-\-code " " \fICODE\fR
+The verification code emailed to you. Only for a first login, on an
+installation that verifies email addresses, and only needed without a
+terminal: at one, the code is asked for. Logging in without a code has one
+sent, replacing an earlier one.
 .TP
 .BR \-o ", " \-\-oidc
 Authenticate through the configured OpenID Connect provider (e.g.
@@ -201,7 +209,9 @@ set.
 .TP
 .B 1
 Missing/invalid arguments, the server could not be reached, the
-credentials were rejected (\fIHTTP 401\fR, "Invalid credentials"), the
+credentials were rejected (\fIHTTP 401\fR, "Invalid credentials"), a
+verification code was needed and not given (\fIHTTP 428\fR), wrong
+(\fIHTTP 422\fR) or no longer valid (\fIHTTP 410\fR), the
 response did not contain a token, or (only when \fB\-\-account\fR or
 \fB\-\-namespace\fR was given) the account is not one of the user's or the
 namespace step failed - login still succeeded in either case.

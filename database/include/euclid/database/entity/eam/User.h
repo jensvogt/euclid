@@ -149,6 +149,19 @@ namespace Euclid::Database::Entity::EAM {
         bool loginEnabled{true};
 
         /**
+         * @brief Whether this user has shown that they can read the email address they are
+         * registered with.
+         *
+         * @par
+         * False only from registering on an installation that verifies addresses until the first
+         * login, which takes the emailed code. True for everybody else, and for every user stored
+         * before this field existed, so that switching verification on locks nobody out.
+         *
+         * @see Database::AwaitsEmailVerification(), which is what decides about a password.
+         */
+        bool emailVerified{true};
+
+        /**
          * @brief Which federation this user signs in through - "oidc", "saml" - or empty for a
          * user that signs in with a password.
          *

@@ -448,6 +448,7 @@ namespace Euclid::CLI {
                 {"login", "Authenticate and store a bearer token and SigV4 access key"},
                 {"register", "Register a new user account"},
                 {"revoke-role", "Remove one grant"},
+                {"send-registration-code", "Email a verification code to a user about to be registered"},
                 {"update-role", "Replace what a role grants"},
                 {"user-group-add-user", "Add an user to an user group"},
                 {"user-group-remove-user", "Removes an user to an user group"},
@@ -464,6 +465,9 @@ namespace Euclid::CLI {
         }
         if (action == "register") {
             return registerUser(args);
+        }
+        if (action == "send-registration-code") {
+            return sendRegistrationCode(args);
         }
         if (action == "list-users") {
             return listUsers(args);
@@ -593,11 +597,12 @@ namespace Euclid::CLI {
                 ("device", po::value<std::string>(), "with --onelogin: which enrolled second factor to use, by device id or type (e.g. \"Google Authenticator\"); asked for when several are enrolled")
                 ("show-assertion", po::bool_switch(), "with --onelogin: print what the assertion says - the issuer, audience and recipient euclid has to be configured with - instead of logging in")
                 ("account,a", po::value<std::string>(), "account to work in, by id or name; your home account if not given (see list-my-accounts)")
-                ("namespace,n", po::value<std::string>(), "namespace to make active for this session, in that account");
+                ("namespace,n", po::value<std::string>(), "namespace to make active for this session, in that account")
+                ("code,c", po::value<std::string>(), "with --user/--password: the verification code emailed to you, on a first login that asks for one; without it the code is asked for");
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eam", "login",
-                                   "--user <username> --password <password> | --oidc | --saml | --onelogin [--application <name>] [--account <id|name>] [--namespace <name>]",
+                                   "--user <username> --password <password> [--code <code>] | --oidc | --saml | --onelogin [--application <name>] [--account <id|name>] [--namespace <name>]",
                                    "Authenticates against the Euclid access module and, on success, stores the "
                                    "returned bearer token locally so it is used automatically to authenticate "
                                    "subsequent commands. Also provisions a SigV4 access key on first login (or "
@@ -618,7 +623,10 @@ namespace Euclid::CLI {
                                    "If --namespace is given, it is validated and set as the session's active namespace "
                                    "(see euclid-cli-eam-change-namespace(1)) - in the chosen account, so the two can be "
                                    "given together - and every namespace-scoped command run afterward is automatically "
-                                   "restricted to it, until changed again.",
+                                   "restricted to it, until changed again. "
+                                   "An installation that verifies email addresses asks for the code it emailed to you on your "
+                                   "first login: enter it at the terminal, or pass it with --code. Logging in without a code "
+                                   "has a new one sent.",
                                    desc);
         }
 
@@ -682,10 +690,24 @@ namespace Euclid::CLI {
         Dto::EAM::LoginRequest request;
         request.userId = vm["user"].as<std::string>();
         request.password = vm["password"].as<std::string>();
+        if (vm.contains("code")) request.verificationCode = vm["code"].as<std::string>();
 
         try {
             const HttpClient client(_endpoint, {}, _caCertPath);
-            const HttpResponse response = client.Post("eam", "login", boost::json::value_from(request));
+            HttpResponse response = client.Post("eam", "login", boost::json::value_from(request));
+
+            // 428: a first login on an installation that verifies email addresses, and no code was
+            // given. One has been emailed. 422: not that code, but another try is allowed.
+            while ((response.statusCode == 428 || response.statusCode == 422) && hasTerminal()) {
+                std::cerr << (response.statusCode == 428 ? "Your email address has to be verified: a code was sent to it\n"
+                                                         : "Wrong verification code, try again\n");
+                request.verificationCode = readLine("Verification code: ");
+                if (request.verificationCode.empty()) {
+                    std::cerr << "error: login cancelled, no verification code entered\n";
+                    return 1;
+                }
+                response = client.Post("eam", "login", boost::json::value_from(request));
+            }
 
             if (!response.IsSuccess()) {
                 std::cerr << "error: login failed (HTTP " << response.statusCode << "): " << boost::json::serialize(response.body) << std::endl;
@@ -954,11 +976,14 @@ namespace Euclid::CLI {
                 ("account-id,a", po::value<std::string>()->required(), "account ID")
                 ("user,u", po::value<std::string>()->required(), "username")
                 ("email,e", po::value<std::string>()->required(), "email")
-                ("password,p", po::value<std::string>()->required(), "password");
+                ("password,p", po::value<std::string>()->required(), "password")
+                ("code,c", po::value<std::string>(), "verification code sent with send-registration-code; without it the user is asked for one on their first login, where the installation verifies email addresses");
 
         if (IsHelpRequest(args)) {
-            return PrintActionHelp("eam", "register", "--user <username> --email <email> --password <password> --region <region> --account-id <account-id>",
-                                   "Registers a new user account with the Euclid access module.",
+            return PrintActionHelp("eam", "register", "--user <username> --email <email> --password <password> --region <region> --account-id <account-id> [--code <code>]",
+                                   "Registers a new user account with the Euclid access module. An installation that verifies email addresses emails the "
+                                   "user an 8-digit code, which they are asked for on their first login. To verify the address beforehand instead, "
+                                   "send the code with send-registration-code and pass it with --code.",
                                    desc);
         }
 
@@ -977,6 +1002,7 @@ namespace Euclid::CLI {
         request.userId = vm["user"].as<std::string>();
         request.password = vm["password"].as<std::string>();
         request.email = vm["email"].as<std::string>();
+        if (vm.contains("code")) request.verificationCode = vm["code"].as<std::string>();
 
         try {
             const HttpClient client(_endpoint, _authentication, _caCertPath);
@@ -987,6 +1013,48 @@ namespace Euclid::CLI {
                 return 1;
             }
 
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EamCli::sendRegistrationCode(const std::vector<std::string> &args) const {
+        po::options_description desc("eam send-registration-code options", kHelpLineLength);
+        desc.add_options()
+                ("user,u", po::value<std::string>()->required(), "username that will be registered")
+                ("email,e", po::value<std::string>()->required(), "email address to verify, as register will be given it");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eam", "send-registration-code", "--user <username> --email <email>",
+                                   "Emails an 8-digit verification code to a user about to be registered, to be passed to register with --code. Only needed "
+                                   "to verify the address before the user exists: registered without a code, they are asked for one on their first "
+                                   "login. Requires an installation that verifies email addresses.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        Dto::EAM::SendRegistrationCodeRequest request;
+        request.userId = vm["user"].as<std::string>();
+        request.email = vm["email"].as<std::string>();
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eam", "send-registration-code", boost::json::value_from(request));
+            if (!response.IsSuccess()) {
+                reportFailure("send-registration-code", response);
+                return 1;
+            }
             Core::WriteJson(std::cout, response.body, _pretty);
             return 0;
         } catch (const std::exception &ex) {

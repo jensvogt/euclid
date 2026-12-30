@@ -59,6 +59,14 @@ namespace Euclid::Dto::EAM {
         bool isAdmin{false};
 
         /**
+         * @brief The code emailed by send-registration-code.
+         *
+         * Only of use on an installation that verifies email addresses, and optional there: without
+         * one the user is asked for a code on their first login instead.
+         */
+        std::string verificationCode;
+
+        /**
          * @brief Serializes this request to a JSON string
          */
         [[nodiscard]] std::string toJson() const {
@@ -66,6 +74,6 @@ namespace Euclid::Dto::EAM {
         }
     };
 
-    BOOST_DESCRIBE_STRUCT(RegisterRequest, (), (userId, password, email, accountId, region, isAdmin))
+    BOOST_DESCRIBE_STRUCT(RegisterRequest, (), (userId, password, email, accountId, region, isAdmin, verificationCode))
 
 }

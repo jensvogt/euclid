@@ -163,6 +163,18 @@ namespace Euclid::Core {
         return id;
     }
 
+    std::string CryptoUtils::GenerateNumericCode(const std::size_t digits) {
+        std::string code;
+        code.reserve(digits);
+        while (code.size() < digits) {
+            for (const unsigned char b: randomBytes(digits - code.size())) {
+                // 250 to 255 are drawn again: kept, they would make 0 to 5 likelier than 6 to 9.
+                if (b < 250) code += static_cast<char>('0' + b % 10);
+            }
+        }
+        return code;
+    }
+
     std::string CryptoUtils::GenerateSecretAccessKey() {
         constexpr std::size_t kSecretBytes = 40;
 

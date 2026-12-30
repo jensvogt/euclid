@@ -62,6 +62,12 @@
         "maxInstances": 2,
         "threads": 8,
         "jwt-secret": "changeme-set-a-real-secret-in-production",
+        "email-verification": {
+          "enabled": false,
+          "code-ttl": 600,
+          "max-attempts": 5,
+          "resend-interval": 60
+        },
         "oidc": {
           "enabled": false,
           "issuer": "https://<your-subdomain>.onelogin.com/oidc/2",

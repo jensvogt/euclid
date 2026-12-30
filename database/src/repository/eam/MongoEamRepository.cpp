@@ -11,6 +11,7 @@
 // C++ includes
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <vector>
 
 // Euclid includes
@@ -66,6 +67,16 @@ namespace Euclid::Database {
             namespaceOpts.unique(true);
             namespaceCollection.create_index(make_document(kvp("accountId", 1), kvp("name", 1)), namespaceOpts);
 
+            auto verificationCollection = Database::instance().collection(EMAIL_VERIFICATION_COLLECTION);
+
+            mongocxx::options::index verificationOpts;
+            verificationOpts.unique(true);
+            verificationCollection.create_index(make_document(kvp("userId", 1), kvp("email", 1)), verificationOpts);
+
+            mongocxx::options::index verificationExpireOpts;
+            verificationExpireOpts.expire_after(std::chrono::seconds(0));
+            verificationCollection.create_index(make_document(kvp("expiresAt", 1)), verificationExpireOpts);
+
         } catch (const std::exception &e) {
             log_error << "Ensure user indexes failed, error: " << e.what();
         }
@@ -108,6 +119,57 @@ namespace Euclid::Database {
         } catch (const std::exception &e) {
             log_error << "Upsert user failed, error: " << e.what();
             throw;
+        }
+    }
+
+    void MongoEamRepository::saveEmailVerification(const Entity::EAM::EmailVerification &verification) {
+        try {
+            mongocxx::options::update opts;
+            opts.upsert(true);
+            Database::instance().collection(EMAIL_VERIFICATION_COLLECTION).update_one(make_document(kvp("userId", verification.userId), kvp("email", verification.email)).view(), make_document(kvp("$set", verification.toDocument())).view(), opts);
+        } catch (const std::exception &e) {
+            log_error << "Save email verification failed, userId: " << verification.userId << ", error: " << e.what();
+            throw;
+        }
+    }
+
+    std::optional<Entity::EAM::EmailVerification> MongoEamRepository::findEmailVerification(const std::string &userId, const std::string &email) const {
+        try {
+            const auto result = Database::instance().collection(EMAIL_VERIFICATION_COLLECTION).find_one(make_document(kvp("userId", userId), kvp("email", email)).view());
+            if (result) return Entity::EAM::EmailVerification::fromDocument(result->view());
+        } catch (const std::exception &e) {
+            log_error << "Find email verification failed, userId: " << userId << ", error: " << e.what();
+        }
+        return std::nullopt;
+    }
+
+    std::optional<Entity::EAM::EmailVerification> MongoEamRepository::attemptEmailVerification(const std::string &userId, const std::string &email, const long maxAttempts) {
+        try {
+            // The expiry is asked for as well as left to the TTL index, which looks once a minute.
+            const auto now = bsoncxx::types::b_date{std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())};
+            const auto filter = make_document(
+                    kvp("userId", userId), kvp("email", email),
+                    kvp("expiresAt", make_document(kvp("$gt", now))),
+                    kvp("attempts", make_document(kvp("$lt", static_cast<std::int64_t>(maxAttempts)))));
+            const auto update = make_document(kvp("$inc", make_document(kvp("attempts", static_cast<std::int64_t>(1)))));
+
+            mongocxx::options::find_one_and_update opts;
+            opts.return_document(mongocxx::options::return_document::k_after);
+            const auto result = Database::instance().collection(EMAIL_VERIFICATION_COLLECTION).find_one_and_update(filter.view(), update.view(), opts);
+            if (result) return Entity::EAM::EmailVerification::fromDocument(result->view());
+        } catch (const std::exception &e) {
+            log_error << "Attempt email verification failed, userId: " << userId << ", error: " << e.what();
+        }
+        return std::nullopt;
+    }
+
+    bool MongoEamRepository::deleteEmailVerification(const Entity::EAM::EmailVerification &verification) {
+        try {
+            const auto result = Database::instance().collection(EMAIL_VERIFICATION_COLLECTION).delete_one(make_document(kvp("userId", verification.userId), kvp("email", verification.email), kvp("codeHash", verification.codeHash)).view());
+            return result && result->deleted_count() == 1;
+        } catch (const std::exception &e) {
+            log_error << "Delete email verification failed, userId: " << verification.userId << ", error: " << e.what();
+            return false;
         }
     }
 
