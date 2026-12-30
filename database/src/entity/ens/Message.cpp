@@ -45,6 +45,10 @@ namespace Euclid::Database::Entity::ENS {
                 bsoncxx::builder::basic::kvp("attributes", attrsDoc.extract()),
                 bsoncxx::builder::basic::kvp("systemAttributes", systemAttrsDoc.extract()));
 
+        if (!bucketPriority.empty()) {
+            document.append(bsoncxx::builder::basic::kvp("bucketPriority", bucketPriority));
+        }
+
         // Written only when there is one. An unset expiry is the epoch, and a TTL index reading
         // that would delete the message the moment it was stored - so a message that has no expiry
         // has no field, which is also what a message published before retention existed looks like.
@@ -67,6 +71,7 @@ namespace Euclid::Database::Entity::ENS {
             else if (key == "contentType") contentType = std::string(field.get_string().value);
             else if (key == "status") status = std::string(field.get_string().value);
             else if (key == "priority") priority = std::string(field.get_string().value);
+            else if (key == "bucketPriority") bucketPriority = std::string(field.get_string().value);
             else if (key == "lastReceived") lastReceived = system_clock::time_point{field.get_date().value};
             else if (key == "expiresAt") expiresAt = system_clock::time_point{field.get_date().value};
             else if (key == "created") created = system_clock::time_point{field.get_date().value};

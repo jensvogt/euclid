@@ -264,9 +264,13 @@ namespace Euclid::Database {
          * @param topicErn ERN of the topic the message is sent to.
          * @param body message body.
          * @param attributes message attributes.
+         * @param priority priority the publisher asked for, empty if it asked for none.
+         * @param systemAttributes euclid's own attributes, stored so that a held or resent message
+         * is delivered with the envelope it arrived with.
+         * @param bucketPriority priority of the bucket the message is a notification from, if any.
          * @return the newly created message entity.
          */
-        virtual Entity::ENS::Message publishMessage(const std::string &messageId, const std::string &ern, const std::string &topicErn, const std::string &body, const std::map<std::string, Entity::COM::Variant> &attributes, const std::string &priority = "MEDIUM") = 0;
+        virtual Entity::ENS::Message publishMessage(const std::string &messageId, const std::string &ern, const std::string &topicErn, const std::string &body, const std::map<std::string, Entity::COM::Variant> &attributes, const std::string &priority = "MEDIUM", const std::map<std::string, Entity::COM::Variant> &systemAttributes = {}, const std::string &bucketPriority = {}) = 0;
 
         /**
          * @brief The messages stored while a topic was stopped, oldest first.

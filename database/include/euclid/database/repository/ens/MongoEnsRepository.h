@@ -194,7 +194,7 @@ namespace Euclid::Database {
          * @param attributes message attributes
          * @return the newly created message entity
          */
-        Entity::ENS::Message publishMessage(const std::string &messageId, const std::string &ern, const std::string &topicErn, const std::string &body, const std::map<std::string, Entity::COM::Variant> &attributes, const std::string &priority) override;
+        Entity::ENS::Message publishMessage(const std::string &messageId, const std::string &ern, const std::string &topicErn, const std::string &body, const std::map<std::string, Entity::COM::Variant> &attributes, const std::string &priority, const std::map<std::string, Entity::COM::Variant> &systemAttributes = {}, const std::string &bucketPriority = {}) override;
 
         [[nodiscard]]
         std::vector<Entity::ENS::Message> listHeldMessages(const std::string &topicErn, long limit) const override;

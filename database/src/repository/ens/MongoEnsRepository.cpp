@@ -911,7 +911,7 @@ namespace Euclid::Database {
         }
     }
 
-    Entity::ENS::Message MongoEnsRepository::publishMessage(const std::string &messageId, const std::string &ern, const std::string &topicErn, const std::string &body, const std::map<std::string, Entity::COM::Variant> &attributes, const std::string &priority) {
+    Entity::ENS::Message MongoEnsRepository::publishMessage(const std::string &messageId, const std::string &ern, const std::string &topicErn, const std::string &body, const std::map<std::string, Entity::COM::Variant> &attributes, const std::string &priority, const std::map<std::string, Entity::COM::Variant> &systemAttributes, const std::string &bucketPriority) {
 
         Entity::ENS::Message message;
         message.ern = ern;
@@ -921,7 +921,9 @@ namespace Euclid::Database {
         message.messageId = messageId;
         message.contentType = Core::ContentTypeUtils::fromContent(message.body);
         message.attributes = attributes;
+        message.systemAttributes = systemAttributes;
         message.priority = priority;
+        message.bucketPriority = bucketPriority;
 
         // Decided here rather than by the caller, because this is where the topic is read: a
         // message published to a stopped topic is stored held, and the caller learns not to fan it
