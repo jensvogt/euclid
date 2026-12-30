@@ -915,12 +915,13 @@ namespace Euclid::EAM {
             }
         }
 
+        // Through the mapper, as get-user and list-users are, rather than field by field: a response
+        // assembled by hand leaves out whatever is added to the user later, and silently - every
+        // omitted field is its DTO default rather than an error. emailVerified is what made that
+        // plain, since its default is true: a user created unverified, and emailed a code a few
+        // lines above, was answered for here as though they had already read it.
         Dto::EAM::RegisterResponse response;
-        response.user.userId = saved.userId;
-        response.user.ern = saved.ern;
-        response.user.email = saved.email;
-        response.user.accountId = saved.accountId;
-        response.user.region = saved.region;
+        response.user = Dto::EAM::EamMapper::toDto(saved);
         return EamServer::JsonResponse(req, status::created, response.toJson());
     }
 
