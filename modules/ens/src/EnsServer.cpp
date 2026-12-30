@@ -348,8 +348,12 @@ namespace Euclid::ENS {
                     // Carried straight through: a topic in the middle of a chain must not be where
                     // the envelope stops, or a correlation id identifies only the hops before it.
                     {"systemAttributes", systemAttributes},
-                    {"priority", priority},
             };
+
+            // Only when somebody asked for one. It outranks everything else EqsServer weighs, so a
+            // made-up MEDIUM here would bury the priority of the object or the bucket the message
+            // came from.
+            if (!priority.empty()) payloadObject["priority"] = priority;
 
             // Forwarded rather than folded into the priority above, so that a bucket's default keeps
             // its rank across the hop. It is weaker than the object's own priority, and "priority"
@@ -372,12 +376,12 @@ namespace Euclid::ENS {
     //
     // The priority is the publisher's and belongs to the queue messages this fans out to, not to
     // the topic message: a topic is not consumed from, so there is nothing for a priority to mean
-    // on it. It defaults to MEDIUM for the callers that have no priority to pass on - an ESM
-    // object notification is not caused by a message and so inherits nothing.
+    // on it. Empty for a caller that has none to pass on - an ESM object notification is not caused
+    // by a message and so inherits nothing - and then left out of the delivery altogether.
     static Database::Entity::ENS::Message publishToTopic(const std::string &topicErn, const std::string &body,
                                                          const std::map<std::string, Dto::COM::Variant> &attributes,
                                                          const std::string &accountId,
-                                                         const std::string &priority = "MEDIUM",
+                                                         const std::string &priority = {},
                                                          const boost::json::object &systemAttributes = {},
                                                          const std::string &bucketPriority = {},
                                                          const bool deleteAfterDelivery = false) {
@@ -388,8 +392,20 @@ namespace Euclid::ENS {
         for (const auto &[key, variant]: attributes) {
             entityAttributes[key] = Dto::ENS::EnsMapper::toEntity(variant);
         }
+
+        // Stored with the message, because a held or resent one is delivered from what is stored.
+        // One at a time, as EQS reads them: one that cannot be read must not cost the message.
+        std::map<std::string, Database::Entity::COM::Variant> entitySystemAttributes;
+        for (const auto &attribute: systemAttributes) {
+            try {
+                entitySystemAttributes[attribute.key()] = Dto::ENS::EnsMapper::toEntity(boost::json::value_to<Dto::COM::Variant>(attribute.value()));
+            } catch (const std::exception &e) {
+                log_warning << "ENS publish: not storing unreadable system attribute, name: " << attribute.key() << ", error: " << e.what();
+            }
+        }
         const auto repo = Database::RepositoryFactory::instance().ensRepository();
-        const Database::Entity::ENS::Message message = repo->publishMessage(messageId, ern, topicErn, body, entityAttributes, priority);
+        const Database::Entity::ENS::Message message = repo->publishMessage(messageId, ern, topicErn, body, entityAttributes, priority,
+                                                                                 entitySystemAttributes, bucketPriority);
 
         // Counted here rather than in handlePublishMessage, so that a message arriving from an
         // ESM object notification counts the same as one a client published - both reach a topic
@@ -514,11 +530,11 @@ namespace Euclid::ENS {
             }
         }
 
-        // The topic message's own priority stays MEDIUM: a topic is not consumed from, so there is
-        // nothing here for one to mean. The bucket's travels beside it instead, at the rank
-        // EqsServer gives a default - see deliverToSubscriptions.
+        // No priority of the message's own: nobody asked for one, and naming one here would outrank
+        // the object's, which travels in the system attributes, and the bucket's, which travels
+        // beside them at the rank EqsServer gives a default - see deliverToSubscriptions.
         const auto bucketPriority = Core::GetStringValue(envelope.payload, "bucketPriority");
-        const auto message = publishToTopic(targetErn, body, {}, Core::accountIdFromErn(targetErn), "MEDIUM",
+        const auto message = publishToTopic(targetErn, body, {}, Core::accountIdFromErn(targetErn), {},
                                             systemAttributes, bucketPriority, topic->deleteAfterDelivery);
 
         log_info << "ENS created message from ESM object-published notification, source: " << envelope.sourceModule << ", targetErn: " << targetErn
@@ -1028,7 +1044,7 @@ namespace Euclid::ENS {
                         systemAttributes[key] = boost::json::value_from(Dto::ENS::EnsMapper::toDto(variant));
                     }
 
-                    const auto delivered = deliverToSubscriptions(ern, message, attributesJson, systemAttributes, message.priority);
+                    const auto delivered = deliverToSubscriptions(ern, message, attributesJson, systemAttributes, message.priority, message.bucketPriority);
 
                     // Marked whatever the fan-out found: a topic with no subscriptions left has
                     // nothing to deliver to, and leaving its held messages held would mean every
@@ -1075,7 +1091,7 @@ namespace Euclid::ENS {
             systemAttributes[key] = boost::json::value_from(Dto::ENS::EnsMapper::toDto(variant));
         }
 
-        deliverToSubscriptions(topicErn, message, attributesJson, systemAttributes, message.priority);
+        deliverToSubscriptions(topicErn, message, attributesJson, systemAttributes, message.priority, message.bucketPriority);
     }
 
     // What one whole-topic resend came to.
