@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.7.0](https://github.com/jensvogt/euclid/compare/2.6.18...v2.7.0) (2026-12-30)
+
+
+### Features
+
+* verify a new user's email address with an emailed code ([fbeacc8](https://github.com/jensvogt/euclid/commit/fbeacc85fb14a83c2a8ed357ef7e64159de505b5))
+* verify a new user's email address with an emailed code ([1f0244e](https://github.com/jensvogt/euclid/commit/1f0244ed8e86f0d783e41f7dc664ca24faedfb17))
+
+
+### Bug Fixes
+
+* keep priority and system attributes through an ENS topic ([2101154](https://github.com/jensvogt/euclid/commit/2101154ec00c031d765ef35401811df273c70412))
+* keep priority and system attributes through an ENS topic ([46b2a3b](https://github.com/jensvogt/euclid/commit/46b2a3b9739549c8ddf01d5a5015d4037cdbf733))
+
 ## [2.6.18](https://github.com/jensvogt/euclid/compare/2.6.17...v2.6.18) (2026-12-29)
 
 
