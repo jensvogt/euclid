@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.0](https://github.com/jensvogt/euclid/compare/2.8.0...v2.9.0) (2026-12-31)
+
+
+### Features
+
+* tell workers apart by region, account and namespace ([d2d9ca2](https://github.com/jensvogt/euclid/commit/d2d9ca2ed0cb03b396175fb6e298e538fe7a4fee))
+* tell workers apart by region, account and namespace ([ba6e7d1](https://github.com/jensvogt/euclid/commit/ba6e7d165ac7677e5419fd3f9b3f009447a5c6e4))
+
 ## [2.8.0](https://github.com/jensvogt/euclid/compare/2.7.0...v2.8.0) (2026-12-30)
 
 
