@@ -201,5 +201,45 @@
             </Directory>
         </StandardDirectory>
 
+        <!-- ── Further workers on this host ──────────────────────────────────────────────────────
+             A host may run more than the one service above: euclid-wrk-<name>, one per namespace or
+             account, registered with "euclid-wrk install service-name" (each with two dashes in
+             front). They run the binary this package replaces, and a ServiceControl element names
+             one service, known when the package is built - so they are found by their prefix, which
+             is why the worker refuses to register a service without it.
+
+             On every install, upgrade and repair they are stopped before the files are replaced and
+             the automatic ones are started again after; an uninstall removes them, since what they
+             run is gone. Their configuration and data stay, as the first worker's do.
+
+             An upgrade removes the old version first, before anything here has run. From a version
+             without these actions that leaves the old binary in use until the stop below, and
+             Windows may ask for a restart to delete it; the workers run the new one either way.
+
+             Ignored when they fail: a worker that could not be stopped or started is something to
+             put right in services.msc, not a reason to roll the installation back.
+
+             PowerShell rather than the worker's own binary, because the stop has to work while that
+             is the file being replaced. No square brackets in these commands: Windows Installer
+             would read them as properties. -->
+        <?define PowerShell = "&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command" ?>
+        <?define StartWorkers = "Get-Service euclid-wrk-* | Where-Object StartType -eq Automatic | Start-Service" ?>
+
+        <CustomAction Id="RestartFurtherWorkers" Directory="System64Folder" Execute="rollback" Impersonate="no" Return="ignore"
+                      ExeCommand="$(PowerShell) &quot;$(StartWorkers)&quot;" />
+        <CustomAction Id="StopFurtherWorkers" Directory="System64Folder" Execute="deferred" Impersonate="no" Return="ignore"
+                      ExeCommand="$(PowerShell) &quot;Get-Service euclid-wrk-* | Stop-Service -Force&quot;" />
+        <CustomAction Id="RemoveFurtherWorkers" Directory="System64Folder" Execute="deferred" Impersonate="no" Return="ignore"
+                      ExeCommand="$(PowerShell) &quot;Get-Service euclid-wrk-* | ForEach-Object { sc.exe delete $_.Name }&quot;" />
+        <CustomAction Id="StartFurtherWorkers" Directory="System64Folder" Execute="deferred" Impersonate="no" Return="ignore"
+                      ExeCommand="$(PowerShell) &quot;$(StartWorkers)&quot;" />
+
+        <InstallExecuteSequence>
+            <Custom Action="RestartFurtherWorkers" Before="StopFurtherWorkers" />
+            <Custom Action="StopFurtherWorkers" Before="StopServices" />
+            <Custom Action="RemoveFurtherWorkers" Before="DeleteServices" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+            <Custom Action="StartFurtherWorkers" After="StartServices" Condition="NOT REMOVE=&quot;ALL&quot;" />
+        </InstallExecuteSequence>
+
     </Package>
 </Wix>

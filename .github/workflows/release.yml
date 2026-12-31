@@ -953,7 +953,12 @@ jobs:
           # After the manager, which writes what the worker waits for. Restarted rather than only
           # started, so an upgrade picks up a changed drop-in or binary. Only where the worker is
           # installed: this package does not bring it.
-          if [ -f /etc/systemd/system/euclid-wrk.service ]; then
+          #
+          # Not where the host runs workers of its own instead, one euclid-wrk@<name>.service each:
+          # there the plain service is off on purpose, and is only restarted if it is running.
+          if ls /etc/systemd/system/*.wants/euclid-wrk@*.service >/dev/null 2>&1; then
+            systemctl try-restart euclid-wrk.service || true
+          elif [ -f /etc/systemd/system/euclid-wrk.service ]; then
             systemctl enable euclid-wrk.service || true
             systemctl restart euclid-wrk.service || true
           fi
@@ -1026,9 +1031,10 @@ jobs:
           # where xz is worth another 25% over gzip -9. dpkg has read xz since 2009, so this
           # costs no compatibility on anything with systemd - which the package already requires.
           #
-          # --no-deb-auto-config-files: see the worker DEB below. Otherwise euclid.service and the
-          # local node's drop-in are conffiles, and a remove followed by a reinstall comes back
-          # without them.
+          # --no-deb-auto-config-files covers init scripts and /etc/default only: euclid.service and
+          # the local node's drop-in are conffiles all the same - see the worker DEB below. postrm
+          # deletes both on "remove", so a reinstall after one comes back without them unless it is
+          # run with -o Dpkg::Options::=--force-confmiss.
           fpm -s dir -t deb --name "${{ env.APP_NAME }}" \
           --no-deb-auto-config-files \
           --deb-compression xz \
@@ -1179,7 +1185,12 @@ jobs:
           systemctl restart euclid.service || true
 
           # Only where euclid-wrk is installed on top - see the DEB postinstall above.
-          if [ -f /etc/systemd/system/euclid-wrk.service ]; then
+          #
+          # Not where the host runs workers of its own instead, one euclid-wrk@<name>.service each:
+          # there the plain service is off on purpose, and is only restarted if it is running.
+          if ls /etc/systemd/system/*.wants/euclid-wrk@*.service >/dev/null 2>&1; then
+            systemctl try-restart euclid-wrk.service || true
+          elif [ -f /etc/systemd/system/euclid-wrk.service ]; then
             systemctl enable euclid-wrk.service || true
             systemctl restart euclid-wrk.service || true
           fi
@@ -1461,6 +1472,7 @@ jobs:
           mkdir -p ${{ env.PACKAGE_DIR_WORKER }}/usr/local/euclid-wrk/etc
           mkdir -p ${{ env.PACKAGE_DIR_WORKER }}/usr/local/share/man/man8
           mkdir -p ${{ env.PACKAGE_DIR_WORKER }}/etc/systemd/system
+          mkdir -p ${{ env.PACKAGE_DIR_WORKER }}/usr/lib/systemd/system
 
           cp ${{ env.BUILD_DIR }}/bin/euclid-wrk ${{ env.PACKAGE_DIR_WORKER }}/usr/local/euclid-wrk/bin/
           # See the server package above: the symbol table is dead weight in a shipped binary.
@@ -1483,6 +1495,9 @@ jobs:
           # stops somebody pointing the unit at the one next to it.
           cp dist/linux/etc/euclid-wrk.json ${{ env.PACKAGE_DIR_WORKER }}/usr/local/euclid-wrk/etc/
           cp dist/linux/systemd/system/euclid-wrk.service ${{ env.PACKAGE_DIR_WORKER }}/etc/systemd/system/
+          # The template for several workers on one host. In /usr/lib rather than /etc, so it neither
+          # replaces a template an administrator wrote in /etc nor becomes a conffile.
+          cp dist/linux/systemd/system/euclid-wrk@.service ${{ env.PACKAGE_DIR_WORKER }}/usr/lib/systemd/system/
 
           # Maintainer scripts live OUTSIDE PACKAGE_DIR_WORKER - see the matching comment in the
           # server DEB step for why.
@@ -1510,6 +1525,15 @@ jobs:
           WAS_ACTIVE=no
           if systemctl is-active --quiet euclid-wrk.service; then WAS_ACTIVE=yes; fi
 
+          # The workers this host runs beside or instead of that one, a euclid-wrk@<name>.service
+          # each. RUNNING is what has to be restarted on the new version; either list being non-empty
+          # means the plain service is off on purpose, and is not to be turned back on here.
+          RUNNING="\$(systemctl list-units --all --plain --no-legend 'euclid-wrk@*.service' 2>/dev/null \
+                      | awk '\$3 == "active" || \$3 == "activating" { print \$1 }')"
+          ENABLED="\$(find /etc/systemd/system -path '*.wants/euclid-wrk@*.service' 2>/dev/null)"
+          INSTANCES=no
+          if [ -n "\$RUNNING\$ENABLED" ]; then INSTANCES=yes; fi
+
           # An upgrade from a release that installed into /usr/local/euclid and kept its state in
           # /var/lib/euclid-wrk. Done once: the old configuration is renamed afterwards, so the next
           # upgrade finds nothing to move.
@@ -1533,7 +1557,7 @@ jobs:
           # credentials are carried over: everything else under the old home is artifacts and logs,
           # re-fetched or superseded, and left where it is for whoever wants the old logs.
           if [ "\$(getent passwd euclid-wrk | cut -d: -f6)" != "/usr/local/euclid-wrk" ]; then
-            systemctl stop euclid-wrk.service || true
+            systemctl stop euclid-wrk.service 'euclid-wrk@*.service' || true
             usermod --home /usr/local/euclid-wrk euclid-wrk
             if [ -d /var/lib/euclid-wrk/.euclid ] && [ ! -e /usr/local/euclid-wrk/.euclid ]; then
               cp -a /var/lib/euclid-wrk/.euclid /usr/local/euclid-wrk/.euclid
@@ -1549,14 +1573,38 @@ jobs:
           mkdir -p /usr/local/euclid-wrk/logs /usr/local/euclid-wrk/data/tmp /usr/local/euclid-wrk/.euclid
           chown root:euclid-wrk /usr/local/euclid-wrk/etc
           chmod 0750 /usr/local/euclid-wrk/etc
-          chown euclid-wrk:euclid-wrk /usr/local/euclid-wrk/etc/euclid-wrk.json
-          chmod 0640 /usr/local/euclid-wrk/etc/euclid-wrk.json
+          # Every worker's configuration, and none is required: a host with a euclid-wrk-<name>.json
+          # per worker may have removed the plain one, and dpkg does not put a removed conffile back.
+          for CONFIG in /usr/local/euclid-wrk/etc/euclid-wrk.json /usr/local/euclid-wrk/etc/euclid-wrk-*.json; do
+            if [ -f "\$CONFIG" ]; then
+              chown euclid-wrk:euclid-wrk "\$CONFIG"
+              chmod 0640 "\$CONFIG"
+            fi
+          done
           chown -R euclid-wrk:euclid-wrk /usr/local/euclid-wrk/logs /usr/local/euclid-wrk/data /usr/local/euclid-wrk/.euclid
           chmod 0750 /usr/local/euclid-wrk/logs /usr/local/euclid-wrk/data /usr/local/euclid-wrk/data/tmp
           chmod 0700 /usr/local/euclid-wrk/.euclid
 
           systemctl daemon-reload
-          systemctl enable euclid-wrk.service
+
+          if [ "\$INSTANCES" = yes ]; then
+            echo "euclid-wrk: this host runs euclid-wrk@ workers; euclid-wrk.service is left as it is"
+          elif [ -f /etc/systemd/system/euclid-wrk.service ]; then
+            systemctl enable euclid-wrk.service
+          else
+            # A conffile, so dpkg keeps it deleted once it has been - which removing a release up to
+            # 2.9.0 did. Said rather than failed on: the package is installed and works otherwise.
+            echo "warning: /etc/systemd/system/euclid-wrk.service is missing; to restore it run:"
+            echo "  apt install --reinstall -o Dpkg::Options::=--force-confmiss euclid-wrk"
+          fi
+
+          # On the new version, for the reason given for the plain service at the end. One that is
+          # stopped stays stopped.
+          for UNIT in \$RUNNING; do
+            echo "restarting \$UNIT on the new version"
+            systemctl restart "\$UNIT" || echo "warning: could not restart \$UNIT; run: systemctl restart \$UNIT"
+          done
+          if [ "\$INSTANCES" = yes ] && [ "\$WAS_ACTIVE" = no ]; then exit 0; fi
 
           # Installed on top of the server package: this host becomes the local node
           # (docs/worker-nodes.md §13.3). The server package's drop-in already points the unit at
@@ -1610,11 +1658,19 @@ jobs:
           # Only on a real removal - see the server package's postremove for why an upgrade must
           # not reach this: dpkg runs the old package's postrm after the new one's unit file is
           # already unpacked.
+          #
+          # The enablement links are removed by name: by now the template is gone, and "disable" has
+          # nothing left to read what to undo from.
+          #
+          # euclid-wrk.service itself is not deleted here. It is a conffile: dpkg keeps it on
+          # "remove" and deletes it on "purge". Deleted by this script, dpkg takes it for the
+          # administrator's doing and never installs it again, and the next install had no unit.
           if [ "\$1" = "remove" ] || [ "\$1" = "purge" ]; then
-            systemctl stop euclid-wrk.service || true
+            systemctl stop euclid-wrk.service 'euclid-wrk@*.service' || true
             systemctl disable euclid-wrk.service || true
-            rm -f /etc/systemd/system/euclid-wrk.service
+            rm -f /etc/systemd/system/*.wants/euclid-wrk.service /etc/systemd/system/*.wants/euclid-wrk@*.service
             rm -f /usr/local/bin/euclid-wrk
+            systemctl daemon-reload || true
           fi
           EOF
 
@@ -1623,10 +1679,12 @@ jobs:
           # \$1 is the number of instances left installed after this action: >=1 during an upgrade,
           # 0 only on a genuine removal. Same guard as the DEB above.
           if [ "\$1" -eq 0 ]; then
-            systemctl stop euclid-wrk.service || true
+            systemctl stop euclid-wrk.service 'euclid-wrk@*.service' || true
             systemctl disable euclid-wrk.service || true
+            rm -f /etc/systemd/system/*.wants/euclid-wrk.service /etc/systemd/system/*.wants/euclid-wrk@*.service
             rm -f /etc/systemd/system/euclid-wrk.service
             rm -f /usr/local/bin/euclid-wrk
+            systemctl daemon-reload || true
           fi
           EOF
 
@@ -1640,6 +1698,14 @@ jobs:
             || { echo "::error::euclid-wrk is missing or not executable in the worker package"; exit 1; }
           test -s ${{ env.PACKAGE_DIR_WORKER }}/etc/systemd/system/euclid-wrk.service \
             || { echo "::error::euclid-wrk.service is missing from the worker package"; exit 1; }
+          template="${{ env.PACKAGE_DIR_WORKER }}/usr/lib/systemd/system/euclid-wrk@.service"
+          test -s "$template" \
+            || { echo "::error::euclid-wrk@.service is missing from the worker package"; exit 1; }
+          # The two units are one unit apart from the description and the configuration file. A
+          # hardening line or a limit added to one and not the other is a difference nobody chose.
+          directives() { sed -e '/^#/d' -e '/^$/d' -e 's/ (%i)$//' -e 's/euclid-wrk-%i\.json/euclid-wrk.json/' "$1"; }
+          diff <(directives ${{ env.PACKAGE_DIR_WORKER }}/etc/systemd/system/euclid-wrk.service) <(directives "$template") \
+            || { echo "::error::euclid-wrk.service and euclid-wrk@.service have drifted apart"; exit 1; }
           test -s ${{ env.PACKAGE_DIR_WORKER }}/usr/local/euclid-wrk/etc/euclid-wrk.json \
             || { echo "::error::euclid-wrk.json is missing from the worker package"; exit 1; }
           test -s ${{ env.PACKAGE_DIR_WORKER }}/usr/local/share/man/man8/euclid-wrk.8.gz \
@@ -1657,7 +1723,7 @@ jobs:
           # Every path the unit, the drop-in and the configuration name is in the worker's own tree:
           # a leftover /usr/local/euclid/bin/euclid-wrk is an ExecStart that cannot exec, and a
           # leftover /var/lib/euclid-wrk is a directory ProtectSystem=strict no longer lets it write.
-          for file in ${{ env.PACKAGE_DIR_WORKER }}/etc/systemd/system/euclid-wrk.service \
+          for file in ${{ env.PACKAGE_DIR_WORKER }}/etc/systemd/system/euclid-wrk.service "$template" \
                       ${{ env.PACKAGE_DIR_WORKER }}/usr/local/euclid-wrk/etc/euclid-wrk.json \
                       ${{ env.PACKAGE_DIR_DEB }}/etc/systemd/system/euclid-wrk.service.d/local-node.conf; do
             if grep -nE '/var/lib/euclid-wrk|/usr/local/euclid/(bin|etc)/euclid-wrk' "$file"; then
@@ -1706,11 +1772,10 @@ jobs:
           # vcpkg's own statically, which is why the server package bundles magic.mgc rather than
           # reading the system one.
           #
-          # --no-deb-auto-config-files: by default fpm marks everything under /etc a conffile, the
-          # unit file included. postrm deletes the unit on "remove", the package stays in the "rc"
-          # state, and dpkg then treats the missing conffile as an admin's deliberate deletion and
-          # never puts it back - so a later reinstall fails in postinst with "Unit euclid-wrk.service
-          # does not exist". Only the configuration is a conffile; the unit is a plain package file.
+          # euclid-wrk.service is a conffile, as fpm makes everything under /etc one whatever
+          # --no-deb-auto-config-files says (that is about init scripts and /etc/default). Left so
+          # on purpose: hosts have edited it since, and as a plain package file an upgrade would
+          # overwrite those edits without a word. What it takes is that postrm leaves the file alone.
           fpm -s dir -t deb --name "${{ env.WORKER_NAME }}" \
           --no-deb-auto-config-files \
           --config-files /usr/local/euclid-wrk/etc/euclid-wrk.json \

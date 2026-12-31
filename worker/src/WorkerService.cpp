@@ -28,9 +28,18 @@ namespace Euclid::Worker::Service {
             return std::string(what) + " failed (error " + std::to_string(error) + ")";
         }
 
+        // "Euclid Worker Node (dev)" for euclid-wrk-dev: display names have to be unique as well,
+        // and services.msc shows nothing else.
+        std::string DisplayNameOf(const std::string &serviceName) {
+            const std::string prefix = std::string(Name) + "-";
+            if (!serviceName.starts_with(prefix)) return DisplayName;
+            return std::string(DisplayName) + " (" + serviceName.substr(prefix.size()) + ")";
+        }
+
     }// namespace
 
-    std::string Install(const std::string &configFilePath, const std::string &credentialsFilePath, std::string &startError) {
+    std::string Install(const std::string &serviceName, const std::string &configFilePath, const std::string &credentialsFilePath,
+                        const std::string &dataDir, std::string &startError) {
 
         char exePath[MAX_PATH];
         const DWORD len = GetModuleFileNameA(nullptr, exePath, MAX_PATH);
@@ -41,8 +50,11 @@ namespace Euclid::Worker::Service {
         // survive the round trip. See SystemUtils::QuoteCommandLineArg for why that is not just a
         // matter of wrapping it in quotes.
         std::string binPath = Core::SystemUtils::QuoteCommandLineArg(exePath);
+        if (serviceName != Name) binPath += " --service-name " + Core::SystemUtils::QuoteCommandLineArg(serviceName);
         if (!configFilePath.empty()) binPath += " --config " + Core::SystemUtils::QuoteCommandLineArg(configFilePath);
         if (!credentialsFilePath.empty()) binPath += " --credentials " + Core::SystemUtils::QuoteCommandLineArg(credentialsFilePath);
+
+        if (!dataDir.empty()) binPath += " --data-dir " + Core::SystemUtils::QuoteCommandLineArg(dataDir);
 
         // Waits for what it does not have yet rather than exiting 1, and reports itself running
         // while it does - which is what makes starting it below safe on a host nobody has logged in
@@ -52,15 +64,16 @@ namespace Euclid::Worker::Service {
         const SC_HANDLE scm = OpenSCManagerA(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE);
         if (!scm) return LastErrorText("Opening the Service Control Manager", GetLastError());
 
+        const std::string displayName = DisplayNameOf(serviceName);
         const SC_HANDLE svc = CreateServiceA(
-                scm, Name, DisplayName,
+                scm, serviceName.c_str(), displayName.c_str(),
                 SERVICE_CHANGE_CONFIG | SERVICE_START, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL,
                 binPath.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
 
         if (!svc) {
             const DWORD error = GetLastError();
             CloseServiceHandle(scm);
-            if (error == ERROR_SERVICE_EXISTS) return std::string("Service '") + Name + "' is already installed";
+            if (error == ERROR_SERVICE_EXISTS) return std::string("Service '") + serviceName + "' is already installed";
             return LastErrorText("CreateService", error);
         }
 
@@ -77,16 +90,16 @@ namespace Euclid::Worker::Service {
         return "";
     }
 
-    std::string Uninstall() {
+    std::string Uninstall(const std::string &serviceName) {
 
         const SC_HANDLE scm = OpenSCManagerA(nullptr, nullptr, SC_MANAGER_CONNECT);
         if (!scm) return LastErrorText("Opening the Service Control Manager", GetLastError());
 
-        const SC_HANDLE svc = OpenServiceA(scm, Name, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE);
+        const SC_HANDLE svc = OpenServiceA(scm, serviceName.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE);
         if (!svc) {
             const DWORD error = GetLastError();
             CloseServiceHandle(scm);
-            if (error == ERROR_SERVICE_DOES_NOT_EXIST) return std::string("Service '") + Name + "' is not installed";
+            if (error == ERROR_SERVICE_DOES_NOT_EXIST) return std::string("Service '") + serviceName + "' is not installed";
             return LastErrorText("OpenService", error);
         }
 

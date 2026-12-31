@@ -545,6 +545,9 @@ Windows — download and run `euclid-wrk-<version>-amd64.msi`, which installs th
 the `euclid-wrk` service. See [the MSI notes](dist/win32/msi/README.md) for the credentials copy that
 step needs.
 
+One host can run several workers, one per namespace for example: `euclid-wrk@<name>.service` on Linux,
+a service `euclid-wrk-<name>` on Windows. See "Several workers on one host" in `euclid-wrk(8)`.
+
 ### Build from source
 
 ```bash

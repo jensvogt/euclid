@@ -424,6 +424,17 @@ target_link_libraries(${WORKER_RECONCILER_BINARY} PRIVATE Boost::unit_test_frame
 
 add_test(NAME ${WORKER_RECONCILER_BINARY} COMMAND ${WORKER_RECONCILER_BINARY})
 
+# What a worker's Windows service may be called. Header-only and platform-independent on purpose.
+set(WORKER_SERVICE_NAME_BINARY euclid-wrk-service-name-tests)
+
+add_executable(${WORKER_SERVICE_NAME_BINARY} WorkerServiceNameTest.cpp)
+set_target_properties(${WORKER_SERVICE_NAME_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${WORKER_SERVICE_NAME_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/worker/include)
+target_link_libraries(${WORKER_SERVICE_NAME_BINARY} PRIVATE Boost::unit_test_framework)
+
+add_test(NAME ${WORKER_SERVICE_NAME_BINARY} COMMAND ${WORKER_SERVICE_NAME_BINARY})
+
 # What both the manager and euclid-wrk start an application with - Core::Launch, which is in core
 # so that a worker, which does not link eucliddb, starts applications by the same rule.
 set(APPLICATION_LAUNCH_BINARY euclid-application-launch-tests)
