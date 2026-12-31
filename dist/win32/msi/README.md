@@ -59,6 +59,23 @@ moves with a relocated install.
 The service it creates is the same one: same name, same start type, same shape of command line, and
 `--install` starts it too.
 
+**Several workers on one host** — one per namespace, say — are a service each. The MSI installs
+`euclid-wrk`; add the others from an elevated prompt, each with a configuration of its own (its
+namespace, `http-port-min`/`max`, `memory-reserve-mb` and `logging.prefix`; see euclid-wrk(8)):
+
+```powershell
+$root = "C:\Program Files\euclid-wrk"
+& "$root\bin\euclid-wrk.exe" --install --service-name euclid-wrk-prod `
+  --config "$root\etc\euclid-wrk-prod.json" --data-dir "$root\data-prod" `
+  --credentials "$root\etc\credentials"
+```
+
+The name has to begin with `euclid-wrk-`, which is how the MSI finds them: an upgrade stops them,
+replaces the binary and starts the ones whose start type is automatic, and an uninstall removes them,
+leaving their configuration and data. `--uninstall --service-name euclid-wrk-prod` removes one. The
+first upgrade from a version up to 2.9.0 may ask for a restart to delete the old binary; stopping the
+extra services before it avoids that.
+
 An upgrade stops the worker, replaces the binary and starts it again, as the server package does the
 manager. The master re-places nothing in that gap unless it outlasts a lease period.
 

@@ -131,6 +131,9 @@ namespace {
         bool install{};
         bool uninstall{};
 
+        // Which of this host's worker services this is, or is to be installed or removed.
+        std::string serviceName = Euclid::Worker::Service::Name;
+
         // Skips the Windows Service dispatch (StartServiceCtrlDispatcher) and runs the same loop as
         // an ordinary console process instead - for interactive and development use. Without this,
         // running the exe directly rather than through the SCM just fails
@@ -551,7 +554,7 @@ static void WINAPI serviceMain(DWORD, LPSTR *) {
     g_serviceStatus.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
     g_serviceStatus.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
 
-    g_serviceStatusHandle = RegisterServiceCtrlHandlerExA(Euclid::Worker::Service::Name, serviceCtrlHandlerEx, nullptr);
+    g_serviceStatusHandle = RegisterServiceCtrlHandlerExA(g_serviceCliOpts->serviceName.c_str(), serviceCtrlHandlerEx, nullptr);
     if (!g_serviceStatusHandle) return;// nothing to report to - the SCM already logged the failure
 
     updateServiceStatus(SERVICE_START_PENDING, NO_ERROR, 30000);
@@ -594,8 +597,9 @@ int main(const int argc, char **argv) {
 
 #if defined(_WIN32)
     options.add_options()
-            ("install", "register this executable as the Windows service 'euclid-wrk' and exit")
-            ("uninstall", "stop and remove the Windows service 'euclid-wrk' and exit")
+            ("install", "register this executable as a Windows service and exit")
+            ("uninstall", "stop and remove the Windows service and exit")
+            ("service-name", po::value<std::string>()->default_value(Euclid::Worker::Service::Name), "the Windows service to install, remove or run as; 'euclid-wrk-<name>' for a further worker on this host")
             ("foreground", "run as an ordinary console process instead of under the Service Control Manager");
 #endif
 
@@ -647,19 +651,32 @@ int main(const int argc, char **argv) {
         return 2;
     }
 
+    cliOptions.serviceName = vm["service-name"].as<std::string>();
+    if (const std::string reason = Euclid::Worker::Service::InvalidNameReason(cliOptions.serviceName); !reason.empty()) {
+        std::cerr << "error: " << reason << std::endl;
+        return 2;
+    }
+
     if (cliOptions.install) {
+        // Without a configuration of its own a further worker would be the same node as the first
+        // one, renewing the same lease and running the same applications a second time.
+        if (cliOptions.configFile.empty() && cliOptions.serviceName != Euclid::Worker::Service::Name) {
+            std::cerr << "error: --install --service-name " << cliOptions.serviceName << " needs a --config of its own" << std::endl;
+            return 2;
+        }
         std::string startError;
-        if (const std::string error = Euclid::Worker::Service::Install(cliOptions.configFile, cliOptions.credentialsFile, startError);
+        if (const std::string error = Euclid::Worker::Service::Install(cliOptions.serviceName, cliOptions.configFile, cliOptions.credentialsFile,
+                                                                       cliOptions.worker.dataDir, startError);
             !error.empty()) {
-            std::cerr << "Failed to install the euclid-wrk service: " << error << "\n";
+            std::cerr << "Failed to install the " << cliOptions.serviceName << " service: " << error << "\n";
             return 1;
         }
         if (!startError.empty()) {
-            std::cout << "Service 'euclid-wrk' installed (start type: automatic), but it did not start: " << startError << "\n"
-                         "Start it with 'sc start euclid-wrk' or from services.msc.\n";
+            std::cout << "Service '" << cliOptions.serviceName << "' installed (start type: automatic), but it did not start: " << startError << "\n"
+                      << "Start it with 'sc start " << cliOptions.serviceName << "' or from services.msc.\n";
             return 0;
         }
-        std::cout << "Service 'euclid-wrk' installed and started (start type: automatic).\n"
+        std::cout << "Service '" << cliOptions.serviceName << "' installed and started (start type: automatic).\n"
                      "Until it has credentials it waits for them: log in as this node's principal\n"
                      "with 'euclid-cli eam login'";
         if (!cliOptions.credentialsFile.empty()) std::cout << " and copy the file to\n  " << cliOptions.credentialsFile;
@@ -668,11 +685,11 @@ int main(const int argc, char **argv) {
     }
 
     if (cliOptions.uninstall) {
-        if (const std::string error = Euclid::Worker::Service::Uninstall(); !error.empty()) {
-            std::cerr << "Failed to remove the euclid-wrk service: " << error << "\n";
+        if (const std::string error = Euclid::Worker::Service::Uninstall(cliOptions.serviceName); !error.empty()) {
+            std::cerr << "Failed to remove the " << cliOptions.serviceName << " service: " << error << "\n";
             return 1;
         }
-        std::cout << "Service 'euclid-wrk' stopped and removed.\n";
+        std::cout << "Service '" << cliOptions.serviceName << "' stopped and removed.\n";
         return 0;
     }
 
@@ -684,7 +701,7 @@ int main(const int argc, char **argv) {
         g_serviceCliOpts = &cliOptions;
 
         SERVICE_TABLE_ENTRYA table[] = {
-                {const_cast<char *>(Euclid::Worker::Service::Name), serviceMain},
+                {cliOptions.serviceName.data(), serviceMain},
                 {nullptr, nullptr}
         };
         if (!StartServiceCtrlDispatcherA(table)) {

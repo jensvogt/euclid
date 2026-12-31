@@ -253,6 +253,15 @@ start it, and exit. Until its credentials are in place it waits for them.
 .B \-\-uninstall
 Stop and remove the service and exit.
 .TP
+.BI \-\-service\-name " NAME"
+Which service to install, remove or run as; default
+.IR euclid-wrk .
+A further worker on the same host is
+.IR euclid-wrk- name ,
+and installing it needs a
+.B \-\-config
+of its own.
+.TP
 .B \-\-foreground
 Run as an ordinary console process instead of under the Service Control
 Manager.
@@ -483,6 +492,38 @@ Give each a
 .I euclid.worker.memory-reserve-mb
 that leaves the others their share as well: every worker offers the
 whole host less its reserve.
+.PP
+On Linux the package has a template unit for them.
+.BI euclid-wrk@ name .service
+reads
+.IR /usr/local/euclid-wrk/etc/euclid-wrk- name .json :
+.PP
+.RS
+.nf
+systemctl disable --now euclid-wrk
+systemctl enable --now euclid-wrk@dev euclid-wrk@prod
+.fi
+.RE
+.PP
+A package upgrade restarts the ones that are running and leaves
+.I euclid-wrk.service
+off; removing the package stops and disables them all.
+.PP
+On Windows each is a service of its own,
+.IR euclid-wrk- name ,
+beside the one the MSI installs:
+.PP
+.RS
+.nf
+euclid-wrk.exe --install --service-name euclid-wrk-prod \e
+    --config "C:\eProgram Files\eeuclid-wrk\eetc\eeuclid-wrk-prod.json" \e
+    --data-dir "C:\eProgram Files\eeuclid-wrk\edata-prod" \e
+    --credentials "C:\eProgram Files\eeuclid-wrk\eetc\ecredentials"
+.fi
+.RE
+.PP
+The MSI finds them by that prefix: it stops them for an upgrade, starts the
+automatic ones again, and removes them with the product.
 .SH AUTHENTICATION
 A worker is an ordinary client with a principal of its own. An
 administrator creates it once, with the built-in
@@ -614,6 +655,11 @@ and launchd's capture of the worker's console output is in
 .I /etc/systemd/system/euclid-wrk.service
 The systemd unit. Installed enabled but not started, since a worker can
 do nothing until it has an endpoint and a login.
+.TP
+.I /usr/lib/systemd/system/euclid-wrk@.service
+The template for several workers on one host. A unit of the same name in
+.I /etc/systemd/system
+is used instead of it.
 .TP
 .I /Library/LaunchDaemons/de.jensvogt.euclid-wrk.plist
 The launchd job on macOS, running as

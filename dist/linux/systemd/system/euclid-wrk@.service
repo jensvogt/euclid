@@ -1,0 +1,36 @@
+# One worker of several on this host: euclid-wrk@<name>.service reads
+# /usr/local/euclid-wrk/etc/euclid-wrk-<name>.json. For a host that runs a worker per namespace or per
+# account - each needs a namespace, a data directory, a log prefix, a port range and a memory reserve
+# of its own; see "Several workers on one host" in euclid-wrk(8).
+#
+#   systemctl disable --now euclid-wrk
+#   systemctl enable --now euclid-wrk@dev euclid-wrk@prod
+#
+# Everything below is euclid-wrk.service's, which says why it is what it is; the release workflow
+# refuses to package the two if they differ in more than the description and the configuration file.
+# Installed in /usr/lib/systemd/system, so a unit of the same name an administrator wrote in
+# /etc/systemd/system is used instead of this one. Change a setting with "systemctl edit".
+[Unit]
+Description=Euclid Worker Node (%i)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1
+User=euclid-wrk
+Group=euclid-wrk
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/usr/local/euclid-wrk/data /usr/local/euclid-wrk/logs
+Environment=TMPDIR=/usr/local/euclid-wrk/data/tmp
+Delegate=memory cpu pids
+ExecStart=/usr/local/euclid-wrk/bin/euclid-wrk --config /usr/local/euclid-wrk/etc/euclid-wrk-%i.json
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
