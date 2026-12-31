@@ -55,12 +55,27 @@ namespace Euclid::EDS {
             const auto manager = "manager." + domain;
             addAddress(zone, manager, options.managerAddress, options.serviceTtl);
 
+            // A name two nodes share answers with both addresses, which is right for a name and
+            // wrong for the target of one instance's SRV record: the port is open on one of them.
+            std::map<std::string, int> nodesCalled;
+            for (const auto &node: services.nodes) ++nodesCalled[ToLabel(node.name)];
+
             std::map<std::string, std::string> nodeHosts;
             for (const auto &node: services.nodes) {
                 const auto label = ToLabel(node.name);
                 if (label.empty()) continue;
-                const auto host = label + ".node." + domain;
-                nodeHosts[node.name] = host;
+                const auto shared = label + ".node." + domain;
+                addAddress(zone, shared, node.address, options.serviceTtl);
+
+                const auto account = ToLabel(node.accountId);
+                if (nodesCalled[label] < 2 || account.empty()) {
+                    nodeHosts[node.Key()] = shared;
+                    continue;
+                }
+                const auto nameSpace = node.nameSpace.empty() ? std::string("all") : ToLabel(node.nameSpace);
+                if (nameSpace.empty()) continue;
+                const auto host = label + "." + nameSpace + "." + account + ".node." + domain;
+                nodeHosts[node.Key()] = host;
                 addAddress(zone, host, node.address, options.serviceTtl);
             }
 
@@ -217,8 +232,9 @@ namespace Euclid::EDS {
                 for (const auto &account: accounts) {
                     for (const auto &node: eap->listNodes(account)) {
                         if (!node.isLive(_options.nodeLease, now)) continue;
-                        nodeAddress[node.name] = node.address;
-                        services.nodes.push_back({.name = node.name, .address = node.address});
+                        nodeAddress[node.key()] = node.address;
+                        services.nodes.push_back({.name = node.name, .address = node.address, .key = node.key(),
+                                                  .accountId = node.accountId, .nameSpace = node.nameSpace});
                     }
                 }
 

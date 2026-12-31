@@ -94,6 +94,11 @@ namespace Euclid::Database::Entity {
          * is a decision the master made and `host` is a fact a worker reported, and between the
          * two is the window where a slot has been given to a node that has not started it yet -
          * or has stopped it and not yet said so.
+         *
+         * @par
+         * The node's whole identity - Entity::EAP::NodeId::key(): region, account, namespace and
+         * name - because a name on its own may be several workers. A bare name is a slot from
+         * before that, until its worker's next renewal.
          */
         std::string assignedTo;
 

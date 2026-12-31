@@ -4,6 +4,7 @@
 #
 #   EUCLID_ENDPOINT           the gateway, e.g. https://euclid:5566        (--endpoint)
 #   EUCLID_NODE               this node's name; defaults to the container's host name  (--node)
+#   EUCLID_NAMESPACE          the namespace this node serves; unset, every one of the account  (--namespace)
 #   EUCLID_LABELS             placement labels, comma separated: gpu,zone=a  (--label, repeated)
 #   EUCLID_ADDRESS            the address the gateway reaches this node at  (--address)
 #   EUCLID_CA_CERT            a CA certificate to trust, e.g. the manager's euclid_cert.crt  (--ca-cert)
@@ -50,6 +51,7 @@ fi
 set -- "$@" --config /usr/local/euclid-wrk/etc/euclid-wrk.json --wait-for-config
 [ -n "${EUCLID_ENDPOINT:-}" ] && set -- "$@" --endpoint "$EUCLID_ENDPOINT"
 [ -n "${EUCLID_NODE:-}" ] && set -- "$@" --node "$EUCLID_NODE"
+[ -n "${EUCLID_NAMESPACE:-}" ] && set -- "$@" --namespace "$EUCLID_NAMESPACE"
 [ -n "${EUCLID_ADDRESS:-}" ] && set -- "$@" --address "$EUCLID_ADDRESS"
 [ -n "${EUCLID_CA_CERT:-}" ] && set -- "$@" --ca-cert "$EUCLID_CA_CERT"
 if [ -n "${EUCLID_LABELS:-}" ]; then

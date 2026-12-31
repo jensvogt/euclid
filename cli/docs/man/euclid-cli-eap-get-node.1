@@ -13,6 +13,11 @@ shows for each node.
 .TP
 .BR \-n ", " \-\-node " " \fINAME\fR
 Name of the node. Required.
+When several nodes of the account share the name, the one in the
+namespace the session works in is meant; otherwise the request is refused
+with their ids, and an \fIid\fR from
+.BR euclid-cli-eap-list-nodes (1)
+names one.
 .SH EXIT STATUS
 .TP
 .B 0

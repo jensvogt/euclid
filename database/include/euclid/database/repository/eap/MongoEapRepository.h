@@ -182,18 +182,20 @@ namespace Euclid::Database {
         Entity::EAP::Node upsertNode(Entity::EAP::Node &node) override;
 
         [[nodiscard]]
-        std::optional<Entity::EAP::Node> findNodeByName(const std::string &accountId, const std::string &name) const override;
+        std::optional<Entity::EAP::Node> findNode(const Entity::EAP::NodeId &id) const override;
+
+        bool adoptNode(const Entity::EAP::NodeId &id, const std::string &principal) override;
 
         [[nodiscard]]
         std::vector<Entity::EAP::Node> listNodes(const std::string &accountId) const override;
 
-        bool touchNode(const std::string &accountId, const std::string &name,
+        bool touchNode(const Entity::EAP::NodeId &id,
                        std::chrono::system_clock::time_point seenAt, double loadAverage,
                        std::optional<long> memoryTotalMb, std::optional<long> memoryUsedMb) override;
 
-        bool setNodeDrained(const std::string &accountId, const std::string &name, bool drained) override;
+        bool setNodeDrained(const Entity::EAP::NodeId &id, bool drained) override;
 
-        bool deleteNode(const std::string &accountId, const std::string &name) override;
+        bool deleteNode(const Entity::EAP::NodeId &id) override;
 
         // ── Job history ─────────────────────────────────────────────────────────────────────────
 
@@ -220,7 +222,7 @@ namespace Euclid::Database {
         bool deleteEndedJobRun(const std::string &accountId, const std::string &nameSpace,
                                const std::string &applicationId, const std::string &runId) override;
 
-        long abandonJobRunsOnNode(const std::string &accountId, const std::string &node,
+        long abandonJobRunsOnNode(const Entity::EAP::NodeId &id,
                                   std::chrono::system_clock::time_point endedAt, const std::string &exit) override;
 
     private:
@@ -238,7 +240,7 @@ namespace Euclid::Database {
          * @brief The filter that picks exactly one node.
          */
         [[nodiscard]]
-        static bsoncxx::document::value nodeFilter(const std::string &accountId, const std::string &name);
+        static bsoncxx::document::value nodeFilter(const Entity::EAP::NodeId &id);
 
         /**
          * @brief Collection name for worker nodes.

@@ -1431,23 +1431,37 @@ namespace Euclid::EAP {
     // of what the others commit; empty for one not created yet. Nodes count unless drained: one
     // that is down for a moment is still capacity the installation has, and refusing every deploy
     // while a worker restarts would be worse than the check.
-    static std::string admissionRefusal(const std::string &accountId, const std::string &runtimeName,
+    //
+    // Only the nodes that serve this application, and only what must fit on those: an application
+    // another namespace's worker can take as well is not held against this one, or a busy prod
+    // would refuse a deploy to dev that dev's own worker has all the room for.
+    static std::string admissionRefusal(const Application &application, const std::string &runtimeName,
                                         const long memoryLimitMb, const long minInstances) {
 
         if (memoryLimitMb <= 0) return {};
 
         const auto repo = Database::RepositoryFactory::instance().eapRepository();
 
-        long committedByOthers = 0;
-        for (const auto &other: repo->listAllApplications("")) {
-            if (other.accountId != accountId || other.desiredState != ApplicationState::RUNNING || other.memoryLimitMb <= 0) continue;
-            if (!runtimeName.empty() && Database::Entity::EAP::RuntimeName(other) == runtimeName) continue;
-            committedByOthers += std::max(1L, other.minInstances) * other.memoryLimitMb;
+        std::vector<Database::Entity::EAP::Node> available;
+        for (const auto &node: repo->listNodes(application.accountId)) {
+            if (!node.drained) available.push_back(node);
         }
 
+        std::set<std::string> serving;
         std::vector<long> nodeMemory;
-        for (const auto &node: repo->listNodes(accountId)) {
-            if (!node.drained) nodeMemory.push_back(node.memoryMb);
+        for (const auto &node: Database::Entity::EAP::NodesServing(available, application)) {
+            serving.insert(node.key());
+            nodeMemory.push_back(node.memoryMb);
+        }
+
+        long committedByOthers = 0;
+        for (const auto &other: repo->listAllApplications("")) {
+            if (other.accountId != application.accountId || other.desiredState != ApplicationState::RUNNING || other.memoryLimitMb <= 0) continue;
+            if (!runtimeName.empty() && Database::Entity::EAP::RuntimeName(other) == runtimeName) continue;
+
+            const auto nodesOfOther = Database::Entity::EAP::NodesServing(available, other);
+            if (nodesOfOther.empty() || !std::ranges::all_of(nodesOfOther, [&serving](const auto &node) { return serving.contains(node.key()); })) continue;
+            committedByOthers += std::max(1L, other.minInstances) * other.memoryLimitMb;
         }
 
         return Database::Entity::EAP::AdmissionRefusal(memoryLimitMb, minInstances, committedByOthers, nodeMemory,
@@ -1633,7 +1647,7 @@ namespace Euclid::EAP {
         }
         // Checked though the application is created stopped: it is created to be run, and finding
         // out at start-application that it never could be is finding out late.
-        if (const auto refusal = admissionRefusal(auth.user->accountId, {}, application.memoryLimitMb, application.minInstances); !refusal.empty()) {
+        if (const auto refusal = admissionRefusal(application, {}, application.memoryLimitMb, application.minInstances); !refusal.empty()) {
             return EapServer::ErrorResponse(req, status::conflict, refusal);
         }
         application.desiredState = ApplicationState::STOPPED;
@@ -1928,7 +1942,7 @@ namespace Euclid::EAP {
         // to grow, and whether each instance beyond the floor fits is placement's question, asked
         // when it is wanted.
         if (effectiveMin > application->minInstances && application->desiredState == ApplicationState::RUNNING) {
-            if (const auto refusal = admissionRefusal(application->accountId, Database::Entity::EAP::RuntimeName(*application),
+            if (const auto refusal = admissionRefusal(*application, Database::Entity::EAP::RuntimeName(*application),
                                                       application->memoryLimitMb, effectiveMin);
                 !refusal.empty()) {
                 return EapServer::ErrorResponse(req, status::conflict, refusal);
@@ -1995,7 +2009,7 @@ namespace Euclid::EAP {
         }
 
         if (memoryLimitMb >= 0) {
-            if (const auto refusal = admissionRefusal(application->accountId, Database::Entity::EAP::RuntimeName(*application),
+            if (const auto refusal = admissionRefusal(*application, Database::Entity::EAP::RuntimeName(*application),
                                                       memoryLimitMb, application->minInstances);
                 !refusal.empty()) {
                 return EapServer::ErrorResponse(req, status::conflict, refusal);
@@ -2306,7 +2320,7 @@ namespace Euclid::EAP {
             application->cpuLimit = cpuLimit;
         }
         if (obj.contains("memoryLimitMb") || obj.contains("minInstances")) {
-            if (const auto refusal = admissionRefusal(application->accountId, Database::Entity::EAP::RuntimeName(*application),
+            if (const auto refusal = admissionRefusal(*application, Database::Entity::EAP::RuntimeName(*application),
                                                       application->memoryLimitMb, application->minInstances);
                 !refusal.empty()) {
                 return EapServer::ErrorResponse(req, status::conflict, refusal);
@@ -2864,7 +2878,7 @@ namespace Euclid::EAP {
 
         // Starting it is what turns its floor into a commitment.
         if (desired == ApplicationState::RUNNING && application->desiredState != ApplicationState::RUNNING) {
-            if (const auto refusal = admissionRefusal(application->accountId, Database::Entity::EAP::RuntimeName(*application),
+            if (const auto refusal = admissionRefusal(*application, Database::Entity::EAP::RuntimeName(*application),
                                                       application->memoryLimitMb, application->minInstances);
                 !refusal.empty()) {
                 return EapServer::ErrorResponse(req, status::conflict, "Refusing to start '" + applicationId + "': " + refusal);
@@ -3042,6 +3056,83 @@ namespace Euclid::EAP {
             std::optional<response<string_body> > refusal;
         };
 
+        // The node this session speaks as when it gives that name - see NodeId::OfSession().
+        Database::Entity::EAP::NodeId sessionNode(const request<string_body> &req, const AuthResult &auth, const std::string &name) {
+            return Database::Entity::EAP::NodeId::OfSession(std::string(req["x-euclid-region"]), auth.user->accountId,
+                                                            std::string(req["x-euclid-namespace"]), name);
+        }
+
+        // A worker's own node: the one registered under its whole identity or, the first time a
+        // worker calls after an upgrade, the registration from before nodes had one - which is
+        // given its scope here together with the slots it holds. Without that a worker that ran
+        // through the upgrade would find itself unregistered and holding nothing, and stop
+        // everything it is running.
+        std::optional<Database::Entity::EAP::Node> ownNode(const Database::Entity::EAP::NodeId &id, const std::string &principal) {
+
+            const auto repository = Database::RepositoryFactory::instance().eapRepository();
+            if (auto node = repository->findNode(id); node.has_value()) return node;
+            if (!repository->adoptNode(id, principal)) return std::nullopt;
+
+            auto node = repository->findNode(id);
+            if (!node.has_value()) return std::nullopt;
+
+            // The leases as they stand. A slot of an application this node does not serve any more
+            // is left as it is: nobody renews it, so the manager places it elsewhere once its lease
+            // has run out, which is also when this worker has stopped it for certain.
+            const auto modules = Database::RepositoryFactory::instance().emmRepository();
+            long slots = 0;
+            for (const auto &module: modules->findAll()) {
+                std::optional<Application> application;
+                for (const auto &instance: module.instances) {
+                    if (instance.assignedTo != id.name) continue;
+                    if (!application.has_value()) application = repository->findApplicationByRuntimeName(module.name);
+                    if (!application.has_value() || !Database::Entity::EAP::ServesApplication(*node, *application)) continue;
+                    if (modules->assignInstance(module.name, instance.instanceId, id.key(), instance.leaseExpiresAt)) ++slots;
+                }
+            }
+            log_info << "EAP gave a registration its scope, node: " << id.key() << ", slots: " << slots;
+            return node;
+        }
+
+        // The node an operator means. By name, or by the whole identity list-nodes answers as "id"
+        // when the name is not enough.
+        //
+        // A node of another namespace than the session's is only found by somebody who may do this
+        // there too, so draining "worker-1" while working in dev cannot take prod's out of service.
+        // Asked of the same gate the request came through, with the node's namespace in place of
+        // the session's. The session's own node wins over another of the same name.
+        NodeClaim operatorNode(const request<string_body> &req, const AuthResult &auth, const std::string &nameOrId) {
+
+            if (nameOrId.empty()) {
+                return {.node = std::nullopt, .refusal = EapServer::ErrorResponse(req, status::bad_request, "node is required")};
+            }
+
+            const auto own = sessionNode(req, auth, nameOrId);
+            std::vector<Database::Entity::EAP::Node> found;
+            for (const auto &node: Database::RepositoryFactory::instance().eapRepository()->listNodes(auth.user->accountId)) {
+                if (node.name != nameOrId && node.key() != nameOrId) continue;
+                if (node.id() == own) return {.node = node, .refusal = std::nullopt};
+                if (node.nameSpace != own.nameSpace) {
+                    auto there = req;
+                    there.set("x-euclid-namespace", node.nameSpace);
+                    if (EapServer::Authorize(there).has_value()) continue;
+                }
+                found.push_back(node);
+            }
+
+            if (found.empty()) {
+                return {.node = std::nullopt, .refusal = EapServer::ErrorResponse(req, status::not_found, "Node is not registered, node: " + nameOrId)};
+            }
+            if (found.size() > 1) {
+                std::string ids;
+                for (const auto &node: found) ids += (ids.empty() ? "" : ", ") + node.key();
+                return {.node = std::nullopt,
+                        .refusal = EapServer::ErrorResponse(req, status::conflict,
+                                                            "Several nodes are called '" + nameOrId + "'; name one by its id: " + ids)};
+            }
+            return {.node = found.front(), .refusal = std::nullopt};
+        }
+
         NodeClaim claimNode(const request<string_body> &req, const AuthResult &auth, const boost::json::object &obj) {
 
             const auto name = stringField(obj, "node");
@@ -3050,8 +3141,7 @@ namespace Euclid::EAP {
                         .refusal = EapServer::ErrorResponse(req, status::bad_request, "node is required")};
             }
 
-            const auto repository = Database::RepositoryFactory::instance().eapRepository();
-            const auto node = repository->findNodeByName(auth.user->accountId, name);
+            const auto node = ownNode(sessionNode(req, auth, name), auth.user->userId);
             if (!node.has_value()) {
                 // A worker whose registration is gone has to register again rather than carry on
                 // renewing into nothing, so this is worth distinguishing from a refusal.
@@ -3079,7 +3169,7 @@ namespace Euclid::EAP {
         //
         // Deliberately not on list-nodes, which this would make a walk of every pool per row: a
         // listing is read to find a node, not to read what is on it.
-        boost::json::array nodeApplications(const std::string &accountId, const std::string &nodeName) {
+        boost::json::array nodeApplications(const Database::Entity::EAP::Node &node) {
 
             const auto repository = Database::RepositoryFactory::instance().eapRepository();
 
@@ -3089,9 +3179,7 @@ namespace Euclid::EAP {
                 long placed = 0;
                 long running = 0;
                 for (const auto &instance: module.instances) {
-                    // Empty assignedTo is the manager's own host, which is what an installation with
-                    // no workers writes - see ModuleInstance::isAssignedTo.
-                    if (!instance.isAssignedTo(nodeName)) continue;
+                    if (!instance.isAssignedTo(node.key())) continue;
                     ++placed;
                     if (instance.state == Database::Entity::ModuleState::RUNNING) ++running;
                 }
@@ -3100,8 +3188,9 @@ namespace Euclid::EAP {
                 const auto application = repository->findApplicationByRuntimeName(module.name);
                 if (!application.has_value()) continue;
                 // A runtime name is installation-wide while a node belongs to an account, so the
-                // account is checked rather than assumed from the pool having been found.
-                if (application->accountId != accountId) continue;
+                // account is checked rather than assumed from the pool having been found: a slot
+                // from before nodes had a scope says only a name, which another account may use too.
+                if (application->accountId != node.accountId) continue;
 
                 applications.push_back(boost::json::object{
                         {"applicationId", application->applicationId},
@@ -3123,7 +3212,14 @@ namespace Euclid::EAP {
             for (const auto &[key, value]: node.labels) labels[key] = value;
 
             return boost::json::object{
+                    // The whole identity, which is what names this node to get-node, drain-node,
+                    // delete-node and assign-instance when its name alone is several nodes'.
+                    {"id", node.key()},
                     {"name", node.name},
+                    {"region", node.region},
+                    {"accountId", node.accountId},
+                    // Empty for a node that serves every namespace of its account.
+                    {"namespace", node.nameSpace},
                     {"address", node.address},
                     {"principal", node.principal},
                     {"labels", labels},
@@ -3179,15 +3275,24 @@ namespace Euclid::EAP {
         // The name is bound to whoever registered it first. Taking it over would hand this caller
         // the other node's assignments and, through issue-instance-credentials, the application
         // credentials that go with them.
-        if (const auto existing = repository->findNodeByName(auth.user->accountId, name);
-            existing.has_value() && !existing->principal.empty() && existing->principal != auth.user->userId) {
+        //
+        // A registration from before nodes had a scope holds its name as well, until its own worker
+        // has called and been given one: taken now, that worker would find its name gone and stop
+        // what it is running.
+        const auto id = sessionNode(req, auth, name);
+        auto existing = ownNode(id, auth.user->userId);
+        if (!existing.has_value()) existing = repository->findNode({.accountId = id.accountId, .name = name});
+        if (existing.has_value() && !existing->principal.empty() && existing->principal != auth.user->userId) {
             return EapServer::ErrorResponse(req, status::conflict,
                                             "Node '" + name + "' is registered to another principal; delete the registration to move the name");
         }
 
         Database::Entity::EAP::Node node;
         node.name = name;
-        node.accountId = auth.user->accountId;
+        node.accountId = id.accountId;
+        // What this node serves, from the session it registers with - see Node::nameSpace.
+        node.region = id.region;
+        node.nameSpace = id.nameSpace;
         node.principal = auth.user->userId;
         node.cpuCount = obj.contains("cpuCount") ? obj.at("cpuCount").to_number<long>() : 0;
         node.memoryMb = obj.contains("memoryMb") ? obj.at("memoryMb").to_number<long>() : 0;
@@ -3211,19 +3316,29 @@ namespace Euclid::EAP {
         // belonged to its previous process and ended with it, unseen. Only on a start: a worker
         // re-registering because the master forgot it is still running its instances.
         if (const auto *starting = obj.if_contains("starting"); starting != nullptr && starting->is_bool() && starting->as_bool()) {
-            if (const auto lost = repository->abandonJobRunsOnNode(auth.user->accountId, name, std::chrono::system_clock::now(),
+            if (const auto lost = repository->abandonJobRunsOnNode(id, std::chrono::system_clock::now(),
                                                                    "the worker on " + name + " restarted; how the run ended was not seen");
                 lost > 0) {
                 log_warning << "Job runs left open by the previous worker on node " << name << " closed as LOST: " << lost;
             }
         }
 
-        log_info << "EAP RegisterNode, node: " << stored.name << ", address: " << stored.address << ", principal: " << stored.principal
+        log_info << "EAP RegisterNode, node: " << stored.key() << ", address: " << stored.address << ", principal: " << stored.principal
                  << ", cpus: " << stored.cpuCount << ", memoryMb: " << stored.memoryMb << ", version: " << stored.version << ", os: " << stored.os << ", arch: " << stored.arch;
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                                                 {"node", nodeToJson(stored)},
                                                                 {"leaseSeconds", leasePeriod().count()}}));
+    }
+
+    // The labels of a figure a node reports about itself: its name, and the account and namespace
+    // that tell it from another of that name - two accounts' "worker-1" are two machines, and
+    // accumulated into one series they average into neither. No namespace label for a node that
+    // serves every one.
+    static std::map<std::string, std::string> nodeLabels(const std::string &label, const Database::Entity::EAP::Node &node) {
+        std::map<std::string, std::string> labels{{label, node.name}, {"account", node.accountId}};
+        if (!node.nameSpace.empty()) labels["namespace"] = node.nameSpace;
+        return labels;
     }
 
     // Records what a node says each of its application instances costs - CPU and memory, by pid -
@@ -3242,15 +3357,17 @@ namespace Euclid::EAP {
     // The cgroup figures - docs/resource-limits.md §9 - beside the pid ones rather than instead of
     // them: a cgroup is charged page cache a pid's resident size is not, it remembers its peak, and
     // it counts the OOM killer's visits. Sent only by a worker whose unit delegates its cgroup.
-    static void recordInstanceUsage(const boost::json::object &body, const std::string &node,
+    static void recordInstanceUsage(const boost::json::object &body, const Database::Entity::EAP::Node &reporting,
                                     const std::map<std::string, std::string> &applicationOf) {
+
+        const auto &node = reporting.name;
 
         // The worker's whole cgroup, every instance on the node and the worker itself: the figure
         // the OOM killer and a MemoryMax= on the unit go by. Recorded for the local node too - the
         // monitoring module measures the host, not what is charged to one service on it.
-        const auto nodeGauge = [&body, &node](const std::string &name, const char *field) {
+        const auto nodeGauge = [&body, &reporting](const std::string &name, const char *field) {
             if (const auto *figure = body.if_contains(field); figure != nullptr && figure->is_number()) {
-                Core::Monitoring::MetricEventBus::instance().sigMetricGaugeWithLabels(name, {{"node", node}}, figure->to_number<double>());
+                Core::Monitoring::MetricEventBus::instance().sigMetricGaugeWithLabels(name, nodeLabels("node", reporting), figure->to_number<double>());
             }
         };
         nodeGauge("node-applications-memory-mb", "cgroupMemoryMb");
@@ -3341,7 +3458,7 @@ namespace Euclid::EAP {
             return mb > 0 ? std::optional<long>(mb) : std::nullopt;
         };
 
-        std::ignore = repository->touchNode(auth.user->accountId, claim.node->name, now, loadAverage,
+        std::ignore = repository->touchNode(claim.node->id(), now, loadAverage,
                                             memoryField("memoryTotalMb"), memoryField("memoryUsedMb"));
 
         // What the node says about its own health, recorded under the same metric names the
@@ -3370,10 +3487,10 @@ namespace Euclid::EAP {
 
         if (!sharesThisHost) {
             const auto &object = jv.as_object();
-            const auto host = claim.node->name;
+            const auto host = nodeLabels("host", *claim.node);
 
             const auto gauge = [&host](const std::string &name, const double value) {
-                Core::Monitoring::MetricEventBus::instance().sigMetricGauge(name, "host", host, value);
+                Core::Monitoring::MetricEventBus::instance().sigMetricGaugeWithLabels(name, host, value);
             };
 
             if (object.contains("cpuUsage")) gauge("system-cpu-usage", object.at("cpuUsage").to_number<double>());
@@ -3399,8 +3516,9 @@ namespace Euclid::EAP {
             // kernel reports, and spiking or subsiding is the difference between them.
             if (!estimated && (loadAverage > 0.0 || object.contains("loadAverage5m"))) {
                 const auto loadGauge = [&host](const std::string &interval, const double value) {
-                    Core::Monitoring::MetricEventBus::instance().sigMetricGaugeWithLabels(
-                            "system-load-average", {{"host", host}, {"interval", interval}}, value);
+                    auto labels = host;
+                    labels["interval"] = interval;
+                    Core::Monitoring::MetricEventBus::instance().sigMetricGaugeWithLabels("system-load-average", labels, value);
                 };
                 loadGauge("1m", loadAverage);
                 if (object.contains("loadAverage5m")) loadGauge("5m", object.at("loadAverage5m").to_number<double>());
@@ -3421,7 +3539,7 @@ namespace Euclid::EAP {
         // Only slots still assigned to this node, which is what makes a partition safe with no
         // extra rule: a worker whose lease lapsed and whose slot was re-placed extends nothing,
         // finds the slot absent below, and stops the process.
-        const auto renewed = modules->renewInstanceLeases(claim.node->name, expiry);
+        const auto renewed = modules->renewInstanceLeases(claim.node->key(), expiry);
 
         boost::json::array assigned;
 
@@ -3431,7 +3549,7 @@ namespace Euclid::EAP {
 
         for (const auto &module: modules->findAll()) {
             for (const auto &instance: module.instances) {
-                if (instance.assignedTo != claim.node->name) continue;
+                if (instance.assignedTo != claim.node->key()) continue;
 
                 // The application behind the pool, so the worker has something to fetch and run.
                 // A slot whose application is gone is left out rather than reported: the worker
@@ -3509,9 +3627,9 @@ namespace Euclid::EAP {
             }
         }
 
-        recordInstanceUsage(jv.as_object(), claim.node->name, applicationOf);
+        recordInstanceUsage(jv.as_object(), *claim.node, applicationOf);
 
-        log_debug << "EAP RenewNode, node: " << claim.node->name << ", renewed: " << renewed
+        log_debug << "EAP RenewNode, node: " << claim.node->key() << ", renewed: " << renewed
                   << ", assigned: " << assigned.size();
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
@@ -3557,7 +3675,7 @@ namespace Euclid::EAP {
         }
 
         const auto modules = Database::RepositoryFactory::instance().emmRepository();
-        if (!modules->reportInstanceFromNode(runtimeName, instanceId, claim.node->name,
+        if (!modules->reportInstanceFromNode(runtimeName, instanceId, claim.node->key(),
                                              stringField(obj, "host"),
                                              obj.contains("pid") ? static_cast<int>(obj.at("pid").to_number<long>()) : -1,
                                              obj.contains("httpPort") ? static_cast<int>(obj.at("httpPort").to_number<long>()) : 0,
@@ -3566,7 +3684,7 @@ namespace Euclid::EAP {
             // own is a worker whose lease lapsed and whose work was re-placed, and it needs to
             // learn that from the answer rather than carry on.
             return EapServer::ErrorResponse(req, status::conflict,
-                                            "Instance '" + instanceId + "' is not assigned to node '" + claim.node->name + "'");
+                                            "Instance '" + instanceId + "' is not assigned to node '" + claim.node->key() + "'");
         }
 
         // A process that ended on its own, which the worker starts again in the same slot after its
@@ -3607,6 +3725,7 @@ namespace Euclid::EAP {
                 run.runtimeName = runtimeName;
                 run.instanceId = instanceId;
                 run.node = claim.node->name;
+                run.nodeKey = claim.node->key();
                 run.host = stringField(obj, "host");
                 run.pid = obj.contains("pid") ? obj.at("pid").to_number<long>() : -1;
                 run.startedAt = startedAt;
@@ -3664,9 +3783,9 @@ namespace Euclid::EAP {
         const auto slot = std::ranges::find_if(module->instances, [&instanceId](const auto &candidate) {
             return candidate.instanceId == instanceId;
         });
-        if (slot == module->instances.end() || slot->assignedTo != claim.node->name) {
+        if (slot == module->instances.end() || slot->assignedTo != claim.node->key()) {
             return EapServer::ErrorResponse(req, status::forbidden,
-                                            "Instance '" + instanceId + "' is not assigned to node '" + claim.node->name + "'");
+                                            "Instance '" + instanceId + "' is not assigned to node '" + claim.node->key() + "'");
         }
         if (slot->leaseHasExpired()) {
             return EapServer::ErrorResponse(req, status::conflict,
@@ -3690,7 +3809,7 @@ namespace Euclid::EAP {
                                                                  .region = application->region,
                                                                  .nameSpace = Database::Entity::EAP::ApplicationNamespace(*application)});
 
-        log_info << "EAP IssueInstanceCredentials, node: " << claim.node->name << ", instance: " << instanceId
+        log_info << "EAP IssueInstanceCredentials, node: " << claim.node->key() << ", instance: " << instanceId
                  << ", application: " << application->applicationId;
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(credentials));
@@ -3720,12 +3839,24 @@ namespace Euclid::EAP {
         // for - so absent and empty mean different things here, as they do for a namespace.
         const auto nodeName = stringField(obj, "node");
 
-        const auto repository = Database::RepositoryFactory::instance().eapRepository();
+        std::string assignTo;
         if (!nodeName.empty()) {
-            const auto node = repository->findNodeByName(auth.user->accountId, nodeName);
-            if (!node.has_value()) {
-                return EapServer::ErrorResponse(req, status::not_found, "Node is not registered, node: " + nodeName);
+            const auto named = operatorNode(req, auth, nodeName);
+            if (named.refusal.has_value()) return *named.refusal;
+            const auto &node = named.node;
+
+            // By hand as by placement: a node runs what is in its own region, account and
+            // namespace, and is handed the credentials of nothing else.
+            const auto application = Database::RepositoryFactory::instance().eapRepository()->findApplicationByRuntimeName(runtimeName);
+            if (!application.has_value()) {
+                return EapServer::ErrorResponse(req, status::not_found, "No application behind pool " + runtimeName);
             }
+            if (!Database::Entity::EAP::ServesApplication(*node, *application)) {
+                return EapServer::ErrorResponse(req, status::conflict,
+                                                "Node '" + node->key() + "' does not serve the region, account and namespace of " + runtimeName);
+            }
+            assignTo = node->key();
+
             // A drained node is refused a *new* assignment and keeps what it has, which is the
             // whole difference between draining and stopping.
             if (node->drained) {
@@ -3736,13 +3867,13 @@ namespace Euclid::EAP {
         const auto expiry = std::chrono::system_clock::now() + leasePeriod();
 
         const auto modules = Database::RepositoryFactory::instance().emmRepository();
-        if (!modules->assignInstance(runtimeName, instanceId, nodeName, expiry)) {
+        if (!modules->assignInstance(runtimeName, instanceId, assignTo, expiry)) {
             return EapServer::ErrorResponse(req, status::not_found,
                                             "No such instance, runtimeName: " + runtimeName + ", instanceId: " + instanceId);
         }
 
         log_info << "EAP AssignInstance, runtimeName: " << runtimeName << ", instance: " << instanceId
-                 << ", node: " << (nodeName.empty() ? "(the manager)" : nodeName);
+                 << ", node: " << (assignTo.empty() ? "(the manager)" : assignTo);
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                                                 {"runtimeName", runtimeName},
@@ -3779,18 +3910,14 @@ namespace Euclid::EAP {
         if (const auto err = EapServer::ParseJsonBody(req, jv)) return *err;
         if (!jv.is_object()) return EapServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
 
-        const auto name = stringField(jv.as_object(), "node");
-        if (name.empty()) return EapServer::ErrorResponse(req, status::bad_request, "node is required");
-
-        const auto node = Database::RepositoryFactory::instance().eapRepository()->findNodeByName(auth.user->accountId, name);
-        if (!node.has_value()) {
-            return EapServer::ErrorResponse(req, status::not_found, "Node is not registered, node: " + name);
-        }
+        const auto named = operatorNode(req, auth, stringField(jv.as_object(), "node"));
+        if (named.refusal.has_value()) return *named.refusal;
+        const auto &node = named.node;
 
         // Only here, and only for one node: what a node is running is the question its own page is
         // open to answer, and it is the one thing about a node that is not on the node record.
         auto answer = nodeToJson(*node);
-        answer["applications"] = nodeApplications(auth.user->accountId, node->name);
+        answer["applications"] = nodeApplications(*node);
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(answer));
     }
@@ -3814,14 +3941,15 @@ namespace Euclid::EAP {
         if (const auto err = EapServer::ParseJsonBody(req, jv)) return *err;
         if (!jv.is_object()) return EapServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
 
-        const auto name = stringField(jv.as_object(), "node");
-        if (name.empty()) return EapServer::ErrorResponse(req, status::bad_request, "node is required");
+        const auto named = operatorNode(req, auth, stringField(jv.as_object(), "node"));
+        if (named.refusal.has_value()) return *named.refusal;
+        const auto &name = named.node->name;
 
-        if (!Database::RepositoryFactory::instance().eapRepository()->deleteNode(auth.user->accountId, name)) {
-            return EapServer::ErrorResponse(req, status::not_found, "Node is not registered, node: " + name);
+        if (!Database::RepositoryFactory::instance().eapRepository()->deleteNode(named.node->id())) {
+            return EapServer::ErrorResponse(req, status::not_found, "Node is not registered, node: " + named.node->key());
         }
 
-        log_info << "EAP DeleteNode, node: " << name << ", user: " << auth.user->userId;
+        log_info << "EAP DeleteNode, node: " << named.node->key() << ", user: " << auth.user->userId;
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                                                 {"node", name}, {"deleted", true}}));
@@ -3842,19 +3970,20 @@ namespace Euclid::EAP {
         if (!jv.is_object()) return EapServer::ErrorResponse(req, status::bad_request, "Expected a JSON object body");
 
         const auto &obj = jv.as_object();
-        const auto name = stringField(obj, "node");
-        if (name.empty()) return EapServer::ErrorResponse(req, status::bad_request, "node is required");
+        const auto named = operatorNode(req, auth, stringField(obj, "node"));
+        if (named.refusal.has_value()) return *named.refusal;
+        const auto &name = named.node->name;
 
         // Absent means drain, because that is what the action is called. Sending false is how a
         // node is put back into service.
         const bool drained = !obj.contains("drained") || obj.at("drained").as_bool();
 
         const auto repository = Database::RepositoryFactory::instance().eapRepository();
-        if (!repository->setNodeDrained(auth.user->accountId, name, drained)) {
+        if (!repository->setNodeDrained(named.node->id(), drained)) {
             return EapServer::ErrorResponse(req, status::not_found, "Node is not registered, node: " + name);
         }
 
-        log_info << "EAP DrainNode, node: " << name << ", drained: " << (drained ? "true" : "false");
+        log_info << "EAP DrainNode, node: " << named.node->key() << ", drained: " << (drained ? "true" : "false");
 
         return EapServer::JsonResponse(req, status::ok, boost::json::serialize(boost::json::object{
                                                                 {"node", name}, {"drained", drained}}));

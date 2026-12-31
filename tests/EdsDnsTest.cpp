@@ -443,6 +443,31 @@ BOOST_AUTO_TEST_CASE(StoredZonesAndServiceNames) {
     BOOST_TEST(missing->rcode == Dns::Rcode::NxDomain);
 }
 
+BOOST_AUTO_TEST_CASE(AnInstanceIsFoundOnItsOwnNodeWhenTwoShareAName) {
+
+    // Two accounts' "worker-1". The port is open on one of them, so the SRV record has to name that
+    // one rather than the name both answer to.
+    ServiceNames services;
+    services.nodes.push_back({.name = "worker-1", .address = "10.0.0.1", .key = "r/000000000000/*/worker-1", .accountId = "000000000000"});
+    services.nodes.push_back({.name = "worker-1", .address = "10.0.0.2", .key = "r/111111111111/dev/worker-1", .accountId = "111111111111", .nameSpace = "dev"});
+    services.instances.push_back({.application = "orders", .address = "10.0.0.2", .port = 9004, .node = "r/111111111111/dev/worker-1"});
+
+    std::vector<std::string> problems;
+    const auto zones = BuildZoneSet({}, {}, services, {}, problems);
+
+    const auto srv = Resolve(zones, "_http._tcp.orders.app.euclid.internal", Dns::Type::SRV);
+    BOOST_TEST_REQUIRE(srv.has_value());
+    BOOST_TEST_REQUIRE(srv->answers.size() == 1u);
+    BOOST_TEST(Dns::RdataToString(Dns::Type::SRV, srv->answers[0].rdata) == "0 1 9004 worker-1.dev.111111111111.node.euclid.internal.");
+
+    const auto host = Resolve(zones, "worker-1.dev.111111111111.node.euclid.internal", Dns::Type::A);
+    BOOST_TEST_REQUIRE(host.has_value());
+    BOOST_TEST_REQUIRE(host->answers.size() == 1u);
+    BOOST_TEST(Dns::RdataToString(Dns::Type::A, host->answers[0].rdata) == "10.0.0.2");
+    BOOST_TEST(Resolve(zones, "worker-1.all.000000000000.node.euclid.internal", Dns::Type::A)->answers.size() == 1u);
+    BOOST_TEST(Resolve(zones, "worker-1.node.euclid.internal", Dns::Type::A)->answers.size() == 2u);
+}
+
 BOOST_AUTO_TEST_CASE(ServiceNamesCanBeSwitchedOff) {
     CatalogOptions options;
     options.serviceDomain.clear();

@@ -307,7 +307,7 @@ namespace Euclid::Database {
          *
          * @param moduleName the pool, which for an application is its runtime name.
          * @param instanceId the slot.
-         * @param nodeName the node to give it to. Empty takes it back to the manager's own host.
+         * @param nodeName the node to give it to, as its NodeId::key(). Empty takes it back to the manager's own host.
          * @param leaseExpiresAt when the claim stops being valid.
          * @return false if no such slot exists.
          */
@@ -329,7 +329,7 @@ namespace Euclid::Database {
          * node - so it finds them absent from its desired set and stops them, which is exactly
          * what it should do.
          *
-         * @param nodeName the node renewing.
+         * @param nodeName the node renewing, as its NodeId::key().
          * @param leaseExpiresAt the new deadline.
          * @return how many slots were extended.
          */

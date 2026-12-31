@@ -422,8 +422,13 @@ namespace Euclid::Database {
 
     // ── Worker nodes ────────────────────────────────────────────────────────────────────────────
 
-    bsoncxx::document::value MongoEapRepository::nodeFilter(const std::string &accountId, const std::string &name) {
-        return make_document(kvp("accountId", accountId), kvp("name", name));
+    bsoncxx::document::value MongoEapRepository::nodeFilter(const Entity::EAP::NodeId &id) {
+        // Without a region, the registration from before nodes had one - and never one that has,
+        // which would be another node of the same name.
+        if (id.region.empty()) {
+            return make_document(kvp("accountId", id.accountId), kvp("name", id.name), kvp("region", make_document(kvp("$exists", false))));
+        }
+        return make_document(kvp("region", id.region), kvp("accountId", id.accountId), kvp("namespace", id.nameSpace), kvp("name", id.name));
     }
 
     Entity::EAP::Node MongoEapRepository::upsertNode(Entity::EAP::Node &node) {
@@ -446,7 +451,7 @@ namespace Euclid::Database {
                     kvp("$setOnInsert", make_document(kvp("created", bsoncxx::types::b_date{
                                                                   std::chrono::duration_cast<std::chrono::milliseconds>(node.created.time_since_epoch())}))));
 
-            if (const auto result = collection.find_one_and_update(nodeFilter(node.accountId, node.name).view(), update.view(), opts)) {
+            if (const auto result = collection.find_one_and_update(nodeFilter(node.id()).view(), update.view(), opts)) {
                 return Entity::EAP::Node::fromDocument(result->view());
             }
 
@@ -456,17 +461,37 @@ namespace Euclid::Database {
         return node;
     }
 
-    std::optional<Entity::EAP::Node> MongoEapRepository::findNodeByName(const std::string &accountId, const std::string &name) const {
+    std::optional<Entity::EAP::Node> MongoEapRepository::findNode(const Entity::EAP::NodeId &id) const {
 
         try {
             const auto collection = Database::instance().collection(NODE_COLLECTION);
-            if (const auto result = collection.find_one(nodeFilter(accountId, name).view())) {
+            if (const auto result = collection.find_one(nodeFilter(id).view())) {
                 return Entity::EAP::Node::fromDocument(result->view());
             }
         } catch (const std::exception &e) {
-            log_error << "Find node failed, node: " << name << ", error: " << e.what();
+            log_error << "Find node failed, node: " << id.key() << ", error: " << e.what();
         }
         return std::nullopt;
+    }
+
+    bool MongoEapRepository::adoptNode(const Entity::EAP::NodeId &id, const std::string &principal) {
+
+        if (id.region.empty()) return false;
+
+        try {
+            const Entity::EAP::NodeId before{.accountId = id.accountId, .name = id.name};
+            const auto existing = findNode(before);
+            if (!existing.has_value() || (!existing->principal.empty() && existing->principal != principal)) return false;
+
+            const auto collection = Database::instance().collection(NODE_COLLECTION);
+            const auto update = make_document(kvp("$set", make_document(kvp("region", id.region), kvp("namespace", id.nameSpace))));
+            const auto result = collection.update_one(nodeFilter(before).view(), update.view());
+            return result && result->matched_count() > 0;
+
+        } catch (const std::exception &e) {
+            log_error << "Adopt node failed, node: " << id.key() << ", error: " << e.what();
+        }
+        return false;
     }
 
     std::vector<Entity::EAP::Node> MongoEapRepository::listNodes(const std::string &accountId) const {
@@ -483,7 +508,7 @@ namespace Euclid::Database {
         return nodes;
     }
 
-    bool MongoEapRepository::touchNode(const std::string &accountId, const std::string &name,
+    bool MongoEapRepository::touchNode(const Entity::EAP::NodeId &id,
                                        const std::chrono::system_clock::time_point seenAt,
                                        const double loadAverage,
                                        const std::optional<long> memoryTotalMb,
@@ -508,16 +533,16 @@ namespace Euclid::Database {
                     kvp("$set", set.extract()),
                     kvp("$currentDate", make_document(kvp("modified", true))));
 
-            const auto result = collection.update_one(nodeFilter(accountId, name).view(), update.view());
+            const auto result = collection.update_one(nodeFilter(id).view(), update.view());
             return result && result->matched_count() > 0;
 
         } catch (const std::exception &e) {
-            log_error << "Touch node failed, node: " << name << ", error: " << e.what();
+            log_error << "Touch node failed, node: " << id.key() << ", error: " << e.what();
         }
         return false;
     }
 
-    bool MongoEapRepository::setNodeDrained(const std::string &accountId, const std::string &name, const bool drained) {
+    bool MongoEapRepository::setNodeDrained(const Entity::EAP::NodeId &id, const bool drained) {
 
         try {
             const auto collection = Database::instance().collection(NODE_COLLECTION);
@@ -526,24 +551,24 @@ namespace Euclid::Database {
                     kvp("$set", make_document(kvp("drained", drained))),
                     kvp("$currentDate", make_document(kvp("modified", true))));
 
-            const auto result = collection.update_one(nodeFilter(accountId, name).view(), update.view());
+            const auto result = collection.update_one(nodeFilter(id).view(), update.view());
             return result && result->matched_count() > 0;
 
         } catch (const std::exception &e) {
-            log_error << "Set node drained failed, node: " << name << ", error: " << e.what();
+            log_error << "Set node drained failed, node: " << id.key() << ", error: " << e.what();
         }
         return false;
     }
 
-    bool MongoEapRepository::deleteNode(const std::string &accountId, const std::string &name) {
+    bool MongoEapRepository::deleteNode(const Entity::EAP::NodeId &id) {
 
         try {
             const auto collection = Database::instance().collection(NODE_COLLECTION);
-            const auto result = collection.delete_one(nodeFilter(accountId, name).view());
+            const auto result = collection.delete_one(nodeFilter(id).view());
             return result && result->deleted_count() > 0;
 
         } catch (const std::exception &e) {
-            log_error << "Delete node failed, node: " << name << ", error: " << e.what();
+            log_error << "Delete node failed, node: " << id.key() << ", error: " << e.what();
         }
         return false;
     }
@@ -736,18 +761,27 @@ namespace Euclid::Database {
         return false;
     }
 
-    long MongoEapRepository::abandonJobRunsOnNode(const std::string &accountId, const std::string &node,
+    long MongoEapRepository::abandonJobRunsOnNode(const Entity::EAP::NodeId &id,
                                                   const std::chrono::system_clock::time_point endedAt, const std::string &exit) {
 
         try {
             // Open is "no endedAt", as in finishJobRun(), so these can no longer be closed twice.
-            const auto filter = make_document(kvp("accountId", accountId), kvp("node", node),
-                                              kvp("endedAt", make_document(kvp("$exists", false))));
             const auto update = make_document(kvp("$set", make_document(kvp("state", "LOST"), kvp("exit", exit), kvp("endedAt", jobRunDate(endedAt)))));
-            const auto result = Database::instance().collection(JOB_RUN_COLLECTION).update_many(filter.view(), update.view());
-            return result.has_value() ? result->modified_count() : 0;
+            auto collection = Database::instance().collection(JOB_RUN_COLLECTION);
+
+            // By the node's whole identity, and the runs from before one was recorded by its name,
+            // which is all they say. Those are as old as the upgrade and go with it.
+            const auto open = make_document(kvp("$exists", false));
+            const auto own = make_document(kvp("accountId", id.accountId), kvp("nodeKey", id.key()), kvp("endedAt", open.view()));
+            const auto unscoped = make_document(kvp("accountId", id.accountId), kvp("node", id.name),
+                                                kvp("nodeKey", open.view()), kvp("endedAt", open.view()));
+            long closed = 0;
+            for (const auto &filter: {own.view(), unscoped.view()}) {
+                if (const auto result = collection.update_many(filter, update.view()); result.has_value()) closed += result->modified_count();
+            }
+            return closed;
         } catch (const std::exception &e) {
-            log_error << "Abandon job runs failed, node: " << node << ", error: " << e.what();
+            log_error << "Abandon job runs failed, node: " << id.key() << ", error: " << e.what();
         }
         return 0;
     }

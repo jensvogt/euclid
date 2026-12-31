@@ -10,7 +10,18 @@ running
 that euclid places applications on. For each node:
 .TP
 .I name
-What the node calls itself, and what assignments are written against.
+What the node calls itself. Nodes of different namespaces or accounts may
+share one.
+.TP
+.IR region ", " accountId ", " namespace
+What the node serves: only applications of these are placed on it. An
+empty namespace is every namespace of the account.
+.TP
+.I id
+All of the above together, e.g.
+\fIeu-central-1/000000000000/dev/worker-1\fR, with \fI*\fR for every
+namespace. It names the node wherever a name does, when the name alone is
+several nodes'.
 .TP
 .I address
 The IP address the worker reported: the one it reaches the master from,

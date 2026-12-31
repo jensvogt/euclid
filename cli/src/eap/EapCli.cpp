@@ -1413,6 +1413,7 @@ namespace Euclid::CLI {
             return PrintActionHelp("eap", "list-nodes", "",
                                    "Lists the worker nodes registered in this account: the address, operating system and "
                                    "architecture each reported, its labels, cpu count and euclid version, whether it is drained, "
+                                   "the region, account and namespace it serves (no namespace is every one), its id, "
                                    "and whether it has renewed recently enough to be given work.",
                                    desc);
         }
@@ -1589,7 +1590,7 @@ namespace Euclid::CLI {
     int EapCli::getNode(const std::vector<std::string> &args) const {
         po::options_description desc("show a worker node", kHelpLineLength);
         desc.add_options()
-                ("node,n", po::value<std::string>()->required(), "name of the node");
+                ("node,n", po::value<std::string>()->required(), "name of the node, or its id from list-nodes when several share the name");
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eap", "get-node", "--node <name>",
@@ -1624,7 +1625,7 @@ namespace Euclid::CLI {
     int EapCli::deleteNode(const std::vector<std::string> &args) const {
         po::options_description desc("delete a worker node", kHelpLineLength);
         desc.add_options()
-                ("node,n", po::value<std::string>()->required(), "name of the node to delete");
+                ("node,n", po::value<std::string>()->required(), "name of the node to delete, or its id from list-nodes when several share the name");
 
         if (IsHelpRequest(args)) {
             return PrintActionHelp("eap", "delete-node", "--node <name>",

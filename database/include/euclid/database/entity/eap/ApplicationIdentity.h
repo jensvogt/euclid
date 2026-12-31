@@ -7,9 +7,11 @@
 // C++ includes
 #include <map>
 #include <string>
+#include <vector>
 
 // Euclid includes
 #include <euclid/database/entity/eap/Application.h>
+#include <euclid/database/entity/eap/Node.h>
 
 namespace Euclid::Database::Entity::EAP {
 
@@ -30,6 +32,26 @@ namespace Euclid::Database::Entity::EAP {
      * same application resolved names differently depending on which host it landed on.
      */
     [[nodiscard]] std::string ApplicationNamespace(const Application &application);
+
+    /**
+     * @brief Whether a node is one that may run this application: the same account, the same
+     * region, and the same namespace unless the node serves every one.
+     *
+     * @par
+     * What keeps a worker for dev off everybody else's work, and theirs off it. Asked before
+     * placement's own rules - a node that fails this is not a candidate at all, however an
+     * application's nodes and nodeLabels read.
+     *
+     * @par
+     * A side that names no region matches any: a registration or an application from before it
+     * carried one.
+     */
+    [[nodiscard]] bool ServesApplication(const Node &node, const Application &application);
+
+    /**
+     * @brief The nodes that may run this application, of those given.
+     */
+    [[nodiscard]] std::vector<Node> NodesServing(const std::vector<Node> &nodes, const Application &application);
 
     /**
      * @brief What an application's process is told about itself, from its definition: the

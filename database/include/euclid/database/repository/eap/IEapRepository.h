@@ -299,16 +299,30 @@ namespace Euclid::Database {
          * every assignment is written against, so a worker that came back under a new identity
          * would abandon the instances it is still running.
          *
-         * @param node the node, identified by accountId and name.
+         * @param node the node, identified by its id().
          * @return the node as stored.
          */
         virtual Entity::EAP::Node upsertNode(Entity::EAP::Node &node) = 0;
 
         /**
-         * @brief One node by name, within an account.
+         * @brief One node: its name, within its region, account and namespace.
          */
         [[nodiscard]]
-        virtual std::optional<Entity::EAP::Node> findNodeByName(const std::string &accountId, const std::string &name) const = 0;
+        virtual std::optional<Entity::EAP::Node> findNode(const Entity::EAP::NodeId &id) const = 0;
+
+        /**
+         * @brief Gives a registration from before nodes had a region and a namespace its scope,
+         * so a worker that was running through the upgrade stays the node it was.
+         *
+         * @par
+         * Only the registration of the same account, name and principal, and only while it has no
+         * region. Its slots still name it the old way and are the caller's to rewrite.
+         *
+         * @param id        what the node is from now on.
+         * @param principal who is asking; a registration bound to somebody else is left alone.
+         * @return true if there was one and it now carries @p id.
+         */
+        virtual bool adoptNode(const Entity::EAP::NodeId &id, const std::string &principal) = 0;
 
         /**
          * @brief Every node of an account, for `eap list-nodes` and for placement.
@@ -324,8 +338,7 @@ namespace Euclid::Database {
          * tick of every worker and must not be a read-modify-write of a document an operator may
          * be draining at the same moment.
          *
-         * @param accountId account the node belongs to.
-         * @param name the node.
+         * @param id the node.
          * @param seenAt when it was heard from.
          * @param loadAverage the one-minute load average the node reported, which placement's
          * third tie-break reads. Travels with the heartbeat because it is the same call and the
@@ -337,7 +350,7 @@ namespace Euclid::Database {
          * @return false if no node of that name is registered, which is a worker that must
          * register before it renews.
          */
-        virtual bool touchNode(const std::string &accountId, const std::string &name,
+        virtual bool touchNode(const Entity::EAP::NodeId &id,
                                std::chrono::system_clock::time_point seenAt, double loadAverage,
                                std::optional<long> memoryTotalMb, std::optional<long> memoryUsedMb) = 0;
 
@@ -351,7 +364,7 @@ namespace Euclid::Database {
          *
          * @return false if no node of that name is registered.
          */
-        virtual bool setNodeDrained(const std::string &accountId, const std::string &name, bool drained) = 0;
+        virtual bool setNodeDrained(const Entity::EAP::NodeId &id, bool drained) = 0;
 
         /**
          * @brief Removes a node's registration.
@@ -362,7 +375,7 @@ namespace Euclid::Database {
          * registration must not be a way to re-place work on top of processes that are still
          * running. See worker-nodes.md §5.
          */
-        virtual bool deleteNode(const std::string &accountId, const std::string &name) = 0;
+        virtual bool deleteNode(const Entity::EAP::NodeId &id) = 0;
 
         // ── Job history ─────────────────────────────────────────────────────────────────────────
 
@@ -454,13 +467,12 @@ namespace Euclid::Database {
          * run that was in flight when the worker went down stayed RUNNING until its slot happened to
          * report a new start, and for ever if it never did.
          *
-         * @param accountId the node's account
-         * @param node      the node's name
+         * @param id        the node
          * @param endedAt   the latest the runs can have ended: now
          * @param exit      what to say about how they ended
          * @return how many runs were closed
          */
-        virtual long abandonJobRunsOnNode(const std::string &accountId, const std::string &node,
+        virtual long abandonJobRunsOnNode(const Entity::EAP::NodeId &id,
                                           std::chrono::system_clock::time_point endedAt, const std::string &exit) = 0;
     };
 

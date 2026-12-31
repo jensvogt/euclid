@@ -42,6 +42,28 @@ namespace {
 
 }// namespace
 
+// ── Nodes that share a name ─────────────────────────────────────────────────
+
+BOOST_AUTO_TEST_CASE(NodesOfOneNameAreToldApartByTheirKey) {
+
+    auto everywhere = node("worker-1", 3);
+    everywhere.key = "eu-central-1/000000000000/*/worker-1";
+    auto dev = node("worker-1", 0);
+    dev.key = "eu-central-1/000000000000/dev/worker-1";
+    const std::vector candidates{everywhere, dev};
+
+    // The answer is what a slot is assigned to; a name would be either of them.
+    BOOST_TEST(Choose(candidates).value() == dev.key);
+    // An application names a node by its name, and both have it.
+    BOOST_TEST(Choose(candidates, {.nodes = {"worker-1"}}).value() == dev.key);
+    BOOST_TEST(Euclid::Manager::Placement::ChooseToWithdraw(candidates).value() == everywhere.key);
+
+    const auto move = Euclid::Manager::Placement::ChooseRebalance(candidates);
+    BOOST_TEST_REQUIRE(move.has_value());
+    BOOST_TEST(move->from == everywhere.key);
+    BOOST_TEST(move->to == dev.key);
+}
+
 // ── Eligibility ─────────────────────────────────────────────────────────────
 
 BOOST_AUTO_TEST_CASE(NoNodesMeansNoPlacement) {

@@ -12,6 +12,7 @@
 #include <euclid/core/WsFrame.h>
 #include <euclid/database/RepositoryFactory.h>
 #include <euclid/database/entity/eap/Application.h>
+#include <euclid/database/entity/eap/Node.h>
 #include <euclid/database/repository/eam/IEamRepository.h>
 #include <euclid/manager/GatewayLogFrames.h>
 #include <euclid/manager/GatewayLogHub.h>
@@ -77,8 +78,9 @@ namespace Euclid::main {
                                                   .runtimeName = runtimeName,
                                                   .node = instance.assignedTo,
                                                   .host = !instance.host.empty() ? instance.host
-                                                          : instance.assignedTo.empty() ? localHost
-                                                                                         : instance.assignedTo});
+                                                          : instance.assignedTo.empty()
+                                                                  ? localHost
+                                                                  : Database::Entity::EAP::NodeId::NameOf(instance.assignedTo)});
                 }
             }
             if (!instanceId.empty() && resolution.targets.empty()) {
@@ -144,16 +146,19 @@ namespace Euclid::main {
                         self->PostFrame(Core::WsFrame::BuildErrorFrame("", 401, "No such principal"));
                         return;
                     }
-                    const auto registered = Database::RepositoryFactory::instance().eapRepository()->findNodeByName(user->accountId, node);
+                    // The node of this connection's region, account and namespace: the same name in
+                    // another is another worker, with other applications' output to send.
+                    const auto id = Database::Entity::EAP::NodeId::OfSession(info.region, user->accountId, info.ns, node);
+                    const auto registered = Database::RepositoryFactory::instance().eapRepository()->findNode(id);
                     if (!registered.has_value() || registered->principal != user->userId) {
-                        log_warning << "GatewayWsSession: node-hello refused, node: " << node << ", principal: " << user->userId;
+                        log_warning << "GatewayWsSession: node-hello refused, node: " << id.key() << ", principal: " << user->userId;
                         self->PostFrame(Core::WsFrame::BuildErrorFrame("", 403, "Not the principal node '" + node + "' is registered to"));
                         return;
                     }
                     // The ack before the watches RegisterNode() re-sends, so the worker knows it is
                     // accepted before it is asked for anything.
                     self->PostFrame(Core::WsFrame::BuildNodeHelloAckFrame(node));
-                    GatewayLogHub::instance().RegisterNode(node, info.sessionId, self);
+                    GatewayLogHub::instance().RegisterNode(id.key(), info.sessionId, self);
                 } catch (const std::exception &e) {
                     log_error << "GatewayWsSession: node-hello failed, node: " << node << ", error: " << e.what();
                     self->PostFrame(Core::WsFrame::BuildErrorFrame("", 500, e.what()));

@@ -257,6 +257,8 @@ lease matches `LoadFreshnessSeconds()` and gives three chances to renew before g
 
 The master picks a node when it creates a slot. Kept deliberately dull to begin with:
 
+0. only the nodes that serve the application: its region, its account, and its namespace or every one
+   (§7)
 1. nodes whose lease is live and whose labels satisfy the application's constraints, if it has any
 2. of those, the one running fewest instances of *this* application **per core**, counting the
    instance being placed — spread beats pack, because the reason for a second instance is usually
@@ -345,7 +347,7 @@ apply without a new mechanism.
 
 | Action | Direction | What it does |
 |---|---|---|
-| `eap:register-node` | worker → master | announces the node: name, IP address, labels, cpu count, euclid version, operating system, architecture. Idempotent; a restarted worker re-registers. |
+| `eap:register-node` | worker → master | announces the node, in the region, account and namespace of its session: name, IP address, labels, cpu count, euclid version, operating system, architecture. Idempotent; a restarted worker re-registers. |
 | `eap:renew-node` | worker → master | one call that renews every lease this node holds and answers with the node's current assignment — the desired set of `(instanceId, applicationId, revision)`. The heartbeat and the poll are the same call on purpose. |
 | `eap:issue-instance-credentials` | worker → master | the credentials blob for one assigned instance. Refused for an instance not assigned to the caller. |
 | `eap:report-node-instance` | worker → master | the instance's state, pid, host and port, written onto its record — what `spawnInstance` writes locally today. |
@@ -370,6 +372,39 @@ protects against.
 So the first registration of a name binds it to the principal that made it
 (`Entity::EAP::Node::principal`), and every worker action checks the caller against it. Moving a node
 name means deleting the registration first, which is a deliberate act and leaves the leases alone.
+
+### Which worker: region, account, namespace, name
+
+A node is identified by all four (`Entity::EAP::NodeId`), and its `key()` —
+`eu-central-1/000000000000/dev/worker-1`, with `*` for a node that serves every namespace — is what a
+slot's `assignedTo` holds. It used to hold the name alone, and the name is not one worker: two
+accounts each had a `worker-1`, renewed each other's leases, were handed each other's instances and
+could ask for the credentials that go with them.
+
+- **The scope is the session's.** Region, account and namespace are the ones the worker's requests are
+  made in — what its login chose, or `--region`, `--account-id` and `--namespace` — and never fields of
+  the request. The authorization gate has therefore already checked the worker's grants against them: a
+  principal granted `node` in `dev` only cannot register for `prod`, nor for every namespace.
+- **A node with a namespace is given that namespace's applications only.** One without serves the whole
+  account, as every node did before. The two can exist side by side: an application in `dev` may then
+  go on either, so give every worker a namespace where they have to be kept apart.
+- **Region**: an installation with `euclid.region` set serves that one, and everything in it is there.
+- **`eap assign-instance`** refuses an instance the node does not serve.
+- **Admission** ([resource limits](resource-limits.md) §8) measures an application against the nodes
+  that serve it, and against the other applications that have nowhere else to go.
+- **Operators name a node by its name**, and get the one in the namespace they are working in. When that
+  leaves several, the request is refused with their ids, and an `id` from `list-nodes` is accepted
+  wherever a name is. A node in a namespace the operator has no grant for is not found.
+- **Metrics** a node reports about its host and itself carry `account`, and `namespace` when it has one,
+  beside `host` or `node`.
+- **DNS**: nodes sharing a name are also `<node>.<namespace>.<account>.node.euclid.internal`, with `all`
+  for no namespace, and that is what SRV records point at.
+
+A registration from before this has a name only. It is given its scope, with the slots it holds, by its
+worker's first call to the new master, so nothing is stopped by the upgrade — except on a worker whose
+login names a namespace: it used to be given every namespace's applications, and the others now move to
+a node that serves them once their lease has run out. Without such a node they wait, and the manager
+says so.
 
 `report-load` is unchanged and is still sent by the **application**, not by the worker. The worker
 does not know how busy an application is; that was the whole point of the application reporting it.

@@ -239,7 +239,7 @@ BOOST_AUTO_TEST_CASE(AWorkerStartClosesItsNodesOpenRunsAsLost) {
     elsewhere.node = "raspberrypi";
     BOOST_REQUIRE(repository.startJobRun(elsewhere));
 
-    BOOST_TEST(repository.abandonJobRunsOnNode(kAccount, "vogje01-desktop", at(10), "the worker restarted") == 2L);
+    BOOST_TEST(repository.abandonJobRunsOnNode({.region = "eu-central-1", .accountId = kAccount, .name = "vogje01-desktop"}, at(10), "the worker restarted") == 2L);
 
     const auto exported = repository.listJobRuns(kAccount, kNamespace, "export", 0, 0);
     BOOST_REQUIRE(exported.size() == 2U);
@@ -254,7 +254,7 @@ BOOST_AUTO_TEST_CASE(AWorkerStartClosesItsNodesOpenRunsAsLost) {
     // An ended run keeps how it ended.
     BOOST_TEST(repository.listJobRuns(kAccount, kNamespace, "report", 0, 0)[0].state == "COMPLETED");
     // And a second start finds nothing left to close.
-    BOOST_TEST(repository.abandonJobRunsOnNode(kAccount, "vogje01-desktop", at(20), "again") == 0L);
+    BOOST_TEST(repository.abandonJobRunsOnNode({.region = "eu-central-1", .accountId = kAccount, .name = "vogje01-desktop"}, at(20), "again") == 0L);
 }
 
 BOOST_AUTO_TEST_CASE(OnlyTerminalStatesEndARun) {

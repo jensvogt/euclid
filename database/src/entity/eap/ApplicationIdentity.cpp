@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Euclid includes
+#include <euclid/core/Configuration.h>
 #include <euclid/core/DateTimeUtils.h>
 #include <euclid/database/RepositoryFactory.h>
 #include <euclid/database/entity/eap/ApplicationIdentity.h>
@@ -24,6 +25,30 @@ namespace Euclid::Database::Entity::EAP {
             if (grant.namespaces.size() == 1 && grant.namespaces.front() != "*") return grant.namespaces.front();
         }
         return {};
+    }
+
+    bool ServesApplication(const Node &node, const Application &application) {
+
+        if (node.accountId != application.accountId) return false;
+
+        // An installation configured with a region serves that one and refuses requests naming any
+        // other, so everything defined in it is in that region - whatever the application's record
+        // says, which is its creator's home region and need not be the same.
+        const auto configured = Core::Configuration::instance().getOr<std::string>("euclid.region", "");
+        const auto &region = configured.empty() ? application.region : configured;
+        if (!node.region.empty() && !region.empty() && node.region != region) return false;
+
+        // The unscoped node first: ApplicationNamespace() asks EAM about an application without a
+        // namespace of its own, and most installations never need the answer.
+        return node.nameSpace.empty() || node.nameSpace == ApplicationNamespace(application);
+    }
+
+    std::vector<Node> NodesServing(const std::vector<Node> &nodes, const Application &application) {
+        std::vector<Node> serving;
+        for (const auto &node: nodes) {
+            if (ServesApplication(node, application)) serving.push_back(node);
+        }
+        return serving;
     }
 
     std::map<std::string, std::string> ApplicationEnvironment(const Application &application, const bool withAccessKey) {

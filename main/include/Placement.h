@@ -64,7 +64,18 @@ namespace Euclid::Manager {
          */
         struct Candidate {
 
+            /**
+             * @brief What the node calls itself, which is what an application's `nodes` names.
+             */
             std::string name;
+
+            /**
+             * @brief What a slot on it is assigned to - Entity::EAP::NodeId::key(). Empty stands
+             * for the name, for nodes only the name tells apart.
+             */
+            std::string key;
+
+            [[nodiscard]] const std::string &Key() const { return key.empty() ? name : key; }
 
             std::map<std::string, std::string> labels;
 
@@ -219,7 +230,7 @@ namespace Euclid::Manager {
          *
          * @param candidates every node known to the account, judged or not.
          * @param constraints what the application will accept.
-         * @return the node's name, or nothing when no node satisfies the constraints - which is a
+         * @return the node's Key(), or nothing when no node satisfies the constraints - which is a
          * slot that stays unplaced rather than one forced onto a machine that cannot run it.
          */
         [[nodiscard]] inline std::optional<std::string> Choose(const std::vector<Candidate> &candidates,
@@ -255,11 +266,11 @@ namespace Euclid::Manager {
                     continue;
                 }
 
-                if (candidate.name < best->name) best = &candidate;
+                if (candidate.Key() < best->Key()) best = &candidate;
             }
 
             if (best == nullptr) return std::nullopt;
-            return best->name;
+            return best->Key();
         }
 
         /**
@@ -280,7 +291,7 @@ namespace Euclid::Manager {
          * @param holders the nodes holding a slot of this application, each with
          * instancesOfApplication its count. Constraints are not consulted: a slot that is already
          * placed is given back wherever it is.
-         * @return the node's name, or nothing when @p holders holds no slot.
+         * @return the node's Key(), or nothing when @p holders holds no slot.
          */
         [[nodiscard]] inline std::optional<std::string> ChooseToWithdraw(const std::vector<Candidate> &holders) {
 
@@ -309,11 +320,11 @@ namespace Euclid::Manager {
                     continue;
                 }
 
-                if (candidate.name < best->name) best = &candidate;
+                if (candidate.Key() < best->Key()) best = &candidate;
             }
 
             if (best == nullptr) return std::nullopt;
-            return best->name;
+            return best->Key();
         }
 
         /**
@@ -382,22 +393,22 @@ namespace Euclid::Manager {
                     if (density > 0) from = &candidate;
                     continue;
                 }
-                if (candidate.name < from->name) from = &candidate;
+                if (candidate.Key() < from->Key()) from = &candidate;
             }
             if (from == nullptr) return std::nullopt;
 
             const auto chosen = Choose(candidates, constraints);
-            if (!chosen.has_value() || *chosen == from->name) return std::nullopt;
+            if (!chosen.has_value() || *chosen == from->Key()) return std::nullopt;
 
             if (!fromMustLeave) {
-                const auto to = std::ranges::find(candidates, *chosen, &Candidate::name);
+                const auto to = std::ranges::find(candidates, *chosen, &Candidate::Key);
                 if (to == candidates.end()) return std::nullopt;
                 // n_from / c_from > (n_to + 1) / c_to - see CompareDensity() for why it is
                 // cross-multiplied rather than divided.
                 if (CompareDensity(*from, 0, *to, 1) <= 0) return std::nullopt;
             }
 
-            return Move{.from = from->name, .to = *chosen};
+            return Move{.from = from->Key(), .to = *chosen};
         }
 
         /**
