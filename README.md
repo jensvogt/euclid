@@ -107,6 +107,7 @@ services:
     environment:
       EUCLID_ENDPOINT: https://euclid:5566
       EUCLID_NODE: wrk-1
+      EUCLID_NAMESPACE: dev      # only this namespace's applications; leave out for all of them
       EUCLID_LABELS: zone=a      # comma separated, optional
       EUCLID_CA_CERT: /certs/euclid_cert.crt
       # This node's principal's access key - see below. Or leave these out and log in from inside the
@@ -402,6 +403,12 @@ euclid-cli eam register --user raspi-01 --email raspi-01@example.invalid --passw
 # account-wide: neither --namespace nor --resource, so every bucket an artifact may be in
 euclid-cli eam grant-role --role node --principal ern:eam:eu-central-1:<account>:user:raspi-01
 ```
+
+A worker is known by its region, account and namespace together with its name. It is given applications
+of its own account only and, when it names a namespace - `euclid.worker.namespace`, `--namespace`, or the
+one it was logged in to - of that namespace only; without one it serves the whole account. So a worker for
+`dev` and one for `prod` can share a host and a name without touching each other's applications. See
+[worker nodes](docs/worker-nodes.md) §7.
 
 Then on the worker host, finish the configuration, log in as that principal, and start it:
 

@@ -55,8 +55,8 @@ namespace Euclid::main {
          */
         std::string runtimeName;
         /**
-         * @brief The worker node it is assigned to, or empty for an instance the manager runs itself
-         * - in which case its output is in this very process, in Core::ApplicationLogTap.
+         * @brief The worker node it is assigned to, as its Entity::EAP::NodeId::key() - clients are
+         * shown the name in it - or empty for an instance the manager runs itself - in which case its output is in this very process, in Core::ApplicationLogTap.
          */
         std::string node;
         std::string host;

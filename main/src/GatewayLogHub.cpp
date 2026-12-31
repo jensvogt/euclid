@@ -9,6 +9,7 @@
 #include <euclid/core/LogStream.h>
 #include <euclid/core/UuidUtils.h>
 #include <euclid/manager/GatewayLogHub.h>
+#include <euclid/database/entity/eap/Node.h>
 
 namespace Euclid::main {
 
@@ -40,7 +41,7 @@ namespace Euclid::main {
         std::vector<Core::WsFrame::LogTargetInfo> listed;
         for (const auto &target: targets) {
             listed.push_back({.instanceId = target.instanceId,
-                              .node = target.node,
+                              .node = Database::Entity::EAP::NodeId::NameOf(target.node),
                               .host = target.host,
                               .available = target.node.empty() || _nodes.contains(target.node)});
         }
@@ -57,7 +58,7 @@ namespace Euclid::main {
                 const Core::WsFrame::LogFrameSource source{.subscription = subscription.id,
                                                            .applicationId = applicationId,
                                                            .instanceId = target.instanceId,
-                                                           .node = target.node,
+                                                           .node = Database::Entity::EAP::NodeId::NameOf(target.node),
                                                            .host = target.host};
                 auto sink = [client, source, active = subscription.active](const std::string &, std::vector<Core::LogLine> batch,
                                                                             const bool backlog, const bool backlogEnd) {
@@ -204,7 +205,7 @@ namespace Euclid::main {
                 peer->PostEvent(Core::WsFrame::BuildLogFrame({.subscription = subscriptionId,
                                                               .applicationId = subscription->second.applicationId,
                                                               .instanceId = watch.instanceId,
-                                                              .node = watch.node,
+                                                              .node = Database::Entity::EAP::NodeId::NameOf(watch.node),
                                                               .host = watch.host},
                                                              false, false, lines.entries));
             }
@@ -262,7 +263,7 @@ namespace Euclid::main {
         const Core::WsFrame::LogFrameSource source{.subscription = subscription.id,
                                                    .applicationId = subscription.applicationId,
                                                    .instanceId = watch.instanceId,
-                                                   .node = watch.node,
+                                                   .node = Database::Entity::EAP::NodeId::NameOf(watch.node),
                                                    .host = watch.host};
         const auto chunks = Core::ChunkLines(watch.ring.Tail(subscription.lines, Core::ApplicationLogTap::kMaxBacklogBytes),
                                              Core::ApplicationLogTap::kChunkBytes);

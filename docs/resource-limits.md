@@ -257,7 +257,7 @@ figure.)
 And per node, from the worker unit's own group - readable **without** delegation, so a node reports
 these whatever its unit says: `node-applications-memory-mb`, `node-applications-memory-peak-mb`,
 `node-applications-memory-limit-mb` (only under a `MemoryMax=`) and `node-applications-oom-kills`,
-labelled `node`.
+labelled `node` and `account`, and `namespace` for a node that serves one.
 
 `memory.peak` is the one that makes this usable: it turns "what should this limit be?" from a guess
 into a reading. Worth exposing before the limits themselves, so an operator can size them from a week

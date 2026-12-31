@@ -959,20 +959,25 @@ namespace Euclid::main {
                                 .first;
             }
 
-            if (nodes->second.empty() && current.desiredState == Database::Entity::EAP::ApplicationState::RUNNING) {
+            // Of those, the ones that serve this application's region and namespace. Another
+            // namespace's worker is not a candidate, however idle it is.
+            const auto serving = Database::Entity::EAP::NodesServing(nodes->second, current);
+
+            if (serving.empty() && current.desiredState == Database::Entity::EAP::ApplicationState::RUNNING) {
                 ++waitingForANode;
                 continue;
             }
 
-            reconcileNodeApplication(current, runtimeName, nodes->second);
+            reconcileNodeApplication(current, runtimeName, serving);
         }
 
         // Once for the installation, not once per application: an installation with no worker is
         // not twenty misconfigured applications, it is a manager without a worker - which is a
         // legitimate way to run one, and says so in one line rather than filling every tick.
         if (waitingForANode > 0) {
-            log_warning << "No worker node is registered, so no application can run: " << waitingForANode
-                        << " application(s) are waiting to be placed. Install euclid-wrk on this host, or register a node.";
+            log_warning << "No worker node serves " << waitingForANode
+                        << " application(s), which are waiting to be placed. Install euclid-wrk on this host, or register a"
+                        << " node for their region, account and namespace.";
         }
 
         // Whatever this controller still runs as an application but EAP no longer defines was
@@ -1351,12 +1356,13 @@ namespace Euclid::main {
             }
 
             std::vector<Manager::Placement::Candidate> holders;
-            for (const auto &[name, count]: held) {
+            for (const auto &[key, count]: held) {
                 // A holder with no node record left - deleted under its slots - is as good as a
                 // dead one, and is taken back from first for the same reason.
-                const auto node = std::ranges::find(nodes, name, &Database::Entity::EAP::Node::name);
+                const auto node = std::ranges::find(nodes, key, &Database::Entity::EAP::Node::key);
                 holders.push_back(Manager::Placement::Candidate{
-                        .name = name,
+                        .name = Database::Entity::EAP::NodeId::NameOf(key),
+                        .key = key,
                         .labels = {},
                         .cpuCount = node != nodes.end() ? node->cpuCount : 0,
                         .loadAverage = node != nodes.end() ? node->loadAverage : 0.0,
@@ -1413,13 +1419,14 @@ namespace Euclid::main {
             std::vector<Manager::Placement::Candidate> candidates;
             for (const auto &node: nodes) {
                 candidates.push_back(Manager::Placement::Candidate{.name = node.name,
+                                                                   .key = node.key(),
                                                                    .labels = placementLabels(node),
                                                                    .cpuCount = node.cpuCount,
                                                                    .loadAverage = node.loadAverage,
-                                                                   .instancesOfApplication = perNode[node.name],
+                                                                   .instancesOfApplication = perNode[node.key()],
                                                                    .acceptsWork = node.acceptsWork(leaseSeconds, now),
                                                                    .memoryMb = node.memoryMb,
-                                                                   .committedMemoryMb = _committedMemoryMb[node.name]});
+                                                                   .committedMemoryMb = _committedMemoryMb[node.key()]});
             }
 
             const auto chosen = Manager::Placement::Choose(candidates, constraints);
@@ -1438,7 +1445,7 @@ namespace Euclid::main {
                     std::ostringstream room;
                     for (const auto &candidate: candidates) {
                         if (!Manager::Placement::Satisfies(candidate, constraints)) continue;
-                        room << " " << candidate.name << ": " << candidate.committedMemoryMb << "/" << candidate.memoryMb << " MiB";
+                        room << " " << candidate.Key() << ": " << candidate.committedMemoryMb << "/" << candidate.memoryMb << " MiB";
                     }
                     log_warning << "Not adding an instance: no node has " << application.memoryLimitMb
                                 << " MiB left for it, application: " << runtimeName << ", have: " << have << ", wanted: " << wanted
@@ -1511,18 +1518,19 @@ namespace Euclid::main {
         std::vector<Manager::Placement::Candidate> candidates;
         for (const auto &node: nodes) {
             candidates.push_back(Manager::Placement::Candidate{.name = node.name,
+                                                               .key = node.key(),
                                                                .labels = placementLabels(node),
                                                                .cpuCount = node.cpuCount,
                                                                .loadAverage = node.loadAverage,
-                                                               .instancesOfApplication = held[node.name],
+                                                               .instancesOfApplication = held[node.key()],
                                                                .acceptsWork = node.acceptsWork(leaseSeconds, now),
                                                                .memoryMb = node.memoryMb,
-                                                               .committedMemoryMb = _committedMemoryMb[node.name]});
+                                                               .committedMemoryMb = _committedMemoryMb[node.key()]});
         }
         // A holder with no node record left - deleted under its slots - is as gone as a dead one.
-        for (const auto &[name, count]: held) {
-            if (std::ranges::find(nodes, name, &Database::Entity::EAP::Node::name) != nodes.end()) continue;
-            candidates.push_back(Manager::Placement::Candidate{.name = name, .instancesOfApplication = count, .acceptsWork = false});
+        for (const auto &[key, count]: held) {
+            if (std::ranges::find(nodes, key, &Database::Entity::EAP::Node::key) != nodes.end()) continue;
+            candidates.push_back(Manager::Placement::Candidate{.name = Database::Entity::EAP::NodeId::NameOf(key), .key = key, .instancesOfApplication = count, .acceptsWork = false});
         }
 
         const Manager::Placement::Constraints constraints{.nodes = application.nodes,
@@ -1611,14 +1619,17 @@ namespace Euclid::main {
                     continue;
                 }
 
+                const auto serving = Database::Entity::EAP::NodesServing(eap->listNodes(application->accountId), *application);
+
                 std::vector<Manager::Placement::Candidate> candidates;
-                for (const auto &node: eap->listNodes(application->accountId)) {
+                for (const auto &node: serving) {
                     candidates.push_back(Manager::Placement::Candidate{
                             .name = node.name,
+                            .key = node.key(),
                             .labels = placementLabels(node),
                             .cpuCount = node.cpuCount,
                             .loadAverage = node.loadAverage,
-                            .instancesOfApplication = instancesPerNodePerModule[node.name][module.name],
+                            .instancesOfApplication = instancesPerNodePerModule[node.key()][module.name],
                             // The node whose lease lapsed is excluded by this and needs no special
                             // case: a lease only expires because the node stopped renewing, and a
                             // node that stopped renewing is not live. If it comes back it will be
@@ -1627,8 +1638,8 @@ namespace Euclid::main {
                             .memoryMb = node.memoryMb,
                             // Less this slot itself where it is now: re-placed onto the same node,
                             // it is not an addition.
-                            .committedMemoryMb = committedMemory[node.name]
-                                                 - (node.name == instance.assignedTo ? std::max(0L, application->memoryLimitMb) : 0L)});
+                            .committedMemoryMb = committedMemory[node.key()]
+                                                 - (node.key() == instance.assignedTo ? std::max(0L, application->memoryLimitMb) : 0L)});
                 }
 
                 const Manager::Placement::Constraints constraints{.nodes = application->nodes,

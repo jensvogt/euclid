@@ -8,6 +8,7 @@
 #include <chrono>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // MongoDB includes
@@ -17,6 +18,56 @@
 namespace Euclid::Database::Entity::EAP {
 
     using std::chrono::system_clock;
+
+    /**
+     * @brief Which worker is meant: the region, account and namespace it serves, and its name there.
+     *
+     * @par
+     * All four, because a name alone is not one worker. Two accounts each have a "worker-1", and
+     * one host runs a worker for dev and another for prod under the host's name. While a slot said
+     * only "worker-1", each of those renewed the other's leases and was handed the other's work.
+     */
+    struct NodeId {
+
+        /**
+         * @brief Never empty for a node registered since nodes had one. Empty names a registration
+         * from before that, which key() then writes the way it was written then.
+         */
+        std::string region;
+
+        std::string accountId;
+
+        /**
+         * @brief Empty for a node that serves every namespace of its account.
+         */
+        std::string nameSpace;
+
+        std::string name;
+
+        /**
+         * @brief What a slot is assigned to: "region/account/namespace/name", with "*" for a node
+         * that serves every namespace. The bare name for a registration without a region.
+         */
+        [[nodiscard]] std::string key() const;
+
+        /**
+         * @brief The name in a key, for showing it to somebody. A bare name is itself.
+         */
+        [[nodiscard]] static std::string NameOf(std::string_view key);
+
+        /**
+         * @brief The node a session speaks as when it calls itself @p name.
+         *
+         * @par
+         * Its region, account and namespace are the session's own, which the authorization gate has
+         * checked the caller's grants against - never a field of the request, which nothing has.
+         * The region falls back to the installation's, so that a new registration always has one.
+         */
+        [[nodiscard]] static NodeId OfSession(const std::string &region, const std::string &accountId,
+                                              const std::string &nameSpace, const std::string &name);
+
+        [[nodiscard]] bool operator==(const NodeId &) const = default;
+    };
 
     /**
      * @brief A host that runs applications euclid placed there, and is not the manager's own.
@@ -42,16 +93,33 @@ namespace Euclid::Database::Entity::EAP {
         std::string oid;
 
         /**
-         * @brief What this node calls itself, and the name every assignment is written against.
+         * @brief What this node calls itself.
          *
          * @par
-         * Chosen by the worker and unique within an account. A worker that restarts re-registers
+         * Chosen by the worker and unique within its region, account and namespace - see NodeId,
+         * whose key is what every assignment is written against. A worker that restarts re-registers
          * under the same name and picks up the instances it already had, which is what makes
          * registration idempotent and a restart cheap rather than a re-placement.
          */
         std::string name;
 
         std::string accountId;
+
+        /**
+         * @brief The region this node serves. Empty for a node registered before nodes had one.
+         */
+        std::string region;
+
+        /**
+         * @brief The namespace this node serves: only its applications are placed here. Empty
+         * serves every namespace of the account.
+         *
+         * @par
+         * The namespace of the session the worker signs with, so a worker is confined by the same
+         * thing any other client is - and the authorization gate has already checked the worker's
+         * grants against it by the time it registers.
+         */
+        std::string nameSpace;
 
         /**
          * @brief The IP address the node reported when it last registered.
@@ -195,6 +263,18 @@ namespace Euclid::Database::Entity::EAP {
 
         system_clock::time_point created = system_clock::now();
         system_clock::time_point modified = system_clock::now();
+
+        /**
+         * @brief This node's identity.
+         */
+        [[nodiscard]] NodeId id() const {
+            return {.region = region, .accountId = accountId, .nameSpace = nameSpace, .name = name};
+        }
+
+        /**
+         * @brief What a slot assigned to this node says - see NodeId::key().
+         */
+        [[nodiscard]] std::string key() const { return id().key(); }
 
         /**
          * @brief Whether this node has been heard from recently enough to place work on.

@@ -36,7 +36,7 @@ namespace Euclid::EDS {
             int port{};
 
             /**
-             * @brief The worker node it runs on; empty for the manager's own host.
+             * @brief The worker node it runs on, as Node::Key(); empty for the manager's own host.
              */
             std::string node;
         };
@@ -47,6 +47,21 @@ namespace Euclid::EDS {
         struct Node {
             std::string name;
             std::string address;
+
+            /**
+             * @brief What tells it from another node of its name - Entity::EAP::NodeId::key().
+             * Empty stands for the name.
+             */
+            std::string key{};
+
+            /**
+             * @brief The account and namespace it serves, for the name it gets when another node
+             * is called the same. An empty namespace is every one.
+             */
+            std::string accountId{};
+            std::string nameSpace{};
+
+            [[nodiscard]] const std::string &Key() const { return key.empty() ? name : key; }
         };
 
         std::vector<Instance> instances;
@@ -111,6 +126,10 @@ namespace Euclid::EDS {
      * The service zone, when serviceDomain is set, holds:
      * - manager.<domain>                      A/AAAA  the manager
      * - <node>.node.<domain>                  A/AAAA  each live worker node
+     * - <node>.<namespace>.<account>.node.<domain>
+     *                                         A/AAAA  the same, for nodes sharing a name; "all" for
+     *                                                 one that serves every namespace. An SRV
+     *                                                 record names these, or it would point at both
      * - <application>.app.<domain>            A/AAAA  every address an instance runs at
      * - _http._tcp.<application>.app.<domain> SRV     each instance's port and host
      *

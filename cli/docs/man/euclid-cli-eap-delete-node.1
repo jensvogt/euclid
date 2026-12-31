@@ -25,6 +25,11 @@ first; its leases then expire and its instances are placed elsewhere.
 .TP
 .BR \-n ", " \-\-node " " \fINAME\fR
 Name of the node to delete. Required.
+When several nodes of the account share the name, the one in the
+namespace the session works in is meant; otherwise the request is refused
+with their ids, and an \fIid\fR from
+.BR euclid-cli-eap-list-nodes (1)
+names one.
 .SH EXIT STATUS
 .TP
 .B 0

@@ -67,6 +67,7 @@ namespace Euclid::Database::Entity::EAP {
         // Absent rather than null while running: "endedAt": null and a missing field match the
         // same {endedAt: null} filter, but only absence keeps a run that has not ended from
         // reading as one that ended at the epoch to anything that reads the date blindly.
+        if (!nodeKey.empty()) document.append(kvp("nodeKey", nodeKey));
         if (endedAt.has_value()) document.append(kvp("endedAt", bsonDate(*endedAt)));
         return document.extract();
     }
@@ -83,6 +84,7 @@ namespace Euclid::Database::Entity::EAP {
             else if (key == "runtimeName") run.runtimeName = text(field);
             else if (key == "instanceId") run.instanceId = text(field);
             else if (key == "node") run.node = text(field);
+            else if (key == "nodeKey") run.nodeKey = text(field);
             else if (key == "host") run.host = text(field);
             else if (key == "pid") run.pid = integer(field);
             else if (key == "startedAt") run.startedAt = date(field);

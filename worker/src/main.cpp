@@ -349,7 +349,7 @@ static int RunWorker(const CliOptions &options, const bool reportServiceStatus) 
                                          : Euclid::Core::Configuration::instance().getOr<std::string>("euclid.worker.credentials", "");
     if (options.waitForConfig && !credentialsFile.empty() && !waitFor(credentialsFile, "the credentials")) return 0;
 
-    const auto credentials = credentialsFile.empty()
+    auto credentials = credentialsFile.empty()
                                      ? Euclid::CLI::Credentials::Load()
                                      : Euclid::CLI::Credentials::Load(credentialsFile);
 
@@ -380,6 +380,23 @@ static int RunWorker(const CliOptions &options, const bool reportServiceStatus) 
         workerOptions.nodeName = Euclid::Core::Configuration::instance().getOr<std::string>("euclid.worker.node", "");
     }
     if (workerOptions.nodeName.empty()) workerOptions.nodeName = Euclid::Core::SystemUtils::GetHostName();
+    // What this node serves: the credentials' region, account and namespace unless told otherwise.
+    // Put into the credentials rather than sent beside them, because the scope a request names is
+    // what the master checks the grants against - so a worker cannot claim one it may not work in.
+    const auto scope = [](std::string &option, const char *setting, std::string &credential) {
+        if (option.empty()) option = Euclid::Core::Configuration::instance().getOr<std::string>(setting, "");
+        if (option.empty()) option = credential;
+        else credential = option;
+    };
+    scope(workerOptions.region, "euclid.worker.region", credentials->region);
+    scope(workerOptions.accountId, "euclid.worker.account-id", credentials->accountId);
+    if (workerOptions.nameSpace.empty()) {
+        workerOptions.nameSpace = Euclid::Core::Configuration::instance().getOr<std::string>("euclid.worker.namespace", "");
+    }
+    if (workerOptions.nameSpace == "*") credentials->nameSpace.clear();
+    else if (!workerOptions.nameSpace.empty()) credentials->nameSpace = workerOptions.nameSpace;
+    workerOptions.nameSpace = credentials->nameSpace;
+
     if (Euclid::Core::Configuration::instance().has("euclid.worker.labels")) {
         try {
             for (const auto &[key, value]: Euclid::Core::Configuration::instance().getObject("euclid.worker.labels")) {
@@ -442,6 +459,8 @@ static int RunWorker(const CliOptions &options, const bool reportServiceStatus) 
     }
 
     log_info << "euclid-wrk " << APP_VERSION << " running, node: " << workerOptions.nodeName
+             << ", region: " << workerOptions.region << ", account: " << workerOptions.accountId
+             << ", namespace: " << (workerOptions.nameSpace.empty() ? "(all)" : workerOptions.nameSpace)
              << ", endpoint: " << workerOptions.endpoint << ", tick: " << workerOptions.tick.count() << "s";
 
 #if defined(_WIN32)
@@ -561,6 +580,9 @@ int main(const int argc, char **argv) {
             ("version,v", "show the version and exit")
             ("endpoint,e", po::value<std::string>(), "gateway to reach euclid through, e.g. https://euclid.example:5566")
             ("node,n", po::value<std::string>(), "what this node calls itself; defaults to the host name")
+            ("region", po::value<std::string>(), "region this node serves; defaults to the one its credentials name")
+            ("account-id", po::value<std::string>(), "account this node serves; defaults to the one its credentials name")
+            ("namespace", po::value<std::string>(), "namespace this node serves, or '*' for all of the account's; defaults to the one its credentials name")
             ("label,l", po::value<std::vector<std::string> >()->composing(), "a placement label, key=value; repeatable")
             ("data-dir,d", po::value<std::string>(), (std::string("where artifacts, credentials and logs go; defaults to ") + defaultDataDir()).c_str())
             ("tick,t", po::value<long>()->default_value(10), "seconds between renewals")
@@ -606,6 +628,9 @@ int main(const int argc, char **argv) {
     cliOptions.waitForConfig = vm.contains("wait-for-config");
     if (vm.contains("endpoint")) cliOptions.worker.endpoint = vm["endpoint"].as<std::string>();
     if (vm.contains("node")) cliOptions.worker.nodeName = vm["node"].as<std::string>();
+    if (vm.contains("region")) cliOptions.worker.region = vm["region"].as<std::string>();
+    if (vm.contains("account-id")) cliOptions.worker.accountId = vm["account-id"].as<std::string>();
+    if (vm.contains("namespace")) cliOptions.worker.nameSpace = vm["namespace"].as<std::string>();
     if (vm.contains("data-dir")) cliOptions.worker.dataDir = vm["data-dir"].as<std::string>();
     cliOptions.worker.tick = std::chrono::seconds{std::max(1L, vm["tick"].as<long>())};
     cliOptions.worker.caCertPath = vm["ca-cert"].as<std::string>();

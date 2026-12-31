@@ -2,7 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+// C++ includes
+#include <chrono>
+#include <string>
+#include <string_view>
+
 #include <bsoncxx/builder/basic/document.hpp>
+#include <euclid/core/Configuration.h>
 #include <euclid/database/entity/eap/Node.h>
 
 namespace Euclid::Database::Entity::EAP {
@@ -36,12 +42,44 @@ namespace Euclid::Database::Entity::EAP {
 
     }// namespace
 
+    std::string NodeId::key() const {
+        if (region.empty()) return name;
+        return region + "/" + accountId + "/" + (nameSpace.empty() ? "*" : nameSpace) + "/" + name;
+    }
+
+    NodeId NodeId::OfSession(const std::string &region, const std::string &accountId,
+                             const std::string &nameSpace, const std::string &name) {
+
+        auto effective = region;
+        if (effective.empty()) effective = Core::Configuration::instance().getOr<std::string>("euclid.region", "");
+        if (effective.empty()) effective = "eu-central-1";
+        return {.region = effective, .accountId = accountId, .nameSpace = nameSpace, .name = name};
+    }
+
+    std::string NodeId::NameOf(const std::string_view key) {
+        // After the third separator: the three before it cannot hold one, and the name may.
+        std::size_t from = 0;
+        for (int part = 0; part < 3; ++part) {
+            const auto separator = key.find('/', from);
+            if (separator == std::string_view::npos) return std::string(key);
+            from = separator + 1;
+        }
+        return std::string(key.substr(from));
+    }
+
     bsoncxx::document::value Node::toDocument() const {
 
         bsoncxx::builder::basic::document labelsDoc;
         for (const auto &[key, value]: labels) labelsDoc.append(bsoncxx::builder::basic::kvp(key, value));
 
-        return bsoncxx::builder::basic::make_document(
+        bsoncxx::builder::basic::document document;
+        // Absent rather than empty: a registration without a region is how one from before nodes
+        // had a scope is told apart - see MongoEapRepository::nodeFilter().
+        if (!region.empty()) {
+            document.append(bsoncxx::builder::basic::kvp("region", region),
+                            bsoncxx::builder::basic::kvp("namespace", nameSpace));
+        }
+        document.append(
                 bsoncxx::builder::basic::kvp("name", name),
                 bsoncxx::builder::basic::kvp("accountId", accountId),
                 bsoncxx::builder::basic::kvp("address", address),
@@ -63,6 +101,7 @@ namespace Euclid::Database::Entity::EAP {
                 // fails and the next renewal finds no node.
                 bsoncxx::builder::basic::kvp("modified", bsoncxx::types::b_date{
                                                                  std::chrono::duration_cast<std::chrono::milliseconds>(modified.time_since_epoch())}));
+        return document.extract();
     }
 
     Node Node::fromDocument(const bsoncxx::document::view &doc) {
@@ -73,6 +112,8 @@ namespace Euclid::Database::Entity::EAP {
             if (key == "_id" && field.type() == bsoncxx::type::k_oid) node.oid = field.get_oid().value.to_string();
             else if (key == "name") node.name = getBsonString(field);
             else if (key == "accountId") node.accountId = getBsonString(field);
+            else if (key == "region") node.region = getBsonString(field);
+            else if (key == "namespace") node.nameSpace = getBsonString(field);
             else if (key == "address") node.address = getBsonString(field);
             else if (key == "principal") node.principal = getBsonString(field);
             else if (key == "cpuCount") node.cpuCount = getBsonInt(field);

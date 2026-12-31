@@ -65,6 +65,19 @@ namespace Euclid::Worker {
         std::string nodeName;
 
         /**
+         * @brief The region, account and namespace this node serves, where that is not simply what
+         * its credentials were logged in to. Empty takes the credentials'.
+         * @par
+         * With the name these are what the node is known by, and only applications of theirs are
+         * placed on it - so a worker for dev and one for prod can share a host, a name and a
+         * principal without either touching the other's work. @ref nameSpace may be "*", for every
+         * namespace of the account whatever the login named.
+         */
+        std::string region;
+        std::string accountId;
+        std::string nameSpace;
+
+        /**
          * @brief Labels an application's placement constraints are matched against.
          */
         std::map<std::string, std::string> labels;

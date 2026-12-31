@@ -6,6 +6,9 @@ euclid-wrk \- Euclid worker node: runs the applications euclid places on this ho
 [\fB\-\-config\fR|\fB\-c\fR \fIPATH\fR]
 [\fB\-\-endpoint\fR|\fB\-e\fR \fIURL\fR]
 [\fB\-\-node\fR|\fB\-n\fR \fINAME\fR]
+[\fB\-\-region\fR \fIREGION\fR]
+[\fB\-\-account\-id\fR \fIID\fR]
+[\fB\-\-namespace\fR \fINAMESPACE\fR]
 [\fB\-\-label\fR|\fB\-l\fR \fIKEY\fR[=\fIVALUE\fR]]...
 [\fB\-\-address\fR|\fB\-a\fR \fIIP\fR]
 [\fB\-\-data\-dir\fR|\fB\-d\fR \fIPATH\fR]
@@ -154,6 +157,31 @@ with
 .BR euclid-cli-eap-delete-node (1).
 .I (config:
 .IR euclid.worker.node )
+.IP
+The name only has to be unique within the region, account and namespace
+the node serves: workers of different accounts or namespaces may share
+one, and do not see each other's instances.
+.TP
+.BR \-\-namespace " " \fINAMESPACE\fR
+The namespace this node serves. Only applications of that namespace are
+placed on it. Defaults to the namespace its credentials were logged in
+to; with none, or with \fI*\fR, the node serves every namespace of its
+account. The node's principal needs the
+.I node
+role in the namespace it names, or in all of them to serve all.
+.I (config:
+.IR euclid.worker.namespace )
+.TP
+.BR \-\-account\-id " " \fIID\fR
+The account this node serves. Defaults to the one its credentials name.
+.I (config:
+.IR euclid.worker.account-id )
+.TP
+.BR \-\-region " " \fIREGION\fR
+The region this node serves, which has to be the manager's. Defaults to
+the one its credentials name.
+.I (config:
+.IR euclid.worker.region )
 .TP
 .BR \-l ", " \-\-label " " \fIKEY\fR[=\fIVALUE\fR]
 A label for placement to match an application's
@@ -240,6 +268,7 @@ A JSON file, by default
       "endpoint": "https://euclid.example:5566",
       "ca-cert": "",
       "node": "raspi-01",
+      "namespace": "dev",
       "labels": { "gpu": "true" },
       "address": "",
       "http-port-min": 9100,
@@ -331,7 +360,8 @@ And, delegated or not, the worker's whole cgroup as
 .IR MemoryMax= )
 and
 .IR node-applications-oom-kills ,
-labelled with the node.
+labelled with the node, its account and, for a node that serves one, its
+namespace.
 .TP
 .I euclid.worker.cgroups-active
 Whether each application instance is started in a cgroup of its own,
@@ -440,6 +470,19 @@ That file holds
 and anything holding it can mint a token for any principal, administrator
 included, offline and unaudited. A worker refuses to start if its
 configuration contains that key at all.
+.SS Several workers on one host
+A host can run a worker per namespace, or per account, under one name.
+Each needs a configuration file of its own with its own
+.IR euclid.worker.namespace ,
+.IR euclid.worker.data-dir ,
+.I euclid.logging.dir
+or
+.IR .prefix ,
+and a port range that does not overlap the other's.
+Give each a
+.I euclid.worker.memory-reserve-mb
+that leaves the others their share as well: every worker offers the
+whole host less its reserve.
 .SH AUTHENTICATION
 A worker is an ordinary client with a principal of its own. An
 administrator creates it once, with the built-in

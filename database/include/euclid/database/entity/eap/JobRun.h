@@ -59,6 +59,13 @@ namespace Euclid::Database::Entity::EAP {
          * @brief Where it ran: the worker node's name and the address it registered with.
          */
         std::string node;
+
+        /**
+         * @brief Which node that was, in full - NodeId::key() - since @ref node, which is what is
+         * shown, may be the name of several. Empty on a run from before nodes had a scope.
+         */
+        std::string nodeKey;
+
         std::string host;
 
         /**

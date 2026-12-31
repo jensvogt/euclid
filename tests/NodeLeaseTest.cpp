@@ -20,6 +20,7 @@
 using Euclid::Database::MongoEapRepository;
 using Euclid::Database::Entity::ModuleInstance;
 using Euclid::Database::Entity::EAP::Node;
+using Euclid::Database::Entity::EAP::NodeId;
 using namespace std::chrono_literals;
 
 // Assignment is a lease, and that is the whole safety argument - docs/worker-nodes.md §5.
@@ -41,6 +42,9 @@ namespace {
 
     constexpr auto kAccount = "000000000000";
     constexpr auto kNode = "node-b";
+    constexpr auto kRegion = "eu-central-1";
+
+    const NodeId kId{.region = kRegion, .accountId = kAccount, .name = kNode};
 
     const auto kNow = std::chrono::system_clock::now();
 
@@ -61,6 +65,7 @@ namespace {
         Node node;
         node.name = name;
         node.accountId = kAccount;
+        node.region = kRegion;
         node.cpuCount = 4;
         node.version = "1.2.0";
         node.os = "linux";
@@ -364,7 +369,7 @@ BOOST_AUTO_TEST_CASE(ARegisteredNodeIsReadBackWhole) {
     auto node = nodeOf();
     std::ignore = repo.upsertNode(node);
 
-    const auto stored = repo.findNodeByName(kAccount, kNode);
+    const auto stored = repo.findNode(kId);
     BOOST_TEST_REQUIRE(stored.has_value());
     BOOST_TEST(stored->name == kNode);
     BOOST_TEST(stored->cpuCount == 4L);
@@ -402,10 +407,10 @@ BOOST_AUTO_TEST_CASE(RenewingDoesNotUndoADrain) {
     auto node = nodeOf();
     std::ignore = repo.upsertNode(node);
 
-    BOOST_TEST_REQUIRE(repo.setNodeDrained(kAccount, kNode, true));
-    BOOST_TEST_REQUIRE(repo.touchNode(kAccount, kNode, kNow, 0.75, 131072L, 65536L));
+    BOOST_TEST_REQUIRE(repo.setNodeDrained(kId, true));
+    BOOST_TEST_REQUIRE(repo.touchNode(kId, kNow, 0.75, 131072L, 65536L));
 
-    const auto stored = repo.findNodeByName(kAccount, kNode);
+    const auto stored = repo.findNode(kId);
     BOOST_TEST_REQUIRE(stored.has_value());
     BOOST_TEST(stored->drained, "a renewal undid the drain");
     BOOST_TEST(stored->isLive(45s, kNow));
@@ -419,8 +424,8 @@ BOOST_AUTO_TEST_CASE(RenewingDoesNotUndoADrain) {
     BOOST_TEST(stored->memoryUsedMb == 65536);
 
     // A renewal without a used figure clears it rather than leave a stale one, and keeps the total.
-    BOOST_TEST_REQUIRE(repo.touchNode(kAccount, kNode, kNow, 0.5, std::nullopt, std::nullopt));
-    const auto again = repo.findNodeByName(kAccount, kNode);
+    BOOST_TEST_REQUIRE(repo.touchNode(kId, kNow, 0.5, std::nullopt, std::nullopt));
+    const auto again = repo.findNode(kId);
     BOOST_TEST_REQUIRE(again.has_value());
     BOOST_TEST(again->memoryTotalMb == 131072);
     BOOST_TEST(again->memoryUsedMb == 0);
@@ -432,7 +437,7 @@ BOOST_AUTO_TEST_CASE(RenewingANodeThatIsNotRegisteredSaysSo) {
     // into nothing.
     auto repo = freshRepository();
 
-    BOOST_TEST(!repo.touchNode(kAccount, "node-never-registered", kNow, 0.0, std::nullopt, std::nullopt));
+    BOOST_TEST(!repo.touchNode({.region = kRegion, .accountId = kAccount, .name = "node-never-registered"}, kNow, 0.0, std::nullopt, std::nullopt));
 }
 
 BOOST_AUTO_TEST_CASE(NodesAreScopedToTheirAccount) {
@@ -443,7 +448,7 @@ BOOST_AUTO_TEST_CASE(NodesAreScopedToTheirAccount) {
 
     BOOST_TEST(repo.listNodes(kAccount).size() == 1U);
     BOOST_TEST(repo.listNodes("999999999999").empty());
-    BOOST_TEST(!repo.findNodeByName("999999999999", kNode).has_value());
+    BOOST_TEST(!repo.findNode({.region = kRegion, .accountId = "999999999999", .name = kNode}).has_value());
 }
 
 BOOST_AUTO_TEST_CASE(DeletingANodeRemovesOnlyTheRegistration) {
@@ -455,7 +460,7 @@ BOOST_AUTO_TEST_CASE(DeletingANodeRemovesOnlyTheRegistration) {
     auto node = nodeOf();
     std::ignore = repo.upsertNode(node);
 
-    BOOST_TEST(repo.deleteNode(kAccount, kNode));
-    BOOST_TEST(!repo.findNodeByName(kAccount, kNode).has_value());
-    BOOST_TEST(!repo.deleteNode(kAccount, kNode), "deleting a node that is gone reported success");
+    BOOST_TEST(repo.deleteNode(kId));
+    BOOST_TEST(!repo.findNode(kId).has_value());
+    BOOST_TEST(!repo.deleteNode(kId), "deleting a node that is gone reported success");
 }

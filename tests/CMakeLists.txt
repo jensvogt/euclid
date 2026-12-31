@@ -64,6 +64,17 @@ target_link_libraries(${EAP_APPLY_INFRASTRUCTURE_BINARY} PRIVATE eucliddto Boost
 
 add_test(NAME ${EAP_APPLY_INFRASTRUCTURE_BINARY} COMMAND ${EAP_APPLY_INFRASTRUCTURE_BINARY})
 
+# Workers are told apart by region, account and namespace as well as by name; driven through EAP.
+set(WORKER_SCOPE_BINARY euclid-worker-scope-tests)
+
+add_executable(${WORKER_SCOPE_BINARY} WorkerScopeTest.cpp ${CMAKE_SOURCE_DIR}/modules/eap/src/EapServer.cpp)
+set_target_properties(${WORKER_SCOPE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${WORKER_SCOPE_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/eap/include)
+target_link_libraries(${WORKER_SCOPE_BINARY} PRIVATE eucliddto Boost::unit_test_framework)
+
+add_test(NAME ${WORKER_SCOPE_BINARY} COMMAND ${WORKER_SCOPE_BINARY})
+
 # Who may tag a queue: an application its own delivery queue and what it is granted, and only an
 # administrator the owner tag `eap apply` decides by.
 set(EQS_QUEUE_TAG_BINARY euclid-eqs-queue-tag-tests)
@@ -1288,7 +1299,7 @@ add_executable(${LOG_HUB_BINARY} GatewayLogHubTest.cpp ${CMAKE_SOURCE_DIR}/main/
 set_target_properties(${LOG_HUB_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 
 target_include_directories(${LOG_HUB_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/main/include ${CMAKE_SOURCE_DIR}/worker/include)
-target_link_libraries(${LOG_HUB_BINARY} PRIVATE euclidclient euclidcore Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
+target_link_libraries(${LOG_HUB_BINARY} PRIVATE euclidclient eucliddb euclidcore Boost::unit_test_framework OpenSSL::SSL OpenSSL::Crypto)
 
 add_test(NAME ${LOG_HUB_BINARY} COMMAND ${LOG_HUB_BINARY})
 
