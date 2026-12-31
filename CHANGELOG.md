@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.10.0](https://github.com/jensvogt/euclid/compare/2.9.0...v2.10.0) (2026-12-31)
+
+
+### Features
+
+* package several workers per host ([98d9c5e](https://github.com/jensvogt/euclid/commit/98d9c5e754fcc618d2147e369e3203c15f66a55e))
+* package several workers per host ([3efb17b](https://github.com/jensvogt/euclid/commit/3efb17bd62bee3e45cbe88b0d634bd95fa9ead21))
+
 ## [2.9.0](https://github.com/jensvogt/euclid/compare/2.8.0...v2.9.0) (2026-12-31)
 
 
