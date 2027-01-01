@@ -5,6 +5,7 @@
 #include <WorkerSetup.h>
 
 // C++ includes
+#include <algorithm>
 #include <charconv>
 #include <set>
 
@@ -122,6 +123,29 @@ namespace Euclid::Worker::Setup {
             workers.push_back(std::move(worker));
         }
         return "";
+    }
+
+    std::optional<boost::json::object> ParseConfig(const std::string &text, std::string &error) {
+
+        error.clear();
+        boost::json::parser parser;
+        boost::system::error_code ec;
+        // On an error, how far the parser got - which is where the error is.
+        const std::size_t consumed = parser.write(text.data(), text.size(), ec);
+        if (ec) {
+            const auto upTo = text.substr(0, std::min(consumed, text.size()));
+            const auto line = 1 + std::count(upTo.begin(), upTo.end(), '\n');
+            const auto lastNewline = upTo.rfind('\n');
+            const auto column = 1 + (lastNewline == std::string::npos ? upTo.size() : upTo.size() - lastNewline - 1);
+            error = "line " + std::to_string(line) + ", column " + std::to_string(column) + ": " + ec.message();
+            return std::nullopt;
+        }
+        auto value = parser.release();
+        if (!value.is_object()) {
+            error = "not a JSON object";
+            return std::nullopt;
+        }
+        return std::move(value.as_object());
     }
 
     std::string Render(const Request &request, const Worker &worker, boost::json::object base, std::string &out) {

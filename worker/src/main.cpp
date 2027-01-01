@@ -25,6 +25,7 @@
 #include <iostream>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <thread>
 #include <tuple>
@@ -181,13 +182,10 @@ namespace {
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
 
-        boost::system::error_code parseError;
-        auto value = boost::json::parse(text, parseError);
-        if (parseError || !value.is_object()) {
-            error = path.string() + " is not a valid JSON object" + (parseError ? ": " + parseError.message() : "");
-            return std::nullopt;
-        }
-        return std::move(value.as_object());
+        std::string reason;
+        auto config = Euclid::Worker::Setup::ParseConfig(text, reason);
+        if (!config) error = path.string() + " is not valid: " + reason;
+        return config;
     }
 
     // Written beside the file and renamed over it, so that a worker never reads half of one.
@@ -271,7 +269,45 @@ namespace {
             }
         }
 
+        // Where the workers will look for their credentials. A worker started with --wait-for-config
+        // waits for that file before it does anything else, its log file included - so a host whose
+        // credentials are missing runs services that look healthy and write nothing anywhere. Said
+        // here, because this is the last thing that runs while somebody is looking.
+        //
+        // On Windows the services are given the path on their command line, which wins over the
+        // configuration. Elsewhere it is the configuration's euclid.worker.credentials, or without
+        // one the euclid-wrk account's own, in its home directory - the package's tree.
+        std::set<std::string> credentialFiles;
+#if defined(_WIN32)
+        const auto credentials = cli.credentialsFile.empty() ? (etcDir / "credentials").string() : cli.credentialsFile;
+        credentialFiles.insert(credentials);
+#else
+        for (const auto &text: rendered) {
+            std::string path;
+            boost::system::error_code parseError;
+            const auto value = boost::json::parse(text, parseError);
+            if (!parseError && value.is_object()) {
+                if (const auto *setting = value.as_object().if_contains("euclid"); setting && setting->is_object()) {
+                    if (const auto *worker = setting->as_object().if_contains("worker"); worker && worker->is_object()) {
+                        if (const auto *file = worker->as_object().if_contains("credentials"); file && file->is_string()) path = file->as_string();
+                    }
+                }
+            }
+            credentialFiles.insert(path.empty() ? (root / ".euclid" / "credentials").string() : path);
+        }
+#endif
+        const auto warnAboutCredentials = [&credentialFiles] {
+            std::error_code ec;
+            for (const auto &file: credentialFiles) {
+                if (std::filesystem::exists(file, ec)) continue;
+                std::cout << "warning: there are no credentials at " << file << " yet.\n"
+                          << "         The workers wait for them, and write no log until they are there: log in as this\n"
+                          << "         node's principal with 'euclid-cli eam login' and copy the credentials file there.\n";
+            }
+        };
+
         if (dryRun) {
+            warnAboutCredentials();
             for (std::size_t i = 0; i < workers.size(); ++i) {
                 std::cout << "# " << workers[i].serviceName << " (namespace " << workers[i].nameSpace << ", ports " << workers[i].portMin << "-"
                           << workers[i].portMax << ") -> " << workers[i].configFile.string() << "\n"
@@ -290,7 +326,6 @@ namespace {
 
         int rc = 0;
 #if defined(_WIN32)
-        const auto credentials = cli.credentialsFile.empty() ? (etcDir / "credentials").string() : cli.credentialsFile;
         for (std::size_t i = 1; i < workers.size(); ++i) {
             const auto &worker = workers[i];
             std::error_code ec;
@@ -331,6 +366,8 @@ namespace {
             if (std::ranges::any_of(workers, [&](const auto &worker) { return worker.configFile.filename() == entry.path().filename(); })) continue;
             std::cout << "Not touched: " << entry.path().string() << " - remove its worker yourself if it is no longer wanted.\n";
         }
+
+        warnAboutCredentials();
         return rc;
     }
 

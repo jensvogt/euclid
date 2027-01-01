@@ -149,6 +149,24 @@ BOOST_AUTO_TEST_CASE(renders_over_the_template_and_keeps_the_rest) {
     BOOST_TEST(worker(out).at("namespace").as_string() == "dev");
 }
 
+// The case that happened: a comma missing at the end of a line, reported where the next key starts.
+BOOST_AUTO_TEST_CASE(says_where_a_configuration_does_not_parse) {
+    std::string error;
+    const std::string missingComma = "{\r\n  \"logging\": {\r\n    \"file-count\": 10\r\n    \"application-files\": false\r\n  }\r\n}\r\n";
+    BOOST_TEST(!Setup::ParseConfig(missingComma, error).has_value());
+    BOOST_TEST(error.starts_with("line 4, column 5: "), error);
+
+    BOOST_TEST(!Setup::ParseConfig("{\"a\": 1", error).has_value());
+    BOOST_TEST(error.starts_with("line 1, column "), error);
+
+    BOOST_TEST(!Setup::ParseConfig("[1, 2]", error).has_value());
+    BOOST_TEST(error == "not a JSON object");
+
+    const auto parsed = Setup::ParseConfig("{\"euclid\": {}}", error);
+    BOOST_TEST(parsed.has_value());
+    BOOST_TEST(error == "");
+}
+
 BOOST_AUTO_TEST_CASE(refuses_to_overwrite_another_workers_file_unless_forced) {
     std::vector<Setup::Worker> workers;
     auto r = request("dev");
