@@ -82,6 +82,89 @@
         <WixVariable Id="WixUIBannerBmp" Value="$(BannerBmp)" />
         <WixVariable Id="WixUIDialogBmp" Value="$(DialogBmp)" />
 
+        <!-- ── The worker setup page ─────────────────────────────────────────────────────────────
+             After the install directory, before "ready to install": which namespaces this host
+             serves - a worker each - and the account, region and master they belong to. What is
+             entered is handed to "euclid-wrk setup" (with two dashes, see SetupWorkers below), which
+             writes etc\euclid-wrk.json for the first namespace and etc\euclid-wrk-<namespace>.json
+             and a service euclid-wrk-<namespace> for each further one.
+
+             Leaving the namespaces empty leaves etc\ as it is, which is what the package did before
+             this page existed; so is an install with no UI that does not set WORKER_NAMESPACES. A
+             silent install sets them on the command line:
+
+               msiexec /i euclid-wrk.msi /qn WORKER_NAMESPACES="dev,int,prod"
+                       WORKER_ACCOUNTID=000000000000 WORKER_REGION=eu-central-1
+                       WORKER_ENDPOINT=https://euclid.example:5566
+
+             Remembered in the registry, so an upgrade's page shows what the last install was given.
+             Read into *_SAVED rather than into the properties themselves, because AppSearch runs after
+             the command line is read and would overwrite what it says; copied across only when the
+             command line said nothing. Secure, so that what the page sets in the UI sequence reaches
+             the elevated execute sequence at all. -->
+        <Property Id="WORKER_NAMESPACES" Secure="yes" />
+        <Property Id="WORKER_ACCOUNTID" Secure="yes" />
+        <Property Id="WORKER_REGION" Secure="yes" />
+        <Property Id="WORKER_ENDPOINT" Secure="yes" />
+
+        <Property Id="WORKER_NAMESPACES_SAVED">
+            <RegistrySearch Id="SavedNamespaces" Root="HKLM" Key="Software\Euclid\euclid-wrk" Name="Namespaces" Type="raw" Bitness="always64" />
+        </Property>
+        <Property Id="WORKER_ACCOUNTID_SAVED">
+            <RegistrySearch Id="SavedAccountId" Root="HKLM" Key="Software\Euclid\euclid-wrk" Name="AccountId" Type="raw" Bitness="always64" />
+        </Property>
+        <Property Id="WORKER_REGION_SAVED">
+            <RegistrySearch Id="SavedRegion" Root="HKLM" Key="Software\Euclid\euclid-wrk" Name="Region" Type="raw" Bitness="always64" />
+        </Property>
+        <Property Id="WORKER_ENDPOINT_SAVED">
+            <RegistrySearch Id="SavedEndpoint" Root="HKLM" Key="Software\Euclid\euclid-wrk" Name="Endpoint" Type="raw" Bitness="always64" />
+        </Property>
+
+        <SetProperty Id="WORKER_NAMESPACES" Value="[WORKER_NAMESPACES_SAVED]" After="AppSearch" Sequence="first" Condition="NOT WORKER_NAMESPACES AND WORKER_NAMESPACES_SAVED" />
+        <SetProperty Id="WORKER_ACCOUNTID" Value="[WORKER_ACCOUNTID_SAVED]" After="AppSearch" Sequence="first" Condition="NOT WORKER_ACCOUNTID AND WORKER_ACCOUNTID_SAVED" />
+        <SetProperty Id="WORKER_REGION" Value="[WORKER_REGION_SAVED]" After="AppSearch" Sequence="first" Condition="NOT WORKER_REGION AND WORKER_REGION_SAVED" />
+        <SetProperty Id="WORKER_ENDPOINT" Value="[WORKER_ENDPOINT_SAVED]" After="AppSearch" Sequence="first" Condition="NOT WORKER_ENDPOINT AND WORKER_ENDPOINT_SAVED" />
+
+        <UI Id="WorkerSetupUI">
+            <Dialog Id="WorkerSetupDlg" Width="370" Height="270" Title="[ProductName] Setup">
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Worker configuration" />
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Which namespaces this host serves, and the master it reports to." />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+
+                <Control Id="NamespacesLabel" Type="Text" X="20" Y="54" Width="330" Height="10" NoPrefix="yes" Text="Namespaces, separated by commas - one worker each:" />
+                <Control Id="Namespaces" Type="Edit" X="20" Y="66" Width="330" Height="18" Property="WORKER_NAMESPACES" Text="{255}" />
+
+                <Control Id="AccountIdLabel" Type="Text" X="20" Y="92" Width="160" Height="10" NoPrefix="yes" Text="Account ID:" />
+                <Control Id="AccountId" Type="Edit" X="20" Y="104" Width="160" Height="18" Property="WORKER_ACCOUNTID" Text="{64}" />
+                <Control Id="RegionLabel" Type="Text" X="190" Y="92" Width="160" Height="10" NoPrefix="yes" Text="Region:" />
+                <Control Id="Region" Type="Edit" X="190" Y="104" Width="160" Height="18" Property="WORKER_REGION" Text="{64}" />
+
+                <Control Id="EndpointLabel" Type="Text" X="20" Y="130" Width="330" Height="10" NoPrefix="yes" Text="Endpoint of the gateway, e.g. https://euclid.example:5566:" />
+                <Control Id="Endpoint" Type="Edit" X="20" Y="142" Width="330" Height="18" Property="WORKER_ENDPOINT" Text="{255}" />
+
+                <Control Id="Hint" Type="Text" X="20" Y="170" Width="330" Height="58" NoPrefix="yes"
+                         Text="The first namespace is served by the euclid-wrk service, each further one by a service euclid-wrk-&lt;namespace&gt; of its own, sharing this host's ports and memory between them. Account and region may be left empty for the ones the credentials name. Leave the namespaces empty to keep the configuration in etc\ as it is. Every worker reads etc\credentials, which 'euclid-cli eam login' writes." />
+
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+                <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+                    <Publish Event="NewDialog" Value="InstallDirDlg" />
+                </Control>
+                <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+                    <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+                </Control>
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg" />
+                </Control>
+            </Dialog>
+
+            <!-- Put between the two pages WixUI_InstallDir links directly. A higher Order than the
+                 NewDialog events it publishes itself, which is what makes these the ones that win. -->
+            <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="WorkerSetupDlg" Order="5"
+                     Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID=&quot;1&quot;" />
+            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WorkerSetupDlg" Order="5" Condition="NOT Installed" />
+        </UI>
+
         <Icon Id="euclid.ico" SourceFile="$(SrcDir)\dist\branding\favicon.ico" />
         <Property Id="ARPPRODUCTICON" Value="euclid.ico" />
         <Property Id="ARPURLINFOABOUT" Value="https://github.com/jensvogt/euclid" />
@@ -192,6 +275,17 @@
                         <CreateFolder />
                     </Component>
                 </Directory>
+                <!-- What the setup page was given, for the next upgrade's page to show - see the
+                     properties above. -->
+                <Component Id="WorkerSetupValues" Guid="22bffb86-1b16-4f54-92fe-51697b90311a">
+                    <RegistryKey Root="HKLM" Key="Software\Euclid\euclid-wrk">
+                        <RegistryValue Name="Namespaces" Type="string" Value="[WORKER_NAMESPACES]" KeyPath="yes" />
+                        <RegistryValue Name="AccountId" Type="string" Value="[WORKER_ACCOUNTID]" />
+                        <RegistryValue Name="Region" Type="string" Value="[WORKER_REGION]" />
+                        <RegistryValue Name="Endpoint" Type="string" Value="[WORKER_ENDPOINT]" />
+                    </RegistryKey>
+                </Component>
+
                 <Directory Id="DATAFOLDER" Name="data">
                     <Component Id="DataFolder" Guid="03d2c25d-a93e-428b-b87c-be63e87a8166">
                         <CreateFolder />
@@ -234,7 +328,25 @@
         <CustomAction Id="StartFurtherWorkers" Directory="System64Folder" Execute="deferred" Impersonate="no" Return="ignore"
                       ExeCommand="$(PowerShell) &quot;$(StartWorkers)&quot;" />
 
+        <!-- ── The setup page's values, applied ──────────────────────────────────────────────────
+             The worker's own setup rather than anything done here: it is what an operator runs by hand
+             too, so the two cannot come to disagree about what a worker's configuration looks like.
+             See "euclid-wrk setup" in euclid-wrk(8).
+
+             After the files are in place - the binary it is, and the package's euclid-wrk.json it
+             starts from - and before the services start, so euclid-wrk starts on what it wrote. It
+             registers each further service without starting it; StartFurtherWorkers starts them below,
+             with the ones an upgrade stopped.
+
+             force, because what the page says is the operator's answer to exactly the question a
+             configuration serving another namespace raises. Checked, because a setup that failed - a
+             configuration that does not parse, a namespace that cannot name a service - is a worker
+             that would not run; what it said is in log\euclid-wrk-setup.log. -->
+        <CustomAction Id="SetupWorkers" FileRef="euclid_wrk.exe" Execute="deferred" Impersonate="no" Return="check"
+                      ExeCommand="--setup --force --no-start --config &quot;[INSTALLFOLDER]etc\euclid-wrk.json&quot; --data-dir &quot;[INSTALLFOLDER]data&quot; --namespace &quot;[WORKER_NAMESPACES]&quot; --account-id &quot;[WORKER_ACCOUNTID]&quot; --region &quot;[WORKER_REGION]&quot; --endpoint &quot;[WORKER_ENDPOINT]&quot;" />
+
         <InstallExecuteSequence>
+            <Custom Action="SetupWorkers" After="InstallServices" Condition="WORKER_NAMESPACES AND NOT REMOVE=&quot;ALL&quot;" />
             <Custom Action="RestartFurtherWorkers" Before="StopFurtherWorkers" />
             <Custom Action="StopFurtherWorkers" Before="StopServices" />
             <Custom Action="RemoveFurtherWorkers" Before="DeleteServices" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
