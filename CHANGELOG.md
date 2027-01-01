@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.11.0](https://github.com/jensvogt/euclid/compare/2.10.0...v2.11.0) (2027-01-01)
+
+
+### Features
+
+* euclid-wrk --setup and a worker setup page in the MSI ([64051ee](https://github.com/jensvogt/euclid/commit/64051ee0cd89b7154fdbfacc63a265adf52e689b))
+* euclid-wrk --setup and a worker setup page in the MSI ([ff4d074](https://github.com/jensvogt/euclid/commit/ff4d07462285d265a2de6e9817231564e5756b71))
+
 ## [2.10.0](https://github.com/jensvogt/euclid/compare/2.9.0...v2.10.0) (2026-12-31)
 
 
