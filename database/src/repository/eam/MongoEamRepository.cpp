@@ -543,6 +543,28 @@ namespace Euclid::Database {
         }
     }
 
+    std::optional<Entity::EAM::UserGroup> MongoEamRepository::updateUserGroupDescription(const std::string &name, const std::string &description) {
+
+        try {
+
+            const auto now = bsoncxx::types::b_date{std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())};
+            const auto filter = make_document(kvp("name", name));
+            const auto update = make_document(kvp("$set", make_document(kvp("description", description), kvp("modified", now))));
+
+            mongocxx::options::find_one_and_update opts;
+            opts.return_document(mongocxx::options::return_document::k_after);
+
+            auto userGroupCollection = Database::instance().collection(USER_GROUP_COLLECTION);
+            const auto result = userGroupCollection.find_one_and_update(filter.view(), update.view(), opts);
+            if (!result.has_value()) return std::nullopt;
+            return Entity::EAM::UserGroup::fromDocument(result->view());
+
+        } catch (const std::exception &e) {
+            log_error << "Update user group description failed, name: " << name << ", error: " << e.what();
+            throw;
+        }
+    }
+
     bool MongoEamRepository::userGroupExists(const std::string &name) const {
 
         try {

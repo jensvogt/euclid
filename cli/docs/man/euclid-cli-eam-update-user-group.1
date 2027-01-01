@@ -1,0 +1,62 @@
+.TH EUCLID-CLI-EAM-UPDATE-USER-GROUP 1 "January 2027" "euclid-cli" "Euclid CLI Manual"
+.SH NAME
+euclid-cli-eam-update-user-group \- change a Euclid user group's description
+.SH SYNOPSIS
+.B euclid-cli
+[\fB\-\-endpoint\fR \fIURL\fR]
+.B eam update-user-group
+.BR \-\-name | \-n
+.I NAME|ERN
+.BR \-\-description | \-d
+.I DESCRIPTION
+.SH DESCRIPTION
+Changes the description of a user group via the eam service's
+.I update-user-group
+action. The caller must be authenticated as an administrator (see
+.BR euclid-cli-eam-login (1)).
+.PP
+The description is all that can be changed. The name cannot, because every
+grant to the group refers to it; to have the group under another name, copy it
+with
+.BR euclid-cli-eam-copy-user-group (1).
+Its members are changed with
+.BR euclid-cli-eam-user-group-add-user (1)
+and
+.BR euclid-cli-eam-user-group-remove-user (1).
+.PP
+The group's JSON representation, as it is now, is printed to standard output.
+.SH OPTIONS
+.TP
+.BR \-n ", " \-\-name " " \fINAME\fR|\fIERN\fR
+The user group, by name or by ERN. Required.
+.TP
+.BR \-d ", " \-\-description " " \fIDESCRIPTION\fR
+The new description. Required; an empty one, written
+.BR \-\-description= ,
+clears it.
+.SH EXIT STATUS
+.TP
+.B 0
+The description was changed.
+.TP
+.B 1
+Missing/invalid arguments, the request could not be sent, the caller is
+not an authenticated administrator, or there is no such group. If the failure
+was an expired or invalid session (\fIHTTP 401\fR), run
+.B euclid-cli eam login
+again before retrying.
+.SH EXAMPLES
+.RS
+.nf
+euclid-cli --endpoint http://localhost:5566 eam update-user-group \e
+    --name developers --description "Application developers"
+.fi
+.RE
+.SH SEE ALSO
+.BR euclid-cli-eam (1),
+.BR euclid-cli-eam-get-user-group (1),
+.BR euclid-cli-eam-create-user-group (1),
+.BR euclid-cli-eam-copy-user-group (1),
+.BR euclid-cli-eam-delete-user-group (1)
+.SH AUTHOR
+Jens Vogt <jensvogt47@gmail.com>

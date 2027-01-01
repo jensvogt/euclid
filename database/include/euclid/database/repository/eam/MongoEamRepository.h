@@ -195,6 +195,12 @@ namespace Euclid::Database {
         Entity::EAM::UserGroup upsertUserGroup(Entity::EAM::UserGroup &group) override;
 
         /**
+         * @brief Gives a user group another description - see
+         * IEamRepository::updateUserGroupDescription().
+         */
+        std::optional<Entity::EAM::UserGroup> updateUserGroupDescription(const std::string &name, const std::string &description) override;
+
+        /**
          * @brief Checks whether a user group exists.
          *
          * @param name group name to find

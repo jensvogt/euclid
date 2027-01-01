@@ -266,6 +266,20 @@ namespace Euclid::Database {
         virtual Entity::EAM::UserGroup upsertUserGroup(Entity::EAM::UserGroup &group) = 0;
 
         /**
+         * @brief Gives a user group another description, and stamps it as modified.
+         *
+         * @par
+         * Writes those two fields and nothing else. upsertUserGroup() writes the whole group, so a
+         * member removed while somebody was editing the description would be put back by it - and a
+         * group deleted meanwhile created again.
+         *
+         * @param name The group's name.
+         * @param description The new description; empty clears it.
+         * @return The group as it is now, or an empty optional if there is no such group.
+         */
+        virtual std::optional<Entity::EAM::UserGroup> updateUserGroupDescription(const std::string &name, const std::string &description) = 0;
+
+        /**
          * @brief Checks if a group with the specified name exists in the repository.
          *
          * @param name The group name to check for existence.

@@ -1679,6 +1679,53 @@ namespace Euclid::EAM {
         return EamServer::JsonResponse(req, status::created, response.toJson());
     }
 
+    /**
+     * @brief Changes what a user group is described as.
+     *
+     * @par
+     * The description is all of a group that is edited this way. Its members have actions of their
+     * own, and its name is not a label: the ERN every grant refers to is built from it, and for the
+     * administrators group it is what makes its members administrators.
+     */
+    static response<string_body> handleUpdateUserGroup(const request<string_body> &req) {
+
+        Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "update-user-group");
+
+        const auto auth = authenticate(req);
+        if (!auth.user.has_value()) {
+            return unauthorized(req, auth);
+        }
+        if (!isAdmin(*auth.user)) {
+            return EamServer::ErrorResponse(req, status::forbidden, "Administrator privileges required");
+        }
+
+        boost::json::value jv;
+        if (const auto err = EamServer::ParseJsonBody(req, jv)) return *err;
+
+        Dto::EAM::UpdateUserGroupRequest request;
+        try {
+            request = boost::json::value_to<Dto::EAM::UpdateUserGroupRequest>(jv);
+        } catch (const std::exception &) {
+            return EamServer::ErrorResponse(req, status::bad_request, "name and description are required, as strings; an empty description clears it");
+        }
+        if (request.name.empty()) {
+            return EamServer::ErrorResponse(req, status::bad_request, "name is required");
+        }
+
+        const auto group = findUserGroup(request.name);
+        const auto saved = group.has_value()
+                                   ? Database::RepositoryFactory::instance().eamRepository()->updateUserGroupDescription(group->name, request.description)
+                                   : std::nullopt;
+        if (!saved.has_value()) {
+            return EamServer::ErrorResponse(req, status::not_found, "User group not found: " + request.name);
+        }
+        log_info << "User group updated, name: " << saved->name << ", by: " << auth.user->userId;
+
+        Dto::EAM::GetUserGroupResponse response;
+        response.userGroup = Dto::EAM::EamMapper::toDto(*saved);
+        return EamServer::JsonResponse(req, status::ok, response.toJson());
+    }
+
     static response<string_body> handleUserGroupAddUser(const request<string_body> &req) {
 
         Core::Monitoring::MonitoringTimer measure(kServiceTimer, kServiceCounter, "method", "user-group-add-user");
@@ -2867,6 +2914,7 @@ namespace Euclid::EAM {
             UserGroupRemoveUser,
             DeleteUserGroup,
             CopyUserGroup,
+            UpdateUserGroup,
             CreateAccount,
             GetAccount,
             ListAccounts,
@@ -2923,6 +2971,7 @@ namespace Euclid::EAM {
         if (action == "user-group-remove-user") return Action::UserGroupRemoveUser;
         if (action == "delete-user-group") return Action::DeleteUserGroup;
         if (action == "copy-user-group") return Action::CopyUserGroup;
+        if (action == "update-user-group") return Action::UpdateUserGroup;
         if (action == "create-account") return Action::CreateAccount;
         if (action == "get-account") return Action::GetAccount;
         if (action == "list-accounts") return Action::ListAccounts;
@@ -3031,6 +3080,9 @@ namespace Euclid::EAM {
 
             case Action::CopyUserGroup:
                 return handleCopyUserGroup(req);
+
+            case Action::UpdateUserGroup:
+                return handleUpdateUserGroup(req);
 
             case Action::DeleteUserGroup:
                 return handleDeleteUserGroup(req);
