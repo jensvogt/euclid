@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.12.0](https://github.com/jensvogt/euclid/compare/2.11.0...v2.12.0) (2027-01-01)
+
+
+### Features
+
+* euclid-wrk --setup warns about missing credentials and says where JSON breaks ([cc47fb8](https://github.com/jensvogt/euclid/commit/cc47fb8659a3c1351fa89a69c5307d59eef0dd06))
+* say where a worker configuration does not parse ([9494943](https://github.com/jensvogt/euclid/commit/94949436e22b816c4f945badd77b54bcd85dc790))
+* warn in euclid-wrk --setup when the credentials are missing ([9853d03](https://github.com/jensvogt/euclid/commit/9853d03c819260662d872052eee580213fdd7b23))
+
+
+### Bug Fixes
+
+* EAM user groups editable ([ce23807](https://github.com/jensvogt/euclid/commit/ce23807d82d175124625fdc0a492d4b3832e2c2a))
+* EAM user groups editable ([4bd4645](https://github.com/jensvogt/euclid/commit/4bd464540dd0b9bb3e867361461ff9c1826bf97a))
+
 ## [2.11.0](https://github.com/jensvogt/euclid/compare/2.10.0...v2.11.0) (2027-01-01)
 
 
