@@ -19,6 +19,11 @@ jobs:
   # pull request.
   test:
     name: Run Tests
+    # Not for release-please's own pull request: it changes only the version and the changelog, and
+    # everything it releases was tested by the pull request that brought it in. Skipped here rather
+    # than with a path or branch filter on the trigger, because this is a required check: a job
+    # skipped by "if" counts as passed, a workflow that never starts leaves it pending forever.
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
 
     steps:

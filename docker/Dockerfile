@@ -50,9 +50,8 @@ RUN --mount=type=cache,target=/vcpkg-cache \
     fi && \
     mkdir build && \
     cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake \
-    -DCMAKE_BUILD_TYPE=Release -Wno-dev && \
+    -DCMAKE_BUILD_TYPE=Release -DEUCLID_BUILD_TESTS=OFF -Wno-dev && \
     cmake --build build && \
-    rm -f build/bin/*-tests && \
     mkdir -p build/wrk && mv build/bin/euclid-wrk build/wrk/
 
 # ── The worker image (target "worker") ────────────────────────────────────────────────────────────
@@ -195,10 +194,9 @@ COPY --from=buildfrontend /usr/src/euclid-web/dist/euclid-web/browser/ /usr/loca
 # Everything the build produced, rather than a list that has to be extended by hand whenever a
 # module is added - which is how euclid-ead came to be missing while euclid.json still pointed at
 # it, leaving the manager restart-looping for the life of the container on a binary that was never
-# installed. The same drift the macOS package hit, fixed the same way. The test executables land in
-# this directory too and are removed in the build stage above, so they are gone before the layer
-# that would otherwise carry them: deleting them here would leave them in the image. euclid-wrk is
-# moved out of the directory there too: like the server packages, this image is the manager only,
+# installed. The same drift the macOS package hit, fixed the same way. The test executables
+# are not in it, because the build stage above configures with EUCLID_BUILD_TESTS=OFF. euclid-wrk is
+# moved out of the directory there: like the server packages, this image is the manager only,
 # and the worker has an image of its own - the "worker" stage above.
 #
 # Includes euclid-mgr and euclid-cli, the document store euclid-emd - the image runs on it rather

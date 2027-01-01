@@ -265,7 +265,10 @@ else ()
     message(STATUS "tcmalloc not found, using default allocator")
 endif ()
 
-enable_testing()
+# On by default, so a working build and the pull request check both have the suites. The release
+# workflow and docker/Dockerfile turn it off: they never run them, and compiling them for every
+# platform only makes a release slower.
+option(EUCLID_BUILD_TESTS "Build the test suites" ON)
 
 add_subdirectory(core)
 add_subdirectory(database)
@@ -293,4 +296,7 @@ add_subdirectory(extern/sftp)
 add_subdirectory(cli)
 # After cli, which is where euclidclient - the transport a euclid client speaks - is defined.
 add_subdirectory(worker)
-add_subdirectory(tests)
+if (EUCLID_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif ()
