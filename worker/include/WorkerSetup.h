@@ -100,4 +100,16 @@ namespace Euclid::Worker::Setup {
      */
     std::string Render(const Request &request, const Worker &worker, boost::json::object base, std::string &out);
 
+    /**
+     * @brief Parses a configuration file's @p text, which has to be a JSON object.
+     *
+     * A file that does not parse is the commonest reason a worker does not start, and "syntax error"
+     * alone leaves its reader to find the one missing comma in it - so the error says where.
+     *
+     * @param error written with what is wrong and where, e.g. "line 31, column 7: syntax error";
+     *              left empty on success
+     * @return the object, or std::nullopt when @p error says why not
+     */
+    std::optional<boost::json::object> ParseConfig(const std::string &text, std::string &error);
+
 }// namespace Euclid::Worker::Setup

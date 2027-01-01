@@ -182,13 +182,10 @@ namespace {
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
 
-        boost::system::error_code parseError;
-        auto value = boost::json::parse(text, parseError);
-        if (parseError || !value.is_object()) {
-            error = path.string() + " is not a valid JSON object" + (parseError ? ": " + parseError.message() : "");
-            return std::nullopt;
-        }
-        return std::move(value.as_object());
+        std::string reason;
+        auto config = Euclid::Worker::Setup::ParseConfig(text, reason);
+        if (!config) error = path.string() + " is not valid: " + reason;
+        return config;
     }
 
     // Written beside the file and renamed over it, so that a worker never reads half of one.
