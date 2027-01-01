@@ -278,6 +278,8 @@ written to; it defaults to
 in the package's tree.
 .B \-\-data\-dir
 is the first worker's data directory, and the others' are inside it.
+It warns when the credentials the workers will read are not there yet:
+a worker waits for them before it writes so much as a log line.
 .TP
 .BI \-\-ports " LOW-HIGH"
 The port range the workers divide between them, evenly and without
