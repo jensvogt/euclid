@@ -47,6 +47,7 @@
 #include <euclid/dto/eam/UpdateRoleRequest.h>
 #include <euclid/dto/eam/CreateUserGroupRequest.h>
 #include <euclid/dto/eam/CreateUserGroupResponse.h>
+#include <euclid/dto/eam/UpdateUserGroupRequest.h>
 #include <euclid/dto/eam/DeleteAccessKeyRequest.h>
 #include <euclid/dto/eam/DeleteUserRequest.h>
 #include <euclid/dto/eam/EamMapper.h>

@@ -103,6 +103,7 @@ namespace Euclid::Core {
                 "eam:saml-metadata",
                 "eam:send-registration-code",
                 "eam:update-role",
+                "eam:update-user-group",
                 "eam:user-group-add-user",
                 "eam:user-group-remove-user",
 

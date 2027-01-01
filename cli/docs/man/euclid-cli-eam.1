@@ -109,6 +109,10 @@ Creates a new user group with another group's description, members and
 grants, under a new name. Requires administrator privileges. See
 .BR euclid-cli-eam-copy-user-group (1).
 .TP
+.B update-user-group
+Changes a user group's description. Requires administrator privileges. See
+.BR euclid-cli-eam-update-user-group (1).
+.TP
 .B list-user-groups
 Lists user groups, optionally filtered by name prefix, paged and sorted.
 Requires administrator privileges. See
@@ -500,6 +504,7 @@ euclid-cli --endpoint http://localhost:5566 eam change-namespace \e
 .BR euclid-cli-eam-delete-access-key (1),
 .BR euclid-cli-eam-create-user-group (1),
 .BR euclid-cli-eam-copy-user-group (1),
+.BR euclid-cli-eam-update-user-group (1),
 .BR euclid-cli-eam-get-user-group (1),
 .BR euclid-cli-eam-list-user-groups (1),
 .BR euclid-cli-eam-user-group-add-user (1),
