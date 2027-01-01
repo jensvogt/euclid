@@ -15,6 +15,17 @@ euclid-wrk \- Euclid worker node: runs the applications euclid places on this ho
 [\fB\-\-tick\fR|\fB\-t\fR \fISECONDS\fR]
 [\fB\-\-ca\-cert\fR \fIPATH\fR]
 [\fB\-\-credentials\fR \fIPATH\fR]
+.br
+.B euclid-wrk \-\-setup
+\fB\-\-namespace\fR \fINAMESPACE\fR[,\fINAMESPACE\fR]...
+[\fB\-\-account\-id\fR \fIID\fR]
+[\fB\-\-region\fR \fIREGION\fR]
+[\fB\-\-endpoint\fR \fIURL\fR]
+[\fB\-\-ports\fR \fILOW\fR\-\fIHIGH\fR]
+[\fB\-\-memory\-reserve\-mb\fR \fIMB\fR]
+[\fB\-\-force\fR]
+[\fB\-\-no\-start\fR]
+[\fB\-\-dry\-run\fR]
 .SH DESCRIPTION
 .B euclid-wrk
 turns a host into a node that a Euclid installation can place
@@ -241,6 +252,53 @@ which is what lets the installer start it before anybody has logged in.
 .TP
 .BR \-h ", " \-\-help
 Print the options and exit.
+.PP
+To set up the workers of this host \- see
+.B Several workers on one host
+below:
+.TP
+.B \-\-setup
+Write a configuration for each namespace
+.B \-\-namespace
+names, separated by commas, and exit. On Windows, also register a
+service for each but the first. Nothing is written unless every
+configuration can be.
+.BR \-\-account\-id ,
+.BR \-\-region ,
+.BR \-\-endpoint ,
+.B \-\-ca\-cert
+and
+.B \-\-address
+are set in each file when they are given, and left as the file has them
+when they are not.
+.B \-\-config
+names the first worker's configuration, whose directory the others are
+written to; it defaults to
+.I etc/euclid-wrk.json
+in the package's tree.
+.B \-\-data\-dir
+is the first worker's data directory, and the others' are inside it.
+.TP
+.BI \-\-ports " LOW-HIGH"
+The port range the workers divide between them, evenly and without
+overlap; default 9000\-9999. Each has to get at least ten.
+.TP
+.BI \-\-memory\-reserve\-mb " MB"
+The
+.I euclid.worker.memory-reserve-mb
+of every worker. Without it, and with more than one worker, each is given
+a reserve that leaves it an equal share of the host less 1024 MB.
+.TP
+.B \-\-force
+Overwrite a configuration that already serves another namespace or
+account. A configuration that does not parse is never overwritten.
+.TP
+.B \-\-no\-start
+Register the services without starting them. What the MSI passes; it
+starts them itself once the install is done.
+.TP
+.B \-\-dry\-run
+Print the configurations that would be written, and change nothing.
 .PP
 On Windows only:
 .TP
@@ -481,7 +539,48 @@ included, offline and unaudited. A worker refuses to start if its
 configuration contains that key at all.
 .SS Several workers on one host
 A host can run a worker per namespace, or per account, under one name.
-Each needs a configuration file of its own with its own
+.B \-\-setup
+does what the rest of this section describes: the first namespace is
+served by the package's own worker,
+.IR euclid-wrk ,
+and each further one by
+.IR euclid-wrk- namespace ,
+configured by
+.IR euclid-wrk- namespace .json
+beside
+.I euclid-wrk.json
+\- which is where it starts from, so runtimes, labels and the log
+directory carry over \- with its data in
+.IR data/ namespace .
+The ports and the memory are shared out between them. What it said is
+also appended to
+.I euclid-wrk-setup.log
+in the log directory. A configuration it no longer names is left alone
+and said so.
+.PP
+.RS
+.nf
+euclid-wrk --setup --namespace dev,int,prod \e
+    --account-id 000000000000 --region eu-central-1 \e
+    --endpoint https://euclid.example:5566
+.fi
+.RE
+.PP
+The Windows installer has a page for the same, after the install
+directory: the namespaces, the account, the region and the endpoint,
+remembered for the next upgrade. Left empty, it leaves
+.I etc\e
+as it is. A silent install sets the properties instead:
+.PP
+.RS
+.nf
+msiexec /i euclid-wrk.msi /qn WORKER_NAMESPACES=dev,int,prod \e
+    WORKER_ACCOUNTID=000000000000 WORKER_REGION=eu-central-1 \e
+    WORKER_ENDPOINT=https://euclid.example:5566
+.fi
+.RE
+.PP
+Done by hand instead, each needs a configuration file of its own with its own
 .IR euclid.worker.namespace ,
 .IR euclid.worker.data-dir ,
 .I euclid.logging.dir
@@ -612,11 +711,16 @@ Stopped on request.
 .B 1
 The configuration could not be loaded or contains the signing secret,
 there are no credentials, no endpoint was given, the CA certificate does
-not exist, or the first registration failed. The reason is printed to
+not exist, or the first registration failed. With
+.BR \-\-setup :
+a configuration does not parse or serves another namespace or account, or
+a file or a service could not be written. The reason is printed to
 standard error.
 .TP
 .B 2
-The command line could not be parsed.
+The command line could not be parsed, or
+.B \-\-setup
+was given namespaces or ports it cannot use.
 .SH FILES
 .TP
 .I /usr/local/euclid-wrk
@@ -633,7 +737,11 @@ The executable, linked from
 The configuration file the packaged service reads.
 .TP
 .I /usr/local/euclid-wrk/logs
-The log files.
+The log files, and
+.I euclid-wrk-setup.log
+with what each
+.B \-\-setup
+said.
 .TP
 .I /usr/local/euclid-wrk/data
 The data directory: artifacts under

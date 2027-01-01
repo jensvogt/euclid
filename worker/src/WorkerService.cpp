@@ -39,7 +39,7 @@ namespace Euclid::Worker::Service {
     }// namespace
 
     std::string Install(const std::string &serviceName, const std::string &configFilePath, const std::string &credentialsFilePath,
-                        const std::string &dataDir, std::string &startError) {
+                        const std::string &dataDir, std::string &startError, const bool start) {
 
         char exePath[MAX_PATH];
         const DWORD len = GetModuleFileNameA(nullptr, exePath, MAX_PATH);
@@ -83,7 +83,7 @@ namespace Euclid::Worker::Service {
         // Started now rather than at the next boot. Reported to the caller rather than returned as
         // the result: the registration above succeeded and stays, whatever happens here.
         startError.clear();
-        if (!StartServiceA(svc, 0, nullptr)) startError = LastErrorText("StartService", GetLastError());
+        if (start && !StartServiceA(svc, 0, nullptr)) startError = LastErrorText("StartService", GetLastError());
 
         CloseServiceHandle(svc);
         CloseServiceHandle(scm);

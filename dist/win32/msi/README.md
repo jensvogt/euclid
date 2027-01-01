@@ -59,8 +59,23 @@ moves with a relocated install.
 The service it creates is the same one: same name, same start type, same shape of command line, and
 `--install` starts it too.
 
-**Several workers on one host** — one per namespace, say — are a service each. The MSI installs
-`euclid-wrk`; add the others from an elevated prompt, each with a configuration of its own (its
+**Several workers on one host** — one per namespace, say — are a service each. The installer's
+*Worker configuration* page, after the install directory, sets them up: the namespaces, separated by
+commas, and the account, region and endpoint they serve. The first namespace is served by
+`euclid-wrk`, each further one by `euclid-wrk-<namespace>` with `etc\euclid-wrk-<namespace>.json` and
+`data\<namespace>`, the ports and memory shared out between them. The page runs
+`euclid-wrk.exe --setup` after the files are in place and before the services start; its output is in
+`log\euclid-wrk-setup.log`, and a setup that fails fails the install. What the page was given is
+remembered in `HKLM\Software\Euclid\euclid-wrk` for the next upgrade. Leaving the namespaces empty
+leaves `etc\` as it is. Without the UI the same is set as properties:
+
+```powershell
+msiexec /i euclid-wrk-1.2.3-amd64.msi /qn WORKER_NAMESPACES="dev,int,prod" `
+  WORKER_ACCOUNTID=000000000000 WORKER_REGION=eu-central-1 WORKER_ENDPOINT=https://euclid.example:5566
+```
+
+`euclid-wrk.exe --setup --namespace dev,int,prod ...` does the same from an elevated prompt at any
+time; `--dry-run` shows what it would write. Or add one by hand, with a configuration of its own (its
 namespace, `http-port-min`/`max`, `memory-reserve-mb` and `logging.prefix`; see euclid-wrk(8)):
 
 ```powershell

@@ -19,10 +19,15 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
+#include <sstream>
 #include <thread>
+#include <tuple>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -35,7 +40,9 @@
 // Euclid includes
 #include <WorkerClient.h>
 #include <WorkerLogStream.h>
+#include <ServiceName.h>
 #include <WorkerReconciler.h>
+#include <WorkerSetup.h>
 #include <euclid/cli/credentials/Credentials.h>
 #include <euclid/core/Configuration.h>
 #include <euclid/core/LogStream.h>
@@ -141,6 +148,235 @@ namespace {
         bool foreground{};
 #endif
     };
+
+}// namespace
+
+// ── --setup ───────────────────────────────────────────────
+namespace {
+
+    // The package's own tree: <root>\bin\euclid-wrk.exe on Windows, wherever the MSI put it, and
+    // /usr/local/euclid-wrk elsewhere. --setup writes into <root>/etc and <root>/data.
+    std::filesystem::path installRoot() {
+#if defined(_WIN32)
+        wchar_t exePath[MAX_PATH];
+        if (const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH); len > 0 && len < MAX_PATH) {
+            if (const auto bin = std::filesystem::path(exePath).parent_path(); bin.filename() == "bin") return bin.parent_path();
+        }
+        return R"(C:\Program Files\euclid-wrk)";
+#else
+        return "/usr/local/euclid-wrk";
+#endif
+    }
+
+    // A configuration file as a JSON object: std::nullopt if there is none, and an error if there
+    // is one that does not parse - which is worth saying rather than overwriting, because a file
+    // that does not parse is the commonest reason a worker does not start.
+    std::optional<boost::json::object> readConfig(const std::filesystem::path &path, std::string &error) {
+
+        error.clear();
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) return std::nullopt;
+
+        std::ifstream in(path, std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
+
+        boost::system::error_code parseError;
+        auto value = boost::json::parse(text, parseError);
+        if (parseError || !value.is_object()) {
+            error = path.string() + " is not a valid JSON object" + (parseError ? ": " + parseError.message() : "");
+            return std::nullopt;
+        }
+        return std::move(value.as_object());
+    }
+
+    // Written beside the file and renamed over it, so that a worker never reads half of one.
+    std::string writeConfig(const std::filesystem::path &path, const std::string &text) {
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
+        const auto temporary = std::filesystem::path(path).concat(".tmp");
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << text;
+            if (!out) return "could not write " + temporary.string();
+        }
+        std::filesystem::rename(temporary, path, ec);
+        if (ec) return "could not replace " + path.string() + ": " + ec.message();
+        return "";
+    }
+
+    // euclid-wrk --setup: a worker per namespace on this host, configured and - on Windows -
+    // registered. Everything is planned and rendered before anything is written, so a request that
+    // fails leaves the host as it was.
+    int RunSetup(const po::variables_map &vm, const CliOptions &cli) {
+
+        namespace Setup = Euclid::Worker::Setup;
+
+        Setup::Request request;
+        request.namespaces = Setup::SplitList(cli.worker.nameSpace);
+        request.endpoint = cli.worker.endpoint;
+        request.region = cli.worker.region;
+        request.accountId = cli.worker.accountId;
+        request.caCert = cli.worker.caCertPath;
+        request.address = cli.worker.address;
+        request.force = vm.contains("force");
+        if (vm.contains("ports")) {
+            const auto range = Setup::ParsePortRange(vm["ports"].as<std::string>());
+            if (!range) {
+                std::cerr << "error: --ports takes a range such as 9000-9999" << std::endl;
+                return 2;
+            }
+            std::tie(request.portMin, request.portMax) = *range;
+        }
+        if (vm.contains("memory-reserve-mb")) request.memoryReserveMb = vm["memory-reserve-mb"].as<long>();
+        request.hostMemoryMb = Euclid::Core::SystemUtils::ReadSystemMemoryTotalMb();
+
+        const bool dryRun = vm.contains("dry-run");
+        const bool noStart = vm.contains("no-start");
+
+        const auto root = installRoot();
+        const auto etcDir = cli.configFile.empty() ? root / "etc" : std::filesystem::path(cli.configFile).parent_path();
+        const auto dataDir = cli.worker.dataDir.empty() ? root / "data" : std::filesystem::path(cli.worker.dataDir);
+
+        std::vector<Setup::Worker> workers;
+        if (const auto error = Setup::Plan(request, etcDir, dataDir, workers); !error.empty()) {
+            std::cerr << "error: " << error << std::endl;
+            return 2;
+        }
+
+        // The package's configuration is the template for every worker that has no file yet, so
+        // what an operator changed in it - runtimes, labels, the log directory - carries over.
+        //
+        // One that does not parse is never overwritten, not even with --force: what would replace it
+        // is a configuration with none of that, and a worker that starts on it logs nowhere.
+        std::string error;
+        const auto templatePath = etcDir / (std::string(Euclid::Worker::Service::Name) + ".json");
+        const auto base = readConfig(templatePath, error);
+        if (!error.empty()) {
+            std::cerr << "error: " << error << "\n       Fix it and run the setup again." << std::endl;
+            return 1;
+        }
+
+        std::vector<std::string> rendered(workers.size());
+        for (std::size_t i = 0; i < workers.size(); ++i) {
+            auto existing = readConfig(workers[i].configFile, error);
+            if (!error.empty()) {
+                std::cerr << "error: " << error << "\n       Fix it or delete it, and run the setup again." << std::endl;
+                return 1;
+            }
+            if (const auto reason = Setup::Render(request, workers[i], existing ? std::move(*existing) : base.value_or(boost::json::object{}), rendered[i]);
+                !reason.empty()) {
+                std::cerr << "error: " << reason << std::endl;
+                return 1;
+            }
+        }
+
+        if (dryRun) {
+            for (std::size_t i = 0; i < workers.size(); ++i) {
+                std::cout << "# " << workers[i].serviceName << " (namespace " << workers[i].nameSpace << ", ports " << workers[i].portMin << "-"
+                          << workers[i].portMax << ") -> " << workers[i].configFile.string() << "\n"
+                          << rendered[i] << "\n";
+            }
+            return 0;
+        }
+
+        for (std::size_t i = 0; i < workers.size(); ++i) {
+            if (const auto writeError = writeConfig(workers[i].configFile, rendered[i]); !writeError.empty()) {
+                std::cerr << "error: " << writeError << std::endl;
+                return 1;
+            }
+            std::cout << "Wrote " << workers[i].configFile.string() << " (" << workers[i].serviceName << ", namespace " << workers[i].nameSpace << ")\n";
+        }
+
+        int rc = 0;
+#if defined(_WIN32)
+        const auto credentials = cli.credentialsFile.empty() ? (etcDir / "credentials").string() : cli.credentialsFile;
+        for (std::size_t i = 1; i < workers.size(); ++i) {
+            const auto &worker = workers[i];
+            std::error_code ec;
+            std::filesystem::create_directories(worker.dataDir, ec);
+            std::string startError;
+            const auto installError = Euclid::Worker::Service::Install(worker.serviceName, worker.configFile.string(), credentials,
+                                                                       worker.dataDir.string(), startError, !noStart);
+            if (installError.ends_with("is already installed")) {
+                std::cout << "Service '" << worker.serviceName << "' was already installed; restart it to pick up its configuration.\n";
+            } else if (!installError.empty()) {
+                std::cerr << "error: could not install the " << worker.serviceName << " service: " << installError << std::endl;
+                rc = 1;
+            } else if (!startError.empty()) {
+                std::cout << "Service '" << worker.serviceName << "' installed, but it did not start: " << startError << "\n";
+            } else {
+                std::cout << "Service '" << worker.serviceName << "' installed" << (noStart ? "" : " and started") << ".\n";
+            }
+        }
+        if (!noStart) {
+            std::cout << "Restart " << Euclid::Worker::Service::Name << " for it to read its configuration: sc stop " << Euclid::Worker::Service::Name
+                      << " & sc start " << Euclid::Worker::Service::Name << "\n";
+        }
+        std::cout << "Every worker reads its credentials from " << credentials << ".\n";
+#else
+        (void) noStart;
+        std::cout << "Start them with:\n  systemctl enable --now " << Euclid::Worker::Service::Name;
+        for (std::size_t i = 1; i < workers.size(); ++i) std::cout << " " << Euclid::Worker::Service::Name << "@" << workers[i].nameSpace;
+        std::cout << "\nor restart the ones already running.\n";
+#endif
+
+        // What an earlier setup left that this one no longer names, said rather than removed: a
+        // worker that is running applications is not this command's to take away.
+        std::error_code ec;
+        const std::string prefix = std::string(Euclid::Worker::Service::Name) + "-";
+        for (const auto &entry: std::filesystem::directory_iterator(etcDir, ec)) {
+            const auto name = entry.path().filename().string();
+            if (!name.starts_with(prefix) || entry.path().extension() != ".json") continue;
+            if (std::ranges::any_of(workers, [&](const auto &worker) { return worker.configFile.filename() == entry.path().filename(); })) continue;
+            std::cout << "Not touched: " << entry.path().string() << " - remove its worker yourself if it is no longer wanted.\n";
+        }
+        return rc;
+    }
+
+    // RunSetup, with what it said also appended to <root>/log/euclid-wrk-setup.log (logs/ on Linux),
+    // when that directory is there. Under the MSI nobody sees a custom action's console, and the
+    // installer's own log says only that it failed - this file is where the reason is.
+    int RunSetupLogged(const po::variables_map &vm, const CliOptions &cli) {
+
+        std::ostringstream out;
+        std::ostringstream err;
+        auto *const coutBuffer = std::cout.rdbuf(out.rdbuf());
+        auto *const cerrBuffer = std::cerr.rdbuf(err.rdbuf());
+        int rc;
+        try {
+            rc = RunSetup(vm, cli);
+        } catch (const std::exception &e) {
+            std::cerr << "error: " << e.what() << std::endl;
+            rc = 1;
+        }
+        std::cout.rdbuf(coutBuffer);
+        std::cerr.rdbuf(cerrBuffer);
+        std::cout << out.str() << std::flush;
+        std::cerr << err.str() << std::flush;
+
+        if (vm.contains("dry-run")) return rc;
+#if defined(_WIN32)
+        const auto logDir = installRoot() / "log";
+#else
+        const auto logDir = installRoot() / "logs";
+#endif
+        std::error_code ec;
+        if (std::filesystem::is_directory(logDir, ec)) {
+            std::ofstream log(logDir / "euclid-wrk-setup.log", std::ios::binary | std::ios::app);
+            const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+            char stamp[32]{};
+            std::tm local{};
+#if defined(_WIN32)
+            localtime_s(&local, &now);
+#else
+            localtime_r(&now, &local);
+#endif
+            std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &local);
+            log << "-- " << stamp << " euclid-wrk " << APP_VERSION << " --setup, exit " << rc << "\n" << out.str() << err.str();
+        }
+        return rc;
+    }
 
 }// namespace
 
@@ -585,7 +821,7 @@ int main(const int argc, char **argv) {
             ("node,n", po::value<std::string>(), "what this node calls itself; defaults to the host name")
             ("region", po::value<std::string>(), "region this node serves; defaults to the one its credentials name")
             ("account-id", po::value<std::string>(), "account this node serves; defaults to the one its credentials name")
-            ("namespace", po::value<std::string>(), "namespace this node serves, or '*' for all of the account's; defaults to the one its credentials name")
+            ("namespace", po::value<std::string>(), "namespace this node serves, or '*' for all of the account's; defaults to the one its credentials name. With --setup, a comma-separated list: one worker each")
             ("label,l", po::value<std::vector<std::string> >()->composing(), "a placement label, key=value; repeatable")
             ("data-dir,d", po::value<std::string>(), (std::string("where artifacts, credentials and logs go; defaults to ") + defaultDataDir()).c_str())
             ("tick,t", po::value<long>()->default_value(10), "seconds between renewals")
@@ -594,6 +830,16 @@ int main(const int argc, char **argv) {
             ("credentials", po::value<std::string>()->default_value(""), "credentials file to read instead of the invoking user's own")
             ("wait-for-config", "wait for the configuration file and the credentials it names to exist, rather than fail")
             ("config,c", po::value<std::string>()->default_value(""), "configuration file");
+
+    po::options_description setupOptions("setup options");
+    setupOptions.add_options()
+            ("setup", "write a configuration per --namespace (and on Windows register a service for each further one), then exit")
+            ("ports", po::value<std::string>(), "with --setup: the port range the workers split between them; default 9000-9999")
+            ("memory-reserve-mb", po::value<long>(), "with --setup: euclid.worker.memory-reserve-mb for every worker; by default shared out when there are several")
+            ("force", "with --setup: overwrite configurations that serve another namespace or account")
+            ("no-start", "with --setup: register the services without starting them")
+            ("dry-run", "with --setup: print what would be written and change nothing");
+    options.add(setupOptions);
 
 #if defined(_WIN32)
     options.add_options()
@@ -640,6 +886,16 @@ int main(const int argc, char **argv) {
     cliOptions.worker.caCertPath = vm["ca-cert"].as<std::string>();
     if (vm.contains("address")) cliOptions.worker.address = vm["address"].as<std::string>();
     if (vm.contains("label")) cliOptions.worker.labels = parseLabels(vm["label"].as<std::vector<std::string> >());
+
+    if (vm.contains("setup")) {
+#if defined(_WIN32)
+        if (vm.contains("install") || vm.contains("uninstall")) {
+            std::cerr << "error: --setup registers the services itself and cannot be combined with --install or --uninstall" << std::endl;
+            return 2;
+        }
+#endif
+        return RunSetupLogged(vm, cliOptions);
+    }
 
 #if defined(_WIN32)
     cliOptions.install = vm.contains("install");

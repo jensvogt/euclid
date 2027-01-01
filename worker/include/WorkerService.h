@@ -45,11 +45,13 @@ namespace Euclid::Worker::Service {
      * @param dataDir        passed as --data-dir; may be empty, in which case the configuration's
      *                        euclid.worker.data-dir decides
      * @param startError     written with why the service did not start, or left empty if it did
+     * @param start          false to register it only - what euclid-wrk --setup does under the
+     *                        MSI, which starts the further workers itself once its files are in place
      * @return empty string on success; a human-readable error message otherwise (e.g.
      *         "already exists", "access denied - run as Administrator").
      */
     std::string Install(const std::string &serviceName, const std::string &configFilePath, const std::string &credentialsFilePath,
-                        const std::string &dataDir, std::string &startError);
+                        const std::string &dataDir, std::string &startError, bool start = true);
 
     /**
      * @brief Stops the service @p serviceName if it is running and removes it from the Service Control Manager.

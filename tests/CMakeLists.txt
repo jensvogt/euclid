@@ -435,6 +435,18 @@ target_link_libraries(${WORKER_SERVICE_NAME_BINARY} PRIVATE Boost::unit_test_fra
 
 add_test(NAME ${WORKER_SERVICE_NAME_BINARY} COMMAND ${WORKER_SERVICE_NAME_BINARY})
 
+# What euclid-wrk --setup writes for a worker per namespace - planned and rendered without touching
+# the file system, so that it can be tested on every platform.
+set(WORKER_SETUP_BINARY euclid-wrk-setup-tests)
+
+add_executable(${WORKER_SETUP_BINARY} WorkerSetupTest.cpp ${CMAKE_SOURCE_DIR}/worker/src/WorkerSetup.cpp)
+set_target_properties(${WORKER_SETUP_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${WORKER_SETUP_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/worker/include)
+target_link_libraries(${WORKER_SETUP_BINARY} PRIVATE euclidcore Boost::json Boost::unit_test_framework)
+
+add_test(NAME ${WORKER_SETUP_BINARY} COMMAND ${WORKER_SETUP_BINARY})
+
 # What both the manager and euclid-wrk start an application with - Core::Launch, which is in core
 # so that a worker, which does not link eucliddb, starts applications by the same rule.
 set(APPLICATION_LAUNCH_BINARY euclid-application-launch-tests)
