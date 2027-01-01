@@ -450,6 +450,7 @@ namespace Euclid::CLI {
                 {"revoke-role", "Remove one grant"},
                 {"send-registration-code", "Email a verification code to a user about to be registered"},
                 {"update-role", "Replace what a role grants"},
+                {"update-user-group", "Change a user group's description"},
                 {"user-group-add-user", "Add an user to an user group"},
                 {"user-group-remove-user", "Removes an user to an user group"},
         };
@@ -534,6 +535,9 @@ namespace Euclid::CLI {
         }
         if (action == "copy-user-group") {
             return copyUserGroup(args);
+        }
+        if (action == "update-user-group") {
+            return updateUserGroup(args);
         }
         if (action == "create-user-group") {
             return createUserGroup(args);
@@ -1637,6 +1641,49 @@ namespace Euclid::CLI {
 
             if (!response.IsSuccess()) {
                 reportFailure("create-user-group", response);
+                return 1;
+            }
+
+            Core::WriteJson(std::cout, response.body, _pretty);
+            return 0;
+        } catch (const std::exception &ex) {
+            std::cerr << "error: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+
+    int EamCli::updateUserGroup(const std::vector<std::string> &args) const {
+        po::options_description desc("eam update-user-group options", kHelpLineLength);
+        desc.add_options()
+                ("name,n", po::value<std::string>()->required(), "user group, by name or ERN")
+                ("description,d", po::value<std::string>()->required(), "new description; an empty one (--description=) clears it");
+
+        if (IsHelpRequest(args)) {
+            return PrintActionHelp("eam", "update-user-group", "--name <name|ern> --description <description>",
+                                   "Changes a user group's description. A group's name cannot be changed: every grant to the group refers to it. Its members "
+                                   "are changed with user-group-add-user and user-group-remove-user. Requires administrator privileges.",
+                                   desc);
+        }
+
+        po::variables_map vm;
+        try {
+            po::store(po::command_line_parser(args).options(desc).run(), vm);
+            po::notify(vm);
+        } catch (const po::error &ex) {
+            std::cerr << "error: " << ex.what() << "\n\n" << desc << std::endl;
+            return 1;
+        }
+
+        Dto::EAM::UpdateUserGroupRequest request;
+        request.name = vm["name"].as<std::string>();
+        request.description = vm["description"].as<std::string>();
+
+        try {
+            const HttpClient client(_endpoint, _authentication, _caCertPath);
+            const HttpResponse response = client.Post("eam", "update-user-group", boost::json::value_from(request));
+
+            if (!response.IsSuccess()) {
+                reportFailure("update-user-group", response);
                 return 1;
             }
 

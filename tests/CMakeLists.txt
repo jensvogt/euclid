@@ -1404,6 +1404,17 @@ target_link_libraries(${EAM_VERIFICATION_BINARY} PRIVATE euclidtransfer eucliddt
 
 add_test(NAME ${EAM_VERIFICATION_BINARY} COMMAND ${EAM_VERIFICATION_BINARY})
 
+set(EAM_GROUP_UPDATE_BINARY euclid-eam-user-group-update-tests)
+
+add_executable(${EAM_GROUP_UPDATE_BINARY} EamUserGroupUpdateTest.cpp ${CMAKE_SOURCE_DIR}/modules/eam/src/EamServer.cpp
+        ${CMAKE_SOURCE_DIR}/modules/eam/src/EmailVerification.cpp)
+set_target_properties(${EAM_GROUP_UPDATE_BINARY} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+
+target_include_directories(${EAM_GROUP_UPDATE_BINARY} PRIVATE ${CMAKE_SOURCE_DIR}/modules/eam/include)
+target_link_libraries(${EAM_GROUP_UPDATE_BINARY} PRIVATE eucliddto Boost::thread Boost::unit_test_framework)
+
+add_test(NAME ${EAM_GROUP_UPDATE_BINARY} COMMAND ${EAM_GROUP_UPDATE_BINARY})
+
 # What a module's instances are judged against - EMD is meant to be down on MongoDB.
 set(MODULE_DESIRED_STATE_BINARY euclid-module-desired-state-tests)
 

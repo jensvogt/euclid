@@ -42,6 +42,7 @@
 #include <euclid/dto/eam/UpdateRoleRequest.h>
 #include <euclid/dto/eam/CreateUserGroupRequest.h>
 #include <euclid/dto/eam/CopyUserGroupRequest.h>
+#include <euclid/dto/eam/UpdateUserGroupRequest.h>
 #include <euclid/dto/eam/DeleteAccessKeyRequest.h>
 #include <euclid/dto/eam/DeleteAccountRequest.h>
 #include <euclid/dto/eam/DeleteNamespaceRequest.h>
@@ -315,6 +316,15 @@ namespace Euclid::CLI {
          */
         [[nodiscard]]
         int copyUserGroup(const std::vector<std::string> &args) const;
+
+        /**
+         * @brief Changes a user group's description, which is all of a group that can be changed.
+         *
+         * @param args command line arguments
+         * @return process exit code (0 on success)
+         */
+        [[nodiscard]]
+        int updateUserGroup(const std::vector<std::string> &args) const;
 
         /**
          * @brief Creates a role: a named set of permissions
